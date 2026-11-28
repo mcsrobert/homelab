@@ -1,28 +1,40 @@
 ---
 - name: Drain the node and verify no evictable pods remain
+  vars:
+    node_drain_pod_selectors:
+      - app!=csi-attacher
+      - app!=csi-provisioner
   block:
 
     - name: Count drain attempts
       ansible.builtin.set_fact:
         node_drain_attempt: "{{ node_drain_attempt | int + 1 }}"
 
-    - name: Drain node
+    # k8s_drain stops at the first eviction a PDB refuses, and Longhorn refuses to
+    # evict an instance manager until the volumes attached to its node detach.
+    - name: Drain workloads from the node
       delegate_to: localhost
       become: false
       kubernetes.core.k8s_drain:
         name: "{{ inventory_hostname }}"
         state: drain
-        delete_options:
+        delete_options: &delete_options
           delete_emptydir_data: true
           ignore_daemonsets: true
           force: true
           terminate_grace_period: 60
           wait_timeout: 180
           wait_sleep: 15
-        pod_selectors: &pod_selectors
-          - app!=csi-attacher
-          - app!=csi-provisioner
-          - longhorn.io/component!=instance-manager
+        pod_selectors: "{{ node_drain_pod_selectors + ['longhorn.io/component!=instance-manager'] }}"
+
+    - name: Drain Longhorn instance managers from the node
+      delegate_to: localhost
+      become: false
+      kubernetes.core.k8s_drain:
+        name: "{{ inventory_hostname }}"
+        state: drain
+        delete_options: *delete_options
+        pod_selectors: "{{ node_drain_pod_selectors }}"
 
     - name: List pods still assigned to the node
       delegate_to: localhost
@@ -32,7 +44,7 @@
         kind: Pod
         field_selectors:
           - "spec.nodeName={{ inventory_hostname }}"
-        label_selectors: *pod_selectors
+        label_selectors: "{{ node_drain_pod_selectors }}"
       register: node_drain_pods
 
     - name: Fail if evictable pods remain on the node
