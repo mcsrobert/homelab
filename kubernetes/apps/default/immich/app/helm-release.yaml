@@ -36,15 +36,14 @@ spec:
               repository: ghcr.io/immich-app/immich-server
               tag: v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
             env:
-              !!merge <<: &sharedEnv
-                TZ: ${TIME_ZONE}
-                PUBLIC_IMMICH_SERVER_URL: https://immich.${CLUSTER_DOMAIN}
-                IMMICH_SERVER_URL: http://immich-server:2283
-                IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
-                DB_URL:
-                  secretKeyRef:
-                    name: immich-cnpg-app
-                    key: uri
+              TZ: ${TIME_ZONE}
+              PUBLIC_IMMICH_SERVER_URL: https://immich.${CLUSTER_DOMAIN}
+              IMMICH_SERVER_URL: http://immich-server:2283
+              IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+              DB_URL:
+                secretKeyRef:
+                  name: immich-cnpg-app
+                  key: uri
               REDIS_HOSTNAME: immich-dragonfly
               REDIS_PASSWORD:
                 secretKeyRef:
@@ -55,7 +54,7 @@ spec:
               # Remove after upgrading to a release that fixes https://github.com/immich-app/immich/issues/33466.
               IMMICH_HOST: "0.0.0.0"
               IMMICH_TELEMETRY_INCLUDE: all
-            envFrom: &envFrom
+            envFrom:
               - secretRef:
                   name: immich-env
             probes: &probes
@@ -79,19 +78,16 @@ spec:
         rollingUpdate:
           maxSurge: 1
           maxUnavailable: 0
-        annotations:
-          reloader.stakater.com/auto: "true"
         containers:
           immich-machine-learning:
             image:
               repository: ghcr.io/immich-app/immich-machine-learning
               tag: v3.4.2-rknn@sha256:b8883c316ebd5c480d6b99ce94d0498b6e3c6d8653d225e00e365ce50914eb65
             env:
-              !!merge <<: *sharedEnv
+              TZ: ${TIME_ZONE}
               IMMICH_LOG_LEVEL: info
               MACHINE_LEARNING_RKNN: "true"
               MACHINE_LEARNING_RKNN_THREADS: "3"
-            envFrom: *envFrom
             probes: *probes
             resources:
               requests:
@@ -99,11 +95,19 @@ spec:
                 memory: 768Mi
               limits:
                 memory: 4Gi
+                devic.es/npu: "1"
             securityContext:
               # RKNN needs /proc/device-tree/compatible. Rockchip BSP 6.1 lacks
               # the kernel support needed for procMount: Unmasked.
               privileged: true
     persistence:
+      model-cache:
+        type: emptyDir
+        sizeLimit: 10Gi
+        advancedMounts:
+          machine-learning:
+            immich-machine-learning:
+              - path: /cache
       upload:
         type: nfs
         server: ${NAS_IP}
@@ -127,7 +131,22 @@ spec:
         controller: machine-learning
         ports:
           http:
-            port: 3003
+            port: &mlPort 3003
+    networkpolicies:
+      machine-learning:
+        forceRename: immich-machine-learning
+        controller: machine-learning
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: immich
+                      app.kubernetes.io/controller: server
+              ports:
+                - port: *mlPort
     serviceMonitor:
       server:
         service:
