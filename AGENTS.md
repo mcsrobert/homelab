@@ -85,6 +85,9 @@ structure. Good references:
   Kustomization's `targetNamespace` sets it. Only references to another
   namespace, such as the `traefik-gateway` parentRef, name one.
 - Use YAML anchors (`&name`, `*name`) to avoid repeating values.
+- Repo-owned annotation and label keys use a DNS prefix ending in
+  `.home.arpa`, such as `grafana.home.arpa/instance` or
+  `substitution.flux.home.arpa/disabled`. Keep upstream keys as they are.
 
 ### Flux Kustomizations (`ks.yaml`)
 
