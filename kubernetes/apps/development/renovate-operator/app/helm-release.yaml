@@ -15,6 +15,9 @@ spec:
     crds: CreateReplace
   values:
     fullnameOverride: renovate-operator
+    deployment:
+      annotations:
+        reloader.stakater.com/auto: "true"
     webhook:
       enabled: true
     auth:
@@ -39,8 +42,29 @@ spec:
           memory: 32Mi
         limits:
           memory: 128Mi
+      workloadAnnotations:
+        reloader.stakater.com/auto: "true"
       auth:
-        enabled: false
+        enabled: true
+        usersExistingSecret: &valkeySecret renovate-operator-valkey
+        aclUsers:
+          default:
+            passwordKey: password
+            permissions: "~* &* +@all"
+      extraValkeySecrets:
+        - name: *valkeySecret
+          mountPath: /valkey-auth
+      # The chart's probes ping without credentials and pass on NOAUTH.
+      # https://github.com/valkey-io/valkey-helm/issues/259
+      startupProbe:
+        customProbe: &valkeyProbe
+          exec:
+            command:
+              - sh
+              - -c
+              - VALKEYCLI_AUTH="$(cat /valkey-auth/password)" valkey-cli -e ping
+      livenessProbe:
+        customProbe: *valkeyProbe
       metrics:
         enabled: false
         serviceMonitor:
