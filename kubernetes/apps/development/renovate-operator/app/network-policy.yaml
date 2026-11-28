@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.2-standalone-strict/networkpolicy.json
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: renovate-operator-valkey-ingress
+spec:
+  policyTypes: ['Ingress']
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: renovate-operator
+      app.kubernetes.io/name: valkey
+  ingress:
+    # The operator and the discovery and executor Job pods it launches.
+    - from:
+        - podSelector:
+            matchLabels:
+              app: renovate-operator
+        - podSelector:
+            matchExpressions:
+              - key: renovate-operator.mogenius.com/renovatejob
+                operator: Exists
+      ports:
+        - port: 6379
