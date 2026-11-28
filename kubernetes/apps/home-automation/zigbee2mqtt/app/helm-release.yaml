@@ -87,7 +87,7 @@ spec:
       zigbee2mqtt:
         ports:
           http:
-            port: 8080
+            port: &port 8080
     route:
       zigbee2mqtt:
         annotations:
@@ -111,3 +111,19 @@ spec:
           - name: traefik-gateway
             namespace: network
             sectionName: websecure
+    networkpolicies:
+      zigbee2mqtt:
+        controller: zigbee2mqtt
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: network
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: *port
