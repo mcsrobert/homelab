@@ -48,3 +48,36 @@
     fail_msg: >-
       StatefulSets not ready: {{ workloads_not_ready | join(', ') }}
       {{ workload_status.msg | default('') }}
+
+- name: Wait for CloudNativePG clusters to be ready
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: postgresql.cnpg.io/v1
+    kind: Cluster
+  register: database_status
+  vars: &databases_not_ready
+    databases_not_ready: >-
+      {%- set not_ready = namespace(names=[]) %}
+      {%- for database in database_status.resources | default([]) %}
+      {%- if (database.metadata.annotations | default({})).get('cnpg.io/hibernation') != 'on'
+            and database.status.readyInstances | default(0) < database.spec.instances | default(1) %}
+      {%- set not_ready.names = not_ready.names + [database.metadata.namespace ~ '/' ~ database.metadata.name] %}
+      {%- endif %}
+      {%- endfor %}
+      {{- not_ready.names -}}
+  failed_when: false
+  until: >-
+    database_status.api_found is defined
+    and (not database_status.api_found or databases_not_ready | length == 0)
+  retries: 40
+  delay: 15
+
+- name: Fail if CloudNativePG clusters are not ready
+  vars: *databases_not_ready
+  ansible.builtin.assert:
+    that: database_status.api_found | default(false) and databases_not_ready | length == 0
+    fail_msg: >-
+      CloudNativePG clusters not ready: {{ databases_not_ready | join(', ') }}
+      {{ 'Cluster API not found.' if database_status.api_found | default(true) is false else '' }}
+      {{ database_status.msg | default('') }}
