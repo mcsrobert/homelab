@@ -22,5 +22,27 @@ spec:
               - docker.io/falcosecurity/artifact-operator
               - artifact-operator
               - /usr/bin/manager
+        - name: falco_operator_and_metacollector_api
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - fd.rport
+          comps: [=, startswith, =, =, =, =]
+          values:
+            - - security
+              - falco-operator-
+              - docker.io/falcosecurity/falco-operator
+              - manager
+              - /usr/bin/manager
+              - 443
+            - - security
+              - metacollector-
+              - docker.io/falcosecurity/k8s-metacollector
+              - metacollector
+              - /meta-collector
+              - 443
       override:
         exceptions: append
