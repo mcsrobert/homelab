@@ -1,0 +1,28 @@
+---
+apiVersion: artifact.falcosecurity.dev/v1alpha1
+kind: Rulesfile
+metadata:
+  name: mongodb-operator-api-exceptions
+spec:
+  priority: 60
+  inlineRules:
+    - rule: Contact K8S API Server From Container
+      exceptions:
+        - name: mongodb_operator_api
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - fd.rport
+          comps: [=, startswith, =, =, =, =]
+          values:
+            - - database
+              - mongodb-operator-
+              - quay.io/mongodb/mongodb-kubernetes
+              - mongodb-operator
+              - /usr/local/bin/mongodb-kubernetes-operator
+              - 443
+      override:
+        exceptions: append

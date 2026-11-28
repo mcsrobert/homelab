@@ -51,5 +51,21 @@ spec:
               - docker.io/victoriametrics/operator
               - [config-init, config-reloader]
               - /app
+        - name: victoria_metrics_kube_state_metrics_api
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - fd.rport
+          comps: [=, startswith, =, =, =, =]
+          values:
+            - - observability
+              - victoria-metrics-kube-state-metrics-
+              - registry.k8s.io/kube-state-metrics/kube-state-metrics
+              - kube-state-metrics
+              - /kube-state-metrics
+              - 443
       override:
         exceptions: append

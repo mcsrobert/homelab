@@ -22,6 +22,26 @@ spec:
               - ghcr.io/tensorchord/cloudnative-vectorchord
               - postgres
               - /controller/manager
+        - name: immich_cnpg_replica_join_api
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - proc.cmdline
+            - user.uid
+            - fd.rport
+          comps: [=, regex, =, =, =, =, =, =]
+          values:
+            - - default
+              - 'immich-cnpg-[0-9]+-join-[a-z0-9]+'
+              - ghcr.io/tensorchord/cloudnative-vectorchord
+              - join
+              - /controller/manager
+              - manager instance join --parent-node immich-cnpg-rw --log-level=info
+              - 26
+              - 443
       override:
         exceptions: append
     # Standby recovery runs PostgreSQL's restore_command through a shell.
