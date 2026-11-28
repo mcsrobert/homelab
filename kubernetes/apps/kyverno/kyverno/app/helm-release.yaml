@@ -77,6 +77,12 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/background-controller
         tag: v1.20.0@sha256:c72df38320a48fc9de10f9d23d087a117853bb08207b7f60f6d1e8457fb3ddb7
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 256Mi
       rbac:
         clusterRole:
           extraResources:
