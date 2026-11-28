@@ -22,6 +22,31 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
+        initContainers:
+          # Bazarr has no environment setting for its login, so set it in config.yaml before each start.
+          auth:
+            image:
+              repository: ghcr.io/mikefarah/yq
+              tag: 4.54.3@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2
+            command:
+              - /bin/sh
+              - -c
+              - >-
+                mkdir -p /config/config &&
+                touch /config/config/config.yaml &&
+                yq -i '.auth.type = "form" | .auth.username = "admin"' /config/config/config.yaml
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
         containers:
           bazarr:
             image:
@@ -29,10 +54,7 @@ spec:
               tag: 1.6.2@sha256:6c40dfa683f767d28d1dc502837ed0a5a57682a84231f03e704e2b3f61b25a46
             env:
               TZ: ${TIME_ZONE}
-              BAZARR__INSTANCE_NAME: "{{ .Release.Name }}"
               BAZARR__PORT: &port 6767
-              BAZARR__APPLICATION_URL: https://{{ .Release.Name }}.${CLUSTER_DOMAIN}
-              BAZARR__LOG_LEVEL: info
             probes:
               liveness: &probe
                 enabled: true
@@ -51,12 +73,7 @@ spec:
                 memory: 256Mi
               limits:
                 memory: 1Gi
-            securityContext:
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities:
-                drop:
-                  - ALL
+            securityContext: *securityContext
     persistence:
       config:
         type: persistentVolumeClaim
@@ -70,6 +87,10 @@ spec:
         type: nfs
         server: ${NAS_IP}
         path: /volume1/media
+        advancedMounts:
+          bazarr:
+            bazarr:
+              - path: /media
     service:
       bazarr:
         ports:
