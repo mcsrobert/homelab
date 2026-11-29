@@ -1,0 +1,23 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: grafana
+spec:
+  groups:
+    - name: grafana
+      rules:
+        - alert: GrafanaProbeFailed
+          expr: avg_over_time(probe_success{job=~"grafana-http-ipv[46]"}[15m]) < 0.75
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Grafana is unreachable through Traefik ({{ $labels.job }})
+            description: >-
+              Only {{ $value | humanizePercentage }} of the requests to {{ $labels.instance }}
+              returned a 2xx response over a verified TLS connection in the last 15 minutes.
+              probe_http_status_code shows whether Traefik or Grafana answered; a 503 means
+              Grafana cannot reach its database.
