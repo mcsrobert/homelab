@@ -1,6 +1,10 @@
 metadata_dir = "/meta"
 data_dir = "/data"
 db_engine = "sqlite"
+# metadata_fsync keeps db.sqlite consistent in Longhorn snapshots of /meta;
+# data_fsync reports NFS write errors before a block is indexed.
+metadata_fsync = true
+data_fsync = true
 metadata_auto_snapshot_interval = "6h"
 
 replication_factor = 1
