@@ -28,21 +28,29 @@ spec:
                 operator: NotIn
                 values:
                   - raspberrypi
-  #   bootstrap:
-  #     recovery:
-  #       source: garage-backups
+  # To restore from Garage, first prune this Cluster through Git, then
+  # uncomment bootstrap and externalClusters and set the plugin serverName to
+  # an unused name; CNPG only archives into an empty one. Pin backupID to the
+  # backup a scratch restore verified. Full steps:
+  # https://github.com/mcsrobert/homelab/pull/1602
+  # bootstrap:
+  #   recovery:
+  #     source: garage-backups
+  #     recoveryTarget:
+  #       backupID: YYYYMMDDTHHMMSS
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
         barmanObjectName: immich-garage-store
-  #   externalClusters:
-  #     - name: garage-backups
-  #       plugin:
-  #         name: barman-cloud.cloudnative-pg.io
-  #         parameters:
-  #           barmanObjectName: immich-garage-store
-  #           serverName: immich-cnpg
+        # serverName: immich-cnpg-v2
+  # externalClusters:
+  #   - name: garage-backups
+  #     plugin:
+  #       name: barman-cloud.cloudnative-pg.io
+  #       parameters:
+  #         barmanObjectName: immich-garage-store
+  #         serverName: immich-cnpg
   postgresql:
     shared_preload_libraries:
       - vchord.so
