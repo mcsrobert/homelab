@@ -43,3 +43,21 @@ spec:
         tcp_connect:
           prober: tcp
           timeout: 5s
+        # Redirects fail the probe, so a health path that starts requiring login does not pass
+        # on the login page.
+        http_2xx_ipv4:
+          prober: http
+          timeout: 5s
+          http:
+            preferred_ip_protocol: ip4
+            ip_protocol_fallback: false
+            follow_redirects: false
+            fail_if_not_ssl: true
+        http_2xx_ipv6:
+          prober: http
+          timeout: 5s
+          http:
+            preferred_ip_protocol: ip6
+            ip_protocol_fallback: false
+            follow_redirects: false
+            fail_if_not_ssl: true

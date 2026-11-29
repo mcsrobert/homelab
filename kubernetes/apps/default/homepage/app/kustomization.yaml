@@ -5,6 +5,8 @@ kind: Kustomization
 resources:
   - ./external-secret.yaml
   - ./helm-release.yaml
+  - ./probe.yaml
+  - ./prometheus-rule.yaml
 configMapGenerator:
   - name: homepage-config
     files:
