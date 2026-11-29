@@ -6,3 +6,5 @@ resources:
   - ./helm-release.yaml
   - ./network-policy.yaml
   - ./oci-repository.yaml
+  - ./probe.yaml
+  - ./prometheus-rule.yaml

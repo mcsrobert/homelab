@@ -40,3 +40,6 @@ spec:
             tls: true
             preferred_ip_protocol: ip6
             ip_protocol_fallback: false
+        tcp_connect:
+          prober: tcp
+          timeout: 5s

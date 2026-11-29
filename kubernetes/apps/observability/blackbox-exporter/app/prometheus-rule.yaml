@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas
+spec:
+  groups:
+    - name: nas
+      rules:
+        - alert: NASNFSProbeFailed
+          expr: probe_success{job="nas-nfs"} == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              The NAS does not accept NFS connections
+            description: >-
+              The blackbox exporter has not opened a TCP connection to {{ $labels.instance }}
+              for 10 minutes. Pods that mount NFS volumes hang on I/O, and Longhorn backups
+              fail. Check that the NAS is up and that its NFS service is running.
