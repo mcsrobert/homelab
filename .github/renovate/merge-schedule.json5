@@ -16,7 +16,6 @@
       ],
       automerge: true,
       schedule: ['after 02:00 and before 04:00'],
-      addLabels: ['renovate/automerge'],
     },
     {
       description: 'Merge my own images without a soak',
