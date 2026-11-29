@@ -1,0 +1,72 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: blocky-dns-external-udp
+spec:
+  jobName: blocky-dns-external-udp
+  prober:
+    url: blackbox-exporter.observability.svc:9115
+  module: dns_external_udp
+  interval: 60s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - ${BLOCKY_IP}:53
+        - "[${BLOCKY_IPv6}]:53"
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: blocky-dns-external-tcp
+spec:
+  jobName: blocky-dns-external-tcp
+  prober:
+    url: blackbox-exporter.observability.svc:9115
+  module: dns_external_tcp
+  interval: 60s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - ${BLOCKY_IP}:53
+        - "[${BLOCKY_IPv6}]:53"
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: blocky-dns-cluster-udp
+spec:
+  jobName: blocky-dns-cluster-udp
+  prober:
+    url: blackbox-exporter.observability.svc:9115
+  module: dns_cluster_udp
+  interval: 60s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - ${BLOCKY_IP}:53
+        - "[${BLOCKY_IPv6}]:53"
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: blocky-dns-cluster-tcp
+spec:
+  jobName: blocky-dns-cluster-tcp
+  prober:
+    url: blackbox-exporter.observability.svc:9115
+  module: dns_cluster_tcp
+  interval: 60s
+  scrapeTimeout: 10s
+  targets:
+    staticConfig:
+      static:
+        - ${BLOCKY_IP}:53
+        - "[${BLOCKY_IPv6}]:53"

@@ -20,3 +20,16 @@ spec:
             description: >-
               {{ $value | humanizePercentage }} of the DNS queries over the last 10 minutes ended
               in an error. Check the upstream resolvers and the Blocky logs.
+        - alert: BlockyDNSProbeFailed
+          expr: avg_over_time(probe_success{job=~"blocky-dns-.+"}[15m]) < 0.75
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Blocky does not answer DNS queries ({{ $labels.job }})
+            description: >-
+              Only {{ $value | humanizePercentage }} of the queries to {{ $labels.instance }}
+              got a valid answer in the last 15 minutes. If every job fails, check the blocky-dns
+              LoadBalancer and the Blocky pods. If only the external jobs fail, check the upstream
+              resolvers; if only the cluster jobs fail, check the customDNS mapping.
