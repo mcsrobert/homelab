@@ -30,4 +30,3 @@ devices:
           - path: /dev/dri
           - path: /dev/mpp_service
           - path: /dev/rga
-          - path: /dev/rknpu
