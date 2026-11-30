@@ -1,0 +1,34 @@
+---
+- name: Require a single RK1 other than the first server
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all | length == 1
+      - inventory_hostname is match('^turingpi-rk1-[1-4]$')
+      - inventory_hostname != groups['server'][0]
+    fail_msg: >-
+      Limit the run to one RK1. The first server, {{ groups['server'][0] }}, starts the
+      cluster with cluster-init: move a healthy server first in inventory/hosts.yaml
+      before reimaging it.
+
+- name: Require the image and the BMC login
+  ansible.builtin.assert:
+    that:
+      - rk1_image | default('') | length > 0
+      - lookup('ansible.builtin.env', 'TPI_USERNAME') | length > 0
+      - lookup('ansible.builtin.env', 'TPI_PASSWORD') | length > 0
+    fail_msg: Run this playbook through its mise task, which passes the image and the BMC login.
+    quiet: true
+
+- name: Read the image and its checksum
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ rk1_image }}"
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: rk1_image_file
+
+- name: Fail if the image is missing
+  ansible.builtin.assert:
+    that: rk1_image_file.stat.isreg | default(false)
+    fail_msg: "{{ rk1_image }} is not a file"

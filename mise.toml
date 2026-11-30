@@ -11,6 +11,7 @@ ansible = { version = "15.0.0", python = "3.14" }
 flux2 = "2.10.1"
 gitleaks = "8.30.1"
 "github:home-operations/flate" = "0.8.0"
+"github:turing-machines/tpi" = "1.0.7"
 helm = "4.3.2"
 helmfile = "1.8.5"
 jq = "1.8.2"
@@ -136,6 +137,27 @@ fi
 
 echo "Token rotated. Commit ansible/$file."
 """
+
+[tasks.ansible-flash-rk1]
+description = "Flash an RK1 that is out of the cluster through the BMC and move its root to NVMe"
+confirm = "Erase the eMMC and NVMe of this RK1?"
+dir = "{{ config_root }}/ansible"
+usage = '''
+arg "<node>" help="RK1 to flash, such as turingpi-rk1-3"
+arg "<image>" help="Armbian image to write to its eMMC"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
+export TPI_USERNAME=${TPI_USERNAME:-root}
+TPI_PASSWORD=$(security find-generic-password -s turingpi-bmc -a "$TPI_USERNAME" -w)
+export TPI_PASSWORD
+
+ansible-playbook playbooks/rk1_flash.yaml --limit "$usage_node" \
+  --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
+'''
 
 [tasks.armbian-build]
 description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
