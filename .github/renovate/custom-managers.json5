@@ -13,7 +13,7 @@
       customType: 'regex',
       managerFilePatterns: ['/(^|/)armbian/build\\.sh$/'],
       matchStrings: ['datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)\\n\\w+_ref=(?<currentValue>\\S+)\\n\\w+_commit=(?<currentDigest>[a-f0-9]{40})'],
-      versioningTemplate: 'semver-coerced',
+      versioningTemplate: 'regex:^v(?<major>\\d{2})\\.(?<minor>\\d{2})$',
     },
     {
       description: 'Update annotated GitHub release assets and their SHA-256 in Dockerfiles',

@@ -7,6 +7,14 @@ RK1 nodes. Build the image on a Mac with Docker running:
 mise run armbian-build
 ```
 
+armbian/build needs Homebrew's `bash` (5.x, first on `PATH`) and `coreutils`,
+and this checkout must be under your home directory so Docker can mount it.
+`envsubst` comes from Homebrew's `gettext`:
+
+```sh
+brew install bash coreutils gettext
+```
+
 [build.sh](./build.sh) checks out [armbian/build](https://github.com/armbian/build)
 at the pinned commit in `.build/armbian-build/`, copies `userpatches/` into it
 and runs `compile.sh`. The committed
@@ -14,7 +22,8 @@ and runs `compile.sh`. The committed
 placeholders. The build fills in the root and user passwords from the
 `rk1-armbian-k3s` Keychain item in its own copy, so the passwords never reach
 this repository. `ROOT_PASSWORD` and `USER_PASSWORD` override the Keychain.
-Options after `--` go to `compile.sh`.
+The passwords cannot contain `"`, `$`, `` ` `` or `\`, because the first login
+sources the file as shell. Options after `--` go to `compile.sh`.
 
 The image ends up at `.build/turing-rk1.img`, a link to the file in
 `.build/armbian-build/output/images/`.
