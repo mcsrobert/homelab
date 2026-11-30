@@ -2,10 +2,6 @@
 /plugin/;
 
 &fan {
-	cooling-levels = <{{ ([rk1_fan_idle_pwm] + rk1_fan_trips | map(attribute='pwm') | list) | join(' ') }}>;
-	rockchip,temp-trips = <
-{% for trip in rk1_fan_trips %}
-		{{ (trip.temp * 1000) | int }} {{ loop.index }}
-{% endfor %}
-	>;
+	cooling-levels = <{{ rk1_fan_levels }}>;
+	rockchip,temp-trips = <{{ rk1_fan_temp_trips }}>;
 };
