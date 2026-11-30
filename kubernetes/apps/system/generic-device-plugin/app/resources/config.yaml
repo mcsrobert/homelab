@@ -28,5 +28,6 @@ devices:
       - paths:
           - path: /dev/dma_heap
           - path: /dev/dri
+          - path: /dev/dri/renderD129
           - path: /dev/mpp_service
           - path: /dev/rga
