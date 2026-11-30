@@ -12,3 +12,5 @@ config-example.conf
 
 .ansible
 __pycache__/
+
+/armbian/.build/
