@@ -54,8 +54,11 @@ fi
 trap 'rm -f "$src/$presets"; rmdir "$lock"' EXIT
 rm -f "$image_link"
 
-if [[ $(git -C "$armbian_dir" ls-files -v "$presets") == S* ]]; then
-  echo "armbian/$presets is marked skip-worktree. Clear it first:" >&2
+# shellcheck disable=SC2016
+if [[ $(grep '^PRESET_ROOT_PASSWORD=' "$armbian_dir/$presets") != 'PRESET_ROOT_PASSWORD="$ROOT_PASSWORD"' ||
+  $(grep '^PRESET_USER_PASSWORD=' "$armbian_dir/$presets") != 'PRESET_USER_PASSWORD="$USER_PASSWORD"' ]]; then
+  echo "armbian/$presets must set each password once, to its \$ROOT_PASSWORD or \$USER_PASSWORD placeholder." >&2
+  echo "If generate_presets.sh filled it in, restore it:" >&2
   echo "  git update-index --no-skip-worktree armbian/$presets" >&2
   echo "  git restore armbian/$presets" >&2
   exit 1
