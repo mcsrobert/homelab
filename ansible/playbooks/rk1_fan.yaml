@@ -24,7 +24,9 @@
       {{ 1 if not (rk1_fan_exists | bool and rk1_fan_old.cooling_levels == rk1_fan_levels
                    and rk1_fan_old.temp_trips == rk1_fan_temp_trips)
          else rk1_fan_old.attempt + (0 if rk1_fan_old.boot_id == rk1_fan_boot_id else 1) }}
-    rk1_fan_record: "{{ {'cooling_levels': rk1_fan_levels, 'temp_trips': rk1_fan_temp_trips, 'boot_id': rk1_fan_boot_id, 'attempt': rk1_fan_attempt | int} | to_json }}"
+    rk1_fan_record: >-
+      {{ {'cooling_levels': rk1_fan_levels, 'temp_trips': rk1_fan_temp_trips,
+          'boot_id': rk1_fan_boot_id, 'attempt': rk1_fan_attempt | int} | to_json }}
     rk1_fan_compile: "{{ not (ansible_check_mode and rk1_fan_dtc is changed) }}"
 
   tasks:
