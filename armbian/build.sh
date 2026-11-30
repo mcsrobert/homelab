@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+unset root_password user_password
 root_password=${ROOT_PASSWORD-}
 user_password=${USER_PASSWORD-}
 unset ROOT_PASSWORD USER_PASSWORD
@@ -9,6 +10,7 @@ unset ROOT_PASSWORD USER_PASSWORD
 armbian_build_ref=v26.11
 armbian_build_commit=9785444db509fd962d4588a518bfba08038b840e
 
+armbian_build_url=https://github.com/armbian/build
 config=turing-rk1
 keychain_service=rk1-armbian-k3s
 
@@ -27,12 +29,21 @@ check_password() {
   fi
 }
 
-if [[ $(git -C "$armbian_dir" ls-files -v "$presets") == S* ]]; then
-  echo "armbian/$presets is marked skip-worktree. Clear it first:" >&2
-  echo "  git update-index --no-skip-worktree armbian/$presets" >&2
-  echo "  git restore armbian/$presets" >&2
-  exit 1
-fi
+# `security -w` prints a password with any byte outside printable ASCII as hex, which looks
+# like a valid password. `-g` quotes it only when every byte is printable ASCII other than \.
+keychain_password() {
+  local out
+  if ! out=$(security find-generic-password -s "$keychain_service" -a "$1" -g 2>&1 >/dev/null); then
+    echo "$out" >&2
+    return 1
+  fi
+  if [[ $out != 'password: "'*'"' ]]; then
+    echo "The $1 password in the $keychain_service Keychain item must be non-empty printable ASCII without \\." >&2
+    return 1
+  fi
+  out=${out#'password: "'}
+  printf '%s' "${out%'"'}"
+}
 
 mkdir -p "$cache_dir"
 chmod 0700 "$cache_dir"
@@ -43,19 +54,23 @@ fi
 trap 'rm -f "$src/$presets"; rmdir "$lock"' EXIT
 rm -f "$image_link"
 
-if [[ -z $root_password ]]; then
-  root_password=$(security find-generic-password -s "$keychain_service" -a root -w)
+if [[ $(git -C "$armbian_dir" ls-files -v "$presets") == S* ]]; then
+  echo "armbian/$presets is marked skip-worktree. Clear it first:" >&2
+  echo "  git update-index --no-skip-worktree armbian/$presets" >&2
+  echo "  git restore armbian/$presets" >&2
+  exit 1
 fi
-if [[ -z $user_password ]]; then
-  user_password=$(security find-generic-password -s "$keychain_service" -a user -w)
-fi
+
+[[ -n $root_password ]] || root_password=$(keychain_password root)
+[[ -n $user_password ]] || user_password=$(keychain_password user)
 check_password root "$root_password"
 check_password user "$user_password"
 
 echo "Using armbian/build $armbian_build_ref ($armbian_build_commit)"
 [[ -d $src/.git ]] || git init -q "$src"
+git -C "$src" config remote.origin.url "$armbian_build_url"
 if ! git -C "$src" cat-file -e "$armbian_build_commit^{commit}" 2>/dev/null; then
-  git -C "$src" fetch --depth=1 https://github.com/armbian/build "$armbian_build_commit"
+  git -C "$src" fetch --depth=1 origin "$armbian_build_commit"
 fi
 git -C "$src" -c advice.detachedHead=false checkout -q --force --detach "$armbian_build_commit"
 
