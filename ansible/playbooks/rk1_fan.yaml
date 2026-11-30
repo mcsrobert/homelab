@@ -6,8 +6,13 @@
   vars:
     rk1_fan_curve: "{{ (rk1_fan_desired.results | map(attribute='stdout') | join(' ')).split() | join(' ') }}"
     rk1_fan_applied: "{{ (rk1_fan_running.results | map(attribute='stdout') | join(' ')).split() | join(' ') == rk1_fan_curve }}"
-    rk1_fan_record: "{{ rk1_fan_curve }} boot={{ rk1_fan_state.results[0].content | b64decode | trim }}"
+    rk1_fan_boot_id: "{{ rk1_fan_state.results[0].content | b64decode | trim }}"
     rk1_fan_pending: "{{ rk1_fan_state.results[1].content | default('') | b64decode | trim }}"
+    rk1_fan_attempt: >-
+      {{ 1 if not rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=')
+         else (rk1_fan_pending.split(' attempt=') | last | int)
+         + (0 if rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=' ~ rk1_fan_boot_id ~ ' ') else 1) }}
+    rk1_fan_record: "{{ rk1_fan_curve }} boot={{ rk1_fan_boot_id }} attempt={{ rk1_fan_attempt }}"
 
   tasks:
 
@@ -59,7 +64,7 @@
           changed_when: false
           check_mode: false
 
-        - name: Render the fan overlay source for the build
+        - name: Render the fan overlay source
           ansible.builtin.template:
             src: rk1-fan.dts.j2
             dest: "{{ rk1_fan_build.path }}/rk1-fan.dts"
@@ -69,30 +74,13 @@
           diff: false
 
         - name: Compile the fan overlay
-          ansible.builtin.command:
-            argv:
-              - dtc
-              - -@
-              - -q
-              - -I
-              - dts
-              - -O
-              - dtb
-              - -o
-              - "{{ rk1_fan_build.path }}/rk1-fan.dtbo"
-              - "{{ rk1_fan_build.path }}/rk1-fan.dts"
+          ansible.builtin.command: >-
+            dtc -@ -q -I dts -O dtb -o {{ rk1_fan_build.path }}/rk1-fan.dtbo {{ rk1_fan_build.path }}/rk1-fan.dts
           changed_when: false
           check_mode: false
 
         - name: Read the fan curve from the overlay
-          ansible.builtin.command:
-            argv:
-              - fdtget
-              - -t
-              - u
-              - "{{ rk1_fan_build.path }}/rk1-fan.dtbo"
-              - /fragment@0/__overlay__
-              - "{{ item }}"
+          ansible.builtin.command: fdtget -t u {{ rk1_fan_build.path }}/rk1-fan.dtbo /fragment@0/__overlay__ {{ item }}
           loop: &rk1_fan_properties
             - cooling-levels
             - rockchip,temp-trips
@@ -100,23 +88,65 @@
           changed_when: false
           check_mode: false
 
+        - name: Read the fan curve the kernel booted with
+          ansible.builtin.command: od -An -v -tu4 --endian=big /proc/device-tree/pwm-fan/{{ item }}
+          loop: *rk1_fan_properties
+          register: rk1_fan_running
+          changed_when: false
+          check_mode: false
+
+        - name: Read the boot ID and the pending reboot request
+          ansible.builtin.slurp:
+            src: "{{ item }}"
+          loop:
+            - /proc/sys/kernel/random/boot_id
+            - /boot/overlay-user/rk1-fan.pending
+          register: rk1_fan_state
+          failed_when: false
+
+        - name: Fail if the node still runs another fan curve after a retry
+          when:
+            - not rk1_fan_applied | bool
+            - rk1_fan_attempt | int > 2
+          ansible.builtin.fail:
+            msg: >-
+              {{ inventory_hostname }} rebooted twice after requesting the fan curve but runs
+              another one. Expected cooling-levels {{ rk1_fan_desired.results[0].stdout }} and
+              temp-trips {{ rk1_fan_desired.results[1].stdout }}, running
+              {{ rk1_fan_running.results[0].stdout.split() | join(' ') }} and
+              {{ rk1_fan_running.results[1].stdout.split() | join(' ') }}. Check that no later
+              entry in user_overlays or a fixup.scr overrides /pwm-fan, and the serial console
+              log for "rk1-fan.dtbo" and "Error applying DT overlays". After fixing the cause,
+              delete /boot/overlay-user/rk1-fan.pending to try again.
+
+        - name: Create the user overlay directory
+          ansible.builtin.file:
+            path: /boot/overlay-user
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Record the fan curve request
+          when: not rk1_fan_applied | bool
+          ansible.builtin.copy:
+            dest: /boot/overlay-user/rk1-fan.pending
+            content: "{{ rk1_fan_record }}\n"
+            owner: root
+            group: root
+            mode: "0644"
+
         - name: Install the fan overlay
           ansible.builtin.copy:
-            src: "{{ rk1_fan_build.path }}/rk1-fan.dtbo"
+            src: "{{ rk1_fan_build.path }}/{{ item }}"
             dest: /boot/overlay-user/
             remote_src: true
             owner: root
             group: root
             mode: "0644"
-          register: rk1_fan_install
-
-        - name: Write the fan overlay source
-          ansible.builtin.template:
-            src: rk1-fan.dts.j2
-            dest: /boot/overlay-user/rk1-fan.dts
-            owner: root
-            group: root
-            mode: "0644"
+          loop:
+            - rk1-fan.dts
+            - rk1-fan.dtbo
 
       always:
 
@@ -145,63 +175,21 @@
         path: /boot/armbianEnv.txt
         regexp: ^user_overlays=
         line: user_overlays={{ (user_overlays.split() + ['rk1-fan']) | join(' ') }}
-      register: rk1_fan_env
-
-    - name: Read the fan curve the kernel booted with
-      ansible.builtin.command:
-        argv:
-          - od
-          - -An
-          - -v
-          - -tu4
-          - --endian=big
-          - /proc/device-tree/pwm-fan/{{ item }}
-      loop: *rk1_fan_properties
-      register: rk1_fan_running
-      changed_when: false
-      check_mode: false
-
-    - name: Read the boot ID and the pending reboot request
-      ansible.builtin.slurp:
-        src: "{{ item }}"
-      loop:
-        - /proc/sys/kernel/random/boot_id
-        - /boot/overlay-user/rk1-fan.pending
-      register: rk1_fan_state
-      failed_when: false
-
-    - name: Fail if the node rebooted without the fan curve
-      when:
-        - not rk1_fan_applied | bool
-        - rk1_fan_install is not changed
-        - rk1_fan_env is not changed
-        - rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=')
-        - rk1_fan_pending != rk1_fan_record
-      ansible.builtin.fail:
-        msg: >-
-          {{ inventory_hostname }} rebooted after requesting the fan curve but runs another one.
-          Expected cooling-levels {{ rk1_fan_desired.results[0].stdout }} and temp-trips
-          {{ rk1_fan_desired.results[1].stdout }}, running
-          {{ rk1_fan_running.results[0].stdout.split() | join(' ') }} and
-          {{ rk1_fan_running.results[1].stdout.split() | join(' ') }}. Check that no later entry
-          in user_overlays or a fixup.scr overrides /pwm-fan, and the serial console log for
-          "rk1-fan.dtbo" and "Error applying DT overlays".
 
     - name: Request a reboot to apply the fan curve
       when: not rk1_fan_applied | bool
       ansible.builtin.copy:
-        dest: "{{ item }}"
+        dest: /run/rk1-fan-reboot-required
         content: "{{ rk1_fan_record }}\n"
         owner: root
         group: root
         mode: "0644"
-      loop: &rk1_fan_requests
-        - /boot/overlay-user/rk1-fan.pending
-        - /run/rk1-fan-reboot-required
 
     - name: Clear the reboot request
       when: rk1_fan_applied | bool
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: *rk1_fan_requests
+      loop:
+        - /boot/overlay-user/rk1-fan.pending
+        - /run/rk1-fan-reboot-required
