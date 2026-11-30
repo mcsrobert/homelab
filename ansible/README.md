@@ -37,6 +37,7 @@ options they need:
 | `mise run ansible-upgrade-os`   | `playbooks/apt_upgrade.yaml`                                 |
 | `mise run ansible-upgrade-k3s`  | `playbooks/upgrade.yaml`                                     |
 | `mise run ansible-rotate-token` | `playbooks/rotate-token.yaml`, then `k3s.orchestration.site` |
+| `mise run ansible-flash-rk1`    | `playbooks/rk1_flash.yaml` for one RK1 outside the cluster   |
 
 Arguments after `--` are passed on to `ansible-playbook`, for example:
 
@@ -117,6 +118,38 @@ If the rotation itself fails, the file holds the new token while the servers
 may still use the old one; the task prints how to restore it. Etcd snapshots
 taken before a rotation need the old token to restore. It stays in the git
 history of the encrypted file.
+
+## Flash an RK1
+
+`mise run ansible-flash-rk1 <node> <image>` installs a fresh Armbian image on
+an RK1 that is no longer a Kubernetes or Longhorn node, and refuses the first
+server. It needs the Turing Pi BMC login in the macOS Keychain once:
+
+```bash
+security add-generic-password -s turingpi-bmc -a root -w
+```
+
+The task reads the password at runtime and passes it to
+[`tpi`](https://github.com/turing-machines/tpi) as `TPI_PASSWORD`. Set
+`TPI_USERNAME` for a BMC user other than `root`. `tpi` reaches the BMC as
+`turingpi.local`, or `TPI_HOSTNAME`.
+
+The playbook shuts the node down, has the BMC write the image to its eMMC and
+power it on, then waits for Armbian's first login to create the `armbian` user.
+It removes the node's name and IP from `~/.ssh/known_hosts` and trusts the
+first ED25519 host key that accepts that login, and prints its fingerprint.
+Armbian generates the host keys on first boot, so there is no earlier copy to
+compare against. To check it, read it on the node's serial console:
+
+```bash
+tpi uart set --node <slot> --cmd 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'
+tpi uart get --node <slot>
+```
+
+The playbook then does what `armbian-install` does for boot from
+eMMC and system on NVMe: one ext4 partition on the NVMe, a copy of `/` with
+Armbian's excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in
+the eMMC's `armbianEnv.txt`. It reboots and checks that `/` is on NVMe.
 
 ## Rebuild a node
 

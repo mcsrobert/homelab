@@ -1,0 +1,296 @@
+---
+- name: Check that the RK1 can be flashed
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      context: "{{ cluster_context }}"
+      kubeconfig: "{{ lookup('env', 'HOME') ~ '/.kube/config' }}"
+
+  tasks:
+
+    - name: Check the RK1, the image and the BMC login
+      ansible.builtin.include_tasks: tasks/check_rk1_flash.yaml
+
+    - name: Look up the node in Kubernetes
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Node
+        name: "{{ inventory_hostname }}"
+      register: rk1_kubernetes_node
+      until: rk1_kubernetes_node is not failed
+      retries: 5
+      delay: 10
+
+    - name: Look up the node in Longhorn
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ inventory_hostname }}"
+      register: rk1_longhorn_node
+      until: rk1_longhorn_node is not failed
+      retries: 5
+      delay: 10
+
+    - name: Fail if the node is still in the cluster
+      ansible.builtin.assert:
+        that:
+          - rk1_kubernetes_node.resources | length == 0
+          - rk1_longhorn_node.resources | default([]) | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }} still has a Kubernetes or Longhorn node. Reimage a cluster
+          node with `mise run ansible-reimage-rk1 {{ inventory_hostname }} <image>`, which
+          takes it out of the cluster first.
+
+- name: Flash the RK1 and move its root filesystem to NVMe
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: true
+  vars:
+    rk1_bmc_node: "{{ inventory_hostname | regex_replace('^turingpi-rk1-', '') }}"
+    rk1_nvme_disk: /dev/nvme0n1
+    rk1_nvme_partition: /dev/nvme0n1p1
+    rk1_nvme_mount: /mnt/nvme-root
+    # https://github.com/armbian/build/blob/main/packages/bsp/common/usr/lib/armbian-install/exclude.txt
+    rk1_rootfs_excludes:
+      - /boot/*
+      - /dev/*
+      - /proc/*
+      - /sys/*
+      - /media/*
+      - /mnt/*
+      - /run/*
+      - /tmp/*
+      - /ddbr/*
+      - /var/log/journal
+
+  tasks:
+
+    - name: Shut down the node if it is still running
+      community.general.shutdown:
+        delay: 0
+      ignore_unreachable: true
+      failed_when: false
+
+    # tpi exits 0 even when the BMC reports a failed flash.
+    - name: Flash the image to the eMMC
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv:
+          - tpi
+          - flash
+          - --node
+          - "{{ rk1_bmc_node }}"
+          - --image-path
+          - "{{ rk1_image }}"
+          - --sha256
+          - "{{ rk1_image_file.stat.checksum }}"
+      register: rk1_flash
+      changed_when: true
+      failed_when: rk1_flash.rc != 0 or 'Done' not in rk1_flash.stdout_lines
+
+    - name: Forget the SSH host keys of the previous installation
+      delegate_to: localhost
+      become: false
+      ansible.builtin.known_hosts:
+        name: "{{ item }}"
+        state: absent
+      loop: "{{ [inventory_hostname, ansible_host] | unique }}"
+
+    - name: Power on the node
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv: [tpi, power, "on", --node, "{{ rk1_bmc_node }}"]
+      changed_when: true
+
+    # Armbian replaces the image's host keys after sshd has started, before
+    # first login creates the user, so only trust a key that accepted the login.
+    - name: Wait for first login and read the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          known_hosts=$(mktemp)
+          trap 'rm -f "$known_hosts"' EXIT
+          ssh -o BatchMode=yes -o ConnectTimeout=5 \
+            -o HostKeyAlgorithms=ssh-ed25519 -o HashKnownHosts=no \
+            -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile="$known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -l {{ ansible_user | quote }} {{ ansible_host | quote }} true >/dev/null
+          cat "$known_hosts"
+      register: rk1_host_key
+      changed_when: false
+      until: rk1_host_key.rc == 0 and rk1_host_key.stdout_lines | length == 1
+      retries: 90
+      delay: 10
+
+    - name: Trust the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.known_hosts:
+        name: "{{ ansible_host }}"
+        key: "{{ rk1_host_key.stdout }}"
+        state: present
+
+    - name: Read the fingerprint of the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        cmd: ssh-keygen -l -f -
+        stdin: "{{ rk1_host_key.stdout }}"
+      register: rk1_host_key_fingerprint
+      changed_when: false
+
+    - name: Show the fingerprint of the new SSH host key
+      ansible.builtin.debug:
+        msg: "Trusted {{ rk1_host_key_fingerprint.stdout }}"
+
+    - name: Wait for the node
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Find the root filesystem
+      ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
+      register: rk1_emmc_root
+      changed_when: false
+
+    - name: Find NVMe partitions in use
+      ansible.builtin.command:
+        argv: [lsblk, -n, -o, MOUNTPOINTS, "{{ rk1_nvme_disk }}"]
+      register: rk1_nvme_mounts
+      changed_when: false
+
+    - name: Fail unless the node booted from eMMC and the NVMe is unused
+      ansible.builtin.assert:
+        that:
+          - rk1_emmc_root.stdout is match('^/dev/mmcblk[0-9]+p[0-9]+$')
+          - rk1_nvme_mounts.stdout | trim | length == 0
+        fail_msg: >-
+          Expected / on eMMC and nothing mounted from {{ rk1_nvme_disk }}, found / on
+          {{ rk1_emmc_root.stdout }} and mounts "{{ rk1_nvme_mounts.stdout | trim }}".
+
+    - name: Read the eMMC root filesystem UUID
+      ansible.builtin.command:
+        argv: [blkid, -s, UUID, -o, value, "{{ rk1_emmc_root.stdout }}"]
+      register: rk1_emmc_uuid
+      changed_when: false
+
+    - name: Install the tools to move the root filesystem
+      ansible.builtin.apt:
+        name:
+          - parted
+          - rsync
+        state: present
+        update_cache: true
+
+    - name: Wipe the NVMe
+      ansible.builtin.command:
+        argv: [wipefs, --all, --force, "{{ rk1_nvme_disk }}"]
+      changed_when: true
+
+    - name: Partition the NVMe
+      community.general.parted:
+        device: "{{ rk1_nvme_disk }}"
+        label: gpt
+        number: 1
+        fs_type: ext4
+        state: present
+
+    - name: Create the root filesystem on NVMe
+      community.general.filesystem:
+        dev: "{{ rk1_nvme_partition }}"
+        fstype: ext4
+        force: true
+
+    - name: Read the NVMe root filesystem UUID
+      ansible.builtin.command:
+        argv: [blkid, -s, UUID, -o, value, "{{ rk1_nvme_partition }}"]
+      register: rk1_nvme_uuid
+      changed_when: false
+
+    - name: Mount the NVMe root filesystem
+      ansible.posix.mount:
+        path: "{{ rk1_nvme_mount }}"
+        src: "{{ rk1_nvme_partition }}"
+        fstype: ext4
+        state: ephemeral
+
+    - name: Copy the root filesystem to NVMe
+      ansible.builtin.command:
+        argv: >-
+          {{ ['rsync', '-aAXHx', '--numeric-ids', '--delete']
+             + rk1_rootfs_excludes | map('regex_replace', '^', '--exclude=') | list
+             + ['/', rk1_nvme_mount ~ '/'] }}
+      register: rk1_rsync
+      changed_when: true
+      failed_when: rk1_rsync.rc not in [0, 24]
+
+    - name: Create the mount point for the eMMC
+      ansible.builtin.file:
+        path: "{{ rk1_nvme_mount }}/media/boot-media"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Mount / from NVMe and /boot from eMMC
+      ansible.builtin.copy:
+        dest: "{{ rk1_nvme_mount }}/etc/fstab"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          tmpfs	/tmp	tmpfs	defaults,nosuid	0	0
+          UUID={{ rk1_nvme_uuid.stdout }}	/	ext4	defaults,noatime,commit=120,errors=remount-ro	0	1
+          UUID={{ rk1_emmc_uuid.stdout }}	/media/boot-media	ext4	defaults,nofail	0	2
+          /media/boot-media/boot	/boot	none	bind,nofail	0	0
+
+    - name: Unmount the NVMe root filesystem
+      ansible.posix.mount:
+        path: "{{ rk1_nvme_mount }}"
+        state: unmounted
+
+    - name: Boot the root filesystem from NVMe
+      ansible.builtin.lineinfile:
+        path: /boot/armbianEnv.txt
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+      loop: "{{ {'rootdev': 'UUID=' ~ rk1_nvme_uuid.stdout, 'rootfstype': 'ext4'} | dict2items }}"
+
+    - name: Reboot into the NVMe root filesystem
+      ansible.builtin.reboot:
+        msg: Reboot initiated by Ansible to boot from NVMe
+        reboot_timeout: 600
+
+    - name: Find the root filesystem after the reboot
+      ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
+      register: rk1_nvme_root
+      changed_when: false
+
+    - name: Read the boot environment through /boot
+      ansible.builtin.command:
+        argv: [grep, -x, "rootdev=UUID={{ rk1_nvme_uuid.stdout }}", /boot/armbianEnv.txt]
+      register: rk1_boot_env
+      changed_when: false
+      failed_when: false
+
+    - name: Fail unless / is on NVMe and /boot is the eMMC's
+      ansible.builtin.assert:
+        that:
+          - rk1_nvme_root.stdout == rk1_nvme_partition
+          - rk1_boot_env.rc == 0
+        fail_msg: >-
+          / is on {{ rk1_nvme_root.stdout }} instead of {{ rk1_nvme_partition }}, or /boot does
+          not show the eMMC's armbianEnv.txt.
+
+    - name: Forget the facts of the previous installation
+      ansible.builtin.meta: clear_facts
