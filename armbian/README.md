@@ -25,7 +25,8 @@ this repository. `ROOT_PASSWORD` and `USER_PASSWORD` override the Keychain.
 The passwords cannot contain control characters, `"`, `$`, `` ` `` or `\`,
 because the first login sources the file as shell, and cannot be only `echo`
 options such as `-n`, because it pipes them to `passwd` through `echo`.
-Options after `--` go to `compile.sh`.
+Keychain passwords must also be printable ASCII, because `security` prints
+anything else as hex. Options after `--` go to `compile.sh`.
 
 The image ends up at `.build/turing-rk1.img`, a link to the file in
 `.build/armbian-build/output/images/`.
