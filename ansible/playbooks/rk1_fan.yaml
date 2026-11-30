@@ -108,6 +108,7 @@
             owner: root
             group: root
             mode: "0644"
+          register: rk1_fan_install
 
         - name: Write the fan overlay source
           ansible.builtin.template:
@@ -144,6 +145,7 @@
         path: /boot/armbianEnv.txt
         regexp: ^user_overlays=
         line: user_overlays={{ (user_overlays.split() + ['rk1-fan']) | join(' ') }}
+      register: rk1_fan_env
 
     - name: Read the fan curve the kernel booted with
       ansible.builtin.command:
@@ -168,16 +170,22 @@
       register: rk1_fan_state
       failed_when: false
 
-    - name: Fail if the node rebooted without applying the fan overlay
+    - name: Fail if the node rebooted without the fan curve
       when:
         - not rk1_fan_applied | bool
+        - rk1_fan_install is not changed
+        - rk1_fan_env is not changed
         - rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=')
         - rk1_fan_pending != rk1_fan_record
       ansible.builtin.fail:
         msg: >-
-          {{ inventory_hostname }} rebooted after requesting the fan curve but does not run it,
-          so U-Boot did not apply the overlay. Look for "Error applying DT overlays" on the
-          serial console.
+          {{ inventory_hostname }} rebooted after requesting the fan curve but runs another one.
+          Expected cooling-levels {{ rk1_fan_desired.results[0].stdout }} and temp-trips
+          {{ rk1_fan_desired.results[1].stdout }}, running
+          {{ rk1_fan_running.results[0].stdout.split() | join(' ') }} and
+          {{ rk1_fan_running.results[1].stdout.split() | join(' ') }}. Check that no later entry
+          in user_overlays or a fixup.scr overrides /pwm-fan, and the serial console log for
+          "rk1-fan.dtbo" and "Error applying DT overlays".
 
     - name: Request a reboot to apply the fan curve
       when: not rk1_fan_applied | bool
