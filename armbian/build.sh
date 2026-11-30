@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+root_password=${ROOT_PASSWORD-}
+user_password=${USER_PASSWORD-}
+unset ROOT_PASSWORD USER_PASSWORD
+
 # renovate: datasource=git-refs depName=armbian/build packageName=https://github.com/armbian/build
 armbian_build_ref=v26.11
 armbian_build_commit=9785444db509fd962d4588a518bfba08038b840e
@@ -15,21 +19,19 @@ lock=$cache_dir/.lock
 image_link=$cache_dir/$config.img
 presets=userpatches/overlay/root/.not_logged_in_yet
 
+# armbian-firstlogin sources the presets as shell and pipes each password through echo.
+check_password() {
+  if [[ -z $2 || $2 == *[[:cntrl:]\"\$\`\\]* || $2 =~ ^-[neE]+$ ]]; then
+    echo "The $1 password is empty, contains a control character, \", \$, \` or \\, or is only echo options such as -n." >&2
+    exit 1
+  fi
+}
+
 if [[ $(git -C "$armbian_dir" ls-files -v "$presets") == S* ]]; then
   echo "armbian/$presets is marked skip-worktree. Clear it first:" >&2
   echo "  git update-index --no-skip-worktree armbian/$presets" >&2
   echo "  git restore armbian/$presets" >&2
   exit 1
-fi
-
-root_password=${ROOT_PASSWORD-}
-user_password=${USER_PASSWORD-}
-unset ROOT_PASSWORD USER_PASSWORD
-if [[ -z $root_password ]]; then
-  root_password=$(security find-generic-password -s "$keychain_service" -a root -w)
-fi
-if [[ -z $user_password ]]; then
-  user_password=$(security find-generic-password -s "$keychain_service" -a user -w)
 fi
 
 mkdir -p "$cache_dir"
@@ -39,6 +41,16 @@ if ! mkdir "$lock" 2>/dev/null; then
   exit 1
 fi
 trap 'rm -f "$src/$presets"; rmdir "$lock"' EXIT
+rm -f "$image_link"
+
+if [[ -z $root_password ]]; then
+  root_password=$(security find-generic-password -s "$keychain_service" -a root -w)
+fi
+if [[ -z $user_password ]]; then
+  user_password=$(security find-generic-password -s "$keychain_service" -a user -w)
+fi
+check_password root "$root_password"
+check_password user "$user_password"
 
 echo "Using armbian/build $armbian_build_ref ($armbian_build_commit)"
 [[ -d $src/.git ]] || git init -q "$src"
@@ -54,14 +66,6 @@ rm -f "$src/$presets"
   envsubst '$ROOT_PASSWORD $USER_PASSWORD' <"$armbian_dir/$presets" >"$src/$presets")
 unset root_password user_password
 
-for key in PRESET_ROOT_PASSWORD PRESET_USER_NAME PRESET_USER_PASSWORD; do
-  if ! grep -Eq '^'"$key"'="[^"$`\\]+"$' "$src/$presets"; then
-    echo "$key is empty or contains \", \$, \` or \\" >&2
-    exit 1
-  fi
-done
-
-rm -f "$image_link"
 stamp=$cache_dir/.build-started
 touch "$stamp"
 (cd "$src" && ./compile.sh build "$config" "$@")
@@ -69,10 +73,10 @@ touch "$stamp"
 images=()
 while IFS= read -r image; do
   images+=("$image")
-done < <(find "$src/output/images" -type f -name '*.img' -newer "$stamp")
+done < <(find "$src/output/images" -type f -name '*_Turing-rk1_*.img' -newer "$stamp")
 if [[ ${#images[@]} -ne 1 ]]; then
-  echo "Expected one new raw .img under $src/output/images, found ${#images[@]}." >&2
-  echo "Options such as COMPRESS_OUTPUTIMAGE or MAKE_FOLDERS change which images the build leaves there." >&2
+  echo "Expected one new raw Turing-rk1 .img under $src/output/images, found ${#images[@]}." >&2
+  echo "A BOARD= override builds another board, and options such as COMPRESS_OUTPUTIMAGE or MAKE_FOLDERS change which images the build leaves there." >&2
   exit 1
 fi
 

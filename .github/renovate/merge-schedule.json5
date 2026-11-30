@@ -18,6 +18,12 @@
       schedule: ['after 02:00 and before 04:00'],
     },
     {
+      description: 'Review Armbian release branch switches, which change the next image build',
+      matchDepNames: ['armbian/build'],
+      matchUpdateTypes: ['major', 'minor'],
+      automerge: false,
+    },
+    {
       description: 'Merge my own images without a soak',
       matchPackageNames: ['ghcr.io/mcsrobert/**'],
       schedule: ['at any time'],
