@@ -1,2 +1,15 @@
 ---
 ansible_user: armbian
+
+rk1_fan_idle_pwm: 0
+rk1_fan_trips:
+  - temp: 50
+    pwm: 100
+  - temp: 55
+    pwm: 130
+  - temp: 60
+    pwm: 160
+  - temp: 65
+    pwm: 200
+  - temp: 70
+    pwm: 255
