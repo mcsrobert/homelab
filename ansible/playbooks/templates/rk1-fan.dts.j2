@@ -2,6 +2,6 @@
 /plugin/;
 
 &fan {
-	cooling-levels = <{{ rk1_fan_levels }}>;
-	rockchip,temp-trips = <{{ rk1_fan_temp_trips }}>;
+	cooling-levels = <{{ rk1_fan_levels | join(' ') }}>;
+	rockchip,temp-trips = <{{ rk1_fan_temp_trips | join(' ') }}>;
 };
