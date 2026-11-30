@@ -149,6 +149,7 @@ spec:
                 token_ttl                        = "5m"
                 token_max_ttl                    = "5m"
                 token_policies                   = ["openbao-rotation-reminders"]
+                token_no_default_policy          = true
               }
             }
 
