@@ -137,6 +137,10 @@ fi
 echo "Token rotated. Commit ansible/$file."
 """
 
+[tasks.armbian-build]
+description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
+run = "armbian/build.sh"
+
 [tasks.install-helm-diff-plugin]
 description = "Install or upgrade Helm diff plugin"
 run = """
