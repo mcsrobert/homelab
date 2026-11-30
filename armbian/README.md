@@ -30,7 +30,3 @@ anything else as hex. Options after `--` go to `compile.sh`.
 
 The image ends up at `.build/turing-rk1.img`, a link to the file in
 `.build/armbian-build/output/images/`.
-
-I also do minimal provisioning in
-[provisioning.sh](./userpatches/overlay/root/provisioning.sh). The rest is
-done via Ansible.
