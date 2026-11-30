@@ -4,17 +4,27 @@
   gather_facts: false
   become: true
   vars:
-    rk1_fan_levels: "{{ ([rk1_fan_idle_pwm] + rk1_fan_trips | map(attribute='pwm') | list) | join(' ') }}"
-    rk1_fan_temp_trips: "{% for trip in rk1_fan_trips %}{{ (trip.temp * 1000) | int }} {{ loop.index }}{{ '' if loop.last else ' ' }}{% endfor %}"
-    rk1_fan_curve: "{{ rk1_fan_levels }} {{ rk1_fan_temp_trips }}"
-    rk1_fan_applied: "{{ (rk1_fan_running.results | map(attribute='stdout') | join(' ')).split() | join(' ') == rk1_fan_curve }}"
+    rk1_fan_levels: "{{ ([rk1_fan_idle_pwm] + rk1_fan_trips | map(attribute='pwm') | list) | map('int') | list }}"
+    rk1_fan_trip_cells: "{% for trip in rk1_fan_trips %}{{ (trip.temp * 1000) | int }} {{ loop.index }} {% endfor %}"
+    rk1_fan_temp_trips: "{{ rk1_fan_trip_cells.split() | map('int') | list }}"
+    rk1_fan_applied: >-
+      {{ rk1_fan_running.results[0].stdout.split() | map('int') | list == rk1_fan_levels
+         and rk1_fan_running.results[1].stdout.split() | map('int') | list == rk1_fan_temp_trips }}
     rk1_fan_boot_id: "{{ rk1_fan_state.results[0].content | b64decode | trim }}"
-    rk1_fan_pending: "{{ rk1_fan_state.results[1].content | default('') | b64decode | trim }}"
+    rk1_fan_exists: "{{ rk1_fan_state.results[1].content is defined }}"
+    rk1_fan_valid: >-
+      {{ rk1_fan_parse is succeeded and rk1_fan_old is mapping
+         and rk1_fan_old.keys() | sort == ['attempt', 'boot_id', 'cooling_levels', 'temp_trips']
+         and rk1_fan_old.attempt is integer and rk1_fan_old.attempt in [1, 2]
+         and rk1_fan_old.boot_id is string
+         and rk1_fan_old.boot_id is match('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+         and [rk1_fan_old.cooling_levels, rk1_fan_old.temp_trips] | map('to_json') | map('first') | unique == ['[']
+         and (rk1_fan_old.cooling_levels + rk1_fan_old.temp_trips) | reject('integer') | list == [] }}
     rk1_fan_attempt: >-
-      {{ 1 if not rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=')
-         else (rk1_fan_pending.split(' attempt=') | last | int)
-         + (0 if rk1_fan_pending.startswith(rk1_fan_curve ~ ' boot=' ~ rk1_fan_boot_id ~ ' ') else 1) }}
-    rk1_fan_record: "{{ rk1_fan_curve }} boot={{ rk1_fan_boot_id }} attempt={{ rk1_fan_attempt }}"
+      {{ 1 if not (rk1_fan_exists | bool and rk1_fan_old.cooling_levels == rk1_fan_levels
+                   and rk1_fan_old.temp_trips == rk1_fan_temp_trips)
+         else rk1_fan_old.attempt + (0 if rk1_fan_old.boot_id == rk1_fan_boot_id else 1) }}
+    rk1_fan_record: "{{ {'cooling_levels': rk1_fan_levels, 'temp_trips': rk1_fan_temp_trips, 'boot_id': rk1_fan_boot_id, 'attempt': rk1_fan_attempt | int} | to_json }}"
     rk1_fan_compile: "{{ not (ansible_check_mode and rk1_fan_dtc is changed) }}"
 
   tasks:
@@ -69,15 +79,22 @@
       register: rk1_fan_state
       failed_when: false
 
+    - name: Parse the pending reboot request
+      when: rk1_fan_exists | bool
+      ansible.builtin.set_fact:
+        rk1_fan_old: "{{ rk1_fan_state.results[1].content | b64decode | from_json }}"
+      register: rk1_fan_parse
+      ignore_errors: true
+
     - name: Fail if the pending reboot request is malformed
       when:
         - not rk1_fan_applied | bool
-        - rk1_fan_pending | length > 0
-        - rk1_fan_pending is not match('[0-9][0-9 ]* boot=[0-9a-f-]{36} attempt=[12]$')
+        - rk1_fan_exists | bool
+        - not rk1_fan_valid | bool
       ansible.builtin.fail:
         msg: >-
-          /boot/overlay-user/rk1-fan.pending on {{ inventory_hostname }} is malformed:
-          "{{ rk1_fan_pending }}". Inspect or delete it, then rerun.
+          /boot/overlay-user/rk1-fan.pending on {{ inventory_hostname }} is not a valid
+          request record. Inspect or delete it, then rerun.
 
     - name: Fail if the node still runs another fan curve after a retry
       when:
@@ -86,8 +103,8 @@
       ansible.builtin.fail:
         msg: >-
           {{ inventory_hostname }} rebooted twice after requesting the fan curve but runs
-          another one. Expected cooling-levels {{ rk1_fan_levels }} and temp-trips
-          {{ rk1_fan_temp_trips }}, running
+          another one. Expected cooling-levels {{ rk1_fan_levels | join(' ') }} and temp-trips
+          {{ rk1_fan_temp_trips | join(' ') }}, running
           {{ rk1_fan_running.results[0].stdout.split() | join(' ') }} and
           {{ rk1_fan_running.results[1].stdout.split() | join(' ') }}. Check that no later
           entry in user_overlays or a fixup.scr overrides /pwm-fan, and the serial console
@@ -133,7 +150,7 @@
           loop: "{{ {'cooling-levels': rk1_fan_levels, 'rockchip,temp-trips': rk1_fan_temp_trips} | dict2items }}"
           register: rk1_fan_compiled
           changed_when: false
-          failed_when: rk1_fan_compiled.stdout.split() != item.value.split()
+          failed_when: rk1_fan_compiled.stdout.split() | map('int') | list != item.value
           check_mode: false
 
         - name: Create the user overlay directory
@@ -154,7 +171,7 @@
             mode: "0644"
 
         - name: Install the fan overlay
-          when: rk1_fan_compile | bool
+          when: item == 'rk1-fan.dts' or rk1_fan_compile | bool
           ansible.builtin.copy:
             src: "{{ rk1_fan_build.path }}/{{ item }}"
             dest: /boot/overlay-user/
