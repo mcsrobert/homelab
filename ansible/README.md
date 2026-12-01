@@ -147,7 +147,7 @@ Read the certificate's SHA-256 once over a path you trust, for example with
 the Mac plugged straight into the Turing Pi and nothing else on that link:
 
 ```bash
-openssl s_client -connect turingpi.local:443 </dev/null |
+printf '' | openssl s_client -connect turingpi.local:443 |
   openssl x509 -outform DER | shasum -a 256
 ```
 
@@ -170,13 +170,14 @@ tpi uart get --node <slot>
 ```
 
 Before it touches the NVMe, the playbook requires the host to have booted
-after the power-on, from the eMMC, with the image's MBR disk identifier, and
+after the power-on, from the eMMC, with the image's GPT disk GUID, and
 waits until first login has deleted `/root/.not_logged_in_yet`, which holds the
 preset passwords. It then does what `armbian-install` does for boot from eMMC
 and system on NVMe: one ext4 partition on the NVMe, a copy of `/` with
 Armbian's excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in
 the eMMC's `armbianEnv.txt`. It reboots and checks that `/` is on NVMe.
-`--check` runs only the checks.
+Options after `--` go to `ansible-playbook`; with `-- --check` the
+playbook runs only the checks.
 
 ## Rebuild a node
 

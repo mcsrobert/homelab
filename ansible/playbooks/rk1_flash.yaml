@@ -111,7 +111,7 @@
 
     - name: Note when the node is powered on
       ansible.builtin.set_fact:
-        rk1_powered_on_at: "{{ now().timestamp() }}"
+        rk1_powered_on_at: "{{ lookup('ansible.builtin.pipe', 'date +%s') | int }}"
 
     - name: Power on the node
       delegate_to: localhost
@@ -180,22 +180,22 @@
       register: rk1_emmc_root
       changed_when: false
 
-    - name: Read the disk identifier of the root disk
+    - name: Read the GPT disk GUID of the root disk
       ansible.builtin.command:
-        argv: [od, -An, -tx1, -j, "440", -N, "4", "{{ rk1_emmc_root.stdout | regex_replace('p[0-9]+$', '') }}"]
-      register: rk1_emmc_disk_id
+        argv: [od, -An, -v, -tx1, -j, "568", -N, "16", "{{ rk1_emmc_root.stdout | regex_replace('p[0-9]+$', '') }}"]
+      register: rk1_emmc_disk_guid
       changed_when: false
 
     # Only this slot was powered on, so a host that booted since then is this slot.
     - name: Fail unless the slot just booted the image from eMMC
       ansible.builtin.assert:
         that:
-          - rk1_uptime.stdout | float < now().timestamp() - rk1_powered_on_at | float
+          - rk1_uptime.stdout | float < lookup('ansible.builtin.pipe', 'date +%s') | int - rk1_powered_on_at | int
           - rk1_emmc_root.stdout is match('^/dev/mmcblk[0-9]+p[0-9]+$')
-          - rk1_emmc_disk_id.stdout.split() == rk1_image_disk_id.stdout.split()
+          - rk1_emmc_disk_guid.stdout.split() == rk1_image_gpt.stdout.split()[56:72]
         fail_msg: >-
           {{ ansible_host }} has been up {{ rk1_uptime.stdout }} s and runs / from
-          {{ rk1_emmc_root.stdout }} with disk identifier {{ rk1_emmc_disk_id.stdout | trim }},
+          {{ rk1_emmc_root.stdout }} with GPT disk GUID {{ rk1_emmc_disk_guid.stdout.split() | join }},
           so it is not slot {{ rk1_bmc_node }} booted from the image just flashed.
 
     - name: Wait for first login to remove the presets with the passwords

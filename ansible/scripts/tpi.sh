@@ -11,8 +11,19 @@ if [[ ! $pin =~ ^[0-9a-f]{64}$ ]]; then
 fi
 
 # tpi accepts any certificate.
-presented=$(openssl s_client -connect "$host:443" </dev/null 2>/dev/null |
-  openssl x509 -outform DER 2>/dev/null | shasum -a 256 | cut -d ' ' -f 1)
+read_certificate='
+import hashlib, socket, ssl, sys
+context = ssl.create_default_context()
+context.check_hostname = False
+context.verify_mode = ssl.CERT_NONE
+with socket.create_connection((sys.argv[1], 443), timeout=10) as connection:
+    with context.wrap_socket(connection) as tls:
+        print(hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest())
+'
+if ! presented=$(python3 -I -c "$read_certificate" "$host"); then
+  echo "Could not read the certificate of the BMC at $host:443." >&2
+  exit 1
+fi
 if [[ $presented != "$pin" ]]; then
   echo "The BMC at $host presented certificate $presented, not the pinned $pin." >&2
   exit 1
@@ -30,4 +41,6 @@ if [[ $out != 'password: "'?*'"' ]]; then
 fi
 password=${out#'password: "'}
 
-TPI_USERNAME=$user TPI_PASSWORD=${password%'"'} exec tpi --host "$host" "$@"
+# tpi reads TPI_PORT and TPI_OUTPUT_JSON, among others, from the environment.
+unset "${!TPI_@}"
+TPI_USERNAME=$user TPI_PASSWORD=${password%'"'} exec tpi --host "$host" --port 443 "$@"
