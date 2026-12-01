@@ -44,8 +44,9 @@ and the server's Cursor SDK ship their own `rg`.
 The shims select each project's pinned version, or the system baseline
 outside a project. `MISE_SHARED_INSTALL_DIRS` lets mise reuse the baked
 installs after checking `~/.local/share/mise/installs`. A different pin in a
-worktree installs into the home and applies only there. Do not force-reinstall
-a baseline tool: a home copy of the same version takes precedence.
+worktree installs into the home and applies only there. On startup,
+[`entrypoint.sh`](./entrypoint.sh) prunes any home copy whose version matches
+an image-baked install so it cannot shadow the baked tool.
 
 Python, Ansible, SOPS, pre-commit and other tools outside the baseline are
 installed by `mise install` in the checkout.
