@@ -10,20 +10,16 @@
       cluster with cluster-init: move a healthy server first in inventory/hosts.yaml
       before reimaging it.
 
-- name: Require the image and the BMC login
+- name: Require a raw RK1 image from armbian/build.sh
   ansible.builtin.assert:
-    that:
-      - rk1_image | default('') | length > 0
-      - lookup('ansible.builtin.env', 'TPI_USERNAME') | length > 0
-      - lookup('ansible.builtin.env', 'TPI_PASSWORD') | length > 0
-    fail_msg: Run this playbook through its mise task, which passes the image and the BMC login.
-    quiet: true
+    that: rk1_image | default('') | realpath | basename is match('^.*_Turing-rk1_.*\.img$')
+    fail_msg: Pass the *_Turing-rk1_*.img image that `mise run armbian-build` links to.
 
 - name: Read the image and its checksum
   delegate_to: localhost
   become: false
   ansible.builtin.stat:
-    path: "{{ rk1_image }}"
+    path: "{{ rk1_image | realpath }}"
     get_checksum: true
     checksum_algorithm: sha256
   register: rk1_image_file
@@ -32,3 +28,77 @@
   ansible.builtin.assert:
     that: rk1_image_file.stat.isreg | default(false)
     fail_msg: "{{ rk1_image }} is not a file"
+
+- name: Read the image's MBR disk identifier
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv: [od, -An, -tx1, -j, "440", -N, "4", "{{ rk1_image_file.stat.path }}"]
+  register: rk1_image_disk_id
+  changed_when: false
+  check_mode: false
+
+- name: Fail unless the image has a disk identifier
+  ansible.builtin.assert:
+    that: rk1_image_disk_id.stdout.split() | length == 4 and rk1_image_disk_id.stdout.split() | join != '00000000'
+    fail_msg: "{{ rk1_image }} has no MBR disk identifier to recognize it on the eMMC."
+
+- name: Resolve the BMC once
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -I
+      - -c
+      - import socket, sys; print(socket.gethostbyname(sys.argv[1]))
+      - "{{ turingpi_bmc_host }}"
+  register: rk1_bmc_address
+  changed_when: false
+  check_mode: false
+
+- name: Call tpi on that address with the pinned certificate
+  ansible.builtin.set_fact:
+    rk1_tpi:
+      - "{{ playbook_dir | dirname }}/scripts/tpi.sh"
+      - "{{ rk1_bmc_address.stdout }}"
+      - "{{ turingpi_bmc_sha256 }}"
+      - "{{ turingpi_bmc_user }}"
+
+- name: Check the BMC certificate and login
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv: "{{ rk1_tpi + ['power', 'status'] }}"
+  changed_when: false
+  check_mode: false
+
+- name: Read the Kubernetes nodes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Node
+  register: rk1_cluster_nodes
+  until: rk1_cluster_nodes is not failed
+  retries: 5
+  delay: 10
+
+- name: Fail unless the kubeconfig context is this cluster
+  vars:
+    rk1_node_addresses: >-
+      {%- set found = namespace(pairs=[]) %}
+      {%- for node in rk1_cluster_nodes.resources %}
+      {%- for address in node.status.addresses | default([]) | selectattr('type', 'eq', 'InternalIP') %}
+      {%- set found.pairs = found.pairs + [node.metadata.name ~ '=' ~ address.address] %}
+      {%- endfor %}
+      {%- endfor %}
+      {{- found.pairs -}}
+  ansible.builtin.assert:
+    that:
+      - rk1_cluster_nodes.api_found
+      - (item ~ '=' ~ hostvars[item].ansible_host) in rk1_node_addresses
+    fail_msg: >-
+      The {{ cluster_context }} context has no node {{ item }} with InternalIP
+      {{ hostvars[item].ansible_host }}, so it is not this inventory's cluster.
+  loop: "{{ groups['server'] | difference([inventory_hostname]) }}"

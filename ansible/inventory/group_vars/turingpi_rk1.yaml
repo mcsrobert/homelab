@@ -1,6 +1,10 @@
 ---
 ansible_user: armbian
 
+turingpi_bmc_host: turingpi.local
+turingpi_bmc_user: root
+turingpi_bmc_sha256: ""
+
 rk1_fan_idle_pwm: 0
 rk1_fan_trips:
   - temp: 50

@@ -14,17 +14,6 @@
     - name: Check the RK1, the image and the BMC login
       ansible.builtin.include_tasks: tasks/check_rk1_flash.yaml
 
-    - name: Look up the node in Kubernetes
-      delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Node
-        name: "{{ inventory_hostname }}"
-      register: rk1_kubernetes_node
-      until: rk1_kubernetes_node is not failed
-      retries: 5
-      delay: 10
-
     - name: Look up the node in Longhorn
       delegate_to: localhost
       kubernetes.core.k8s_info:
@@ -37,15 +26,33 @@
       retries: 5
       delay: 10
 
+    # k3s serves etcd's HTTP gateway on 2382; 2379 only speaks gRPC.
+    - name: List the etcd members on the first server
+      delegate_to: "{{ groups['server'][0] }}"
+      become: true
+      ansible.builtin.uri:
+        url: https://127.0.0.1:2382/v3/cluster/member/list
+        method: POST
+        body: {}
+        body_format: json
+        ca_path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
+        client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
+        client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
+      register: rk1_etcd_members
+      check_mode: false
+
     - name: Fail if the node is still in the cluster
       ansible.builtin.assert:
         that:
-          - rk1_kubernetes_node.resources | length == 0
-          - rk1_longhorn_node.resources | default([]) | length == 0
+          - inventory_hostname not in rk1_cluster_nodes.resources | map(attribute='metadata.name') | list
+          - rk1_longhorn_node.api_found and rk1_longhorn_node.resources | length == 0
+          - >-
+            rk1_etcd_members.json.members | map(attribute='peerURLs') | flatten
+            | select('search', '//' ~ ansible_host | regex_escape ~ ':') | list | length == 0
         fail_msg: >-
-          {{ inventory_hostname }} still has a Kubernetes or Longhorn node. Reimage a cluster
-          node with `mise run ansible-reimage-rk1 {{ inventory_hostname }} <image>`, which
-          takes it out of the cluster first.
+          {{ inventory_hostname }} is still a Kubernetes or Longhorn node or an etcd member.
+          Reimage a cluster node with `mise run ansible-reimage-rk1 {{ inventory_hostname }}
+          <image>`, which takes it out of the cluster first.
 
 - name: Flash the RK1 and move its root filesystem to NVMe
   hosts: turingpi_rk1
@@ -68,8 +75,13 @@
       - /tmp/*
       - /ddbr/*
       - /var/log/journal
+      - /root/.not_logged_in_yet
 
   tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
 
     - name: Shut down the node if it is still running
       community.general.shutdown:
@@ -82,15 +94,9 @@
       delegate_to: localhost
       become: false
       ansible.builtin.command:
-        argv:
-          - tpi
-          - flash
-          - --node
-          - "{{ rk1_bmc_node }}"
-          - --image-path
-          - "{{ rk1_image }}"
-          - --sha256
-          - "{{ rk1_image_file.stat.checksum }}"
+        argv: >-
+          {{ rk1_tpi + ['flash', '--node', rk1_bmc_node, '--image-path', rk1_image_file.stat.path,
+                        '--sha256', rk1_image_file.stat.checksum] }}
       register: rk1_flash
       changed_when: true
       failed_when: rk1_flash.rc != 0 or 'Done' not in rk1_flash.stdout_lines
@@ -103,12 +109,18 @@
         state: absent
       loop: "{{ [inventory_hostname, ansible_host] | unique }}"
 
+    - name: Note when the node is powered on
+      ansible.builtin.set_fact:
+        rk1_powered_on_at: "{{ now().timestamp() }}"
+
     - name: Power on the node
       delegate_to: localhost
       become: false
       ansible.builtin.command:
-        argv: [tpi, power, "on", --node, "{{ rk1_bmc_node }}"]
+        argv: "{{ rk1_tpi + ['power', 'on', '--node', rk1_bmc_node] }}"
+      register: rk1_power_on
       changed_when: true
+      failed_when: rk1_power_on.rc != 0 or rk1_power_on.stdout != 'ok'
 
     # Armbian replaces the image's host keys after sshd has started, before
     # first login creates the user, so only trust a key that accepted the login.
@@ -158,10 +170,39 @@
       ansible.builtin.wait_for_connection:
         timeout: 300
 
+    - name: Read how long the node has been up
+      ansible.builtin.command: cut -d ' ' -f 1 /proc/uptime
+      register: rk1_uptime
+      changed_when: false
+
     - name: Find the root filesystem
       ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
       register: rk1_emmc_root
       changed_when: false
+
+    - name: Read the disk identifier of the root disk
+      ansible.builtin.command:
+        argv: [od, -An, -tx1, -j, "440", -N, "4", "{{ rk1_emmc_root.stdout | regex_replace('p[0-9]+$', '') }}"]
+      register: rk1_emmc_disk_id
+      changed_when: false
+
+    # Only this slot was powered on, so a host that booted since then is this slot.
+    - name: Fail unless the slot just booted the image from eMMC
+      ansible.builtin.assert:
+        that:
+          - rk1_uptime.stdout | float < now().timestamp() - rk1_powered_on_at | float
+          - rk1_emmc_root.stdout is match('^/dev/mmcblk[0-9]+p[0-9]+$')
+          - rk1_emmc_disk_id.stdout.split() == rk1_image_disk_id.stdout.split()
+        fail_msg: >-
+          {{ ansible_host }} has been up {{ rk1_uptime.stdout }} s and runs / from
+          {{ rk1_emmc_root.stdout }} with disk identifier {{ rk1_emmc_disk_id.stdout | trim }},
+          so it is not slot {{ rk1_bmc_node }} booted from the image just flashed.
+
+    - name: Wait for first login to remove the presets with the passwords
+      ansible.builtin.wait_for:
+        path: /root/.not_logged_in_yet
+        state: absent
+        timeout: 600
 
     - name: Find NVMe partitions in use
       ansible.builtin.command:
@@ -169,14 +210,10 @@
       register: rk1_nvme_mounts
       changed_when: false
 
-    - name: Fail unless the node booted from eMMC and the NVMe is unused
+    - name: Fail unless the NVMe is unused
       ansible.builtin.assert:
-        that:
-          - rk1_emmc_root.stdout is match('^/dev/mmcblk[0-9]+p[0-9]+$')
-          - rk1_nvme_mounts.stdout | trim | length == 0
-        fail_msg: >-
-          Expected / on eMMC and nothing mounted from {{ rk1_nvme_disk }}, found / on
-          {{ rk1_emmc_root.stdout }} and mounts "{{ rk1_nvme_mounts.stdout | trim }}".
+        that: rk1_nvme_mounts.stdout | trim | length == 0
+        fail_msg: "{{ rk1_nvme_disk }} is mounted at {{ rk1_nvme_mounts.stdout | trim }}."
 
     - name: Read the eMMC root filesystem UUID
       ansible.builtin.command:
