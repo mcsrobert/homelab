@@ -27,12 +27,11 @@ spec:
             image:
               repository: ghcr.io/home-operations/bazarr
               tag: 1.6.2@sha256:6c40dfa683f767d28d1dc502837ed0a5a57682a84231f03e704e2b3f61b25a46
+            # Bazarr reads its settings, including auth, only from config.yaml.
+            # The image honors BAZARR__PORT and nothing else of this form.
             env:
               TZ: ${TIME_ZONE}
-              BAZARR__INSTANCE_NAME: "{{ .Release.Name }}"
               BAZARR__PORT: &port 6767
-              BAZARR__APPLICATION_URL: https://{{ .Release.Name }}.${CLUSTER_DOMAIN}
-              BAZARR__LOG_LEVEL: info
             probes:
               liveness: &probe
                 enabled: true
