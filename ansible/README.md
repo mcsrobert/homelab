@@ -124,9 +124,10 @@ history of the encrypted file.
 `mise run ansible-flash-rk1 <node> <image>` installs a fresh Armbian image on
 an RK1 that is no longer a Kubernetes node, Longhorn node or etcd member, and
 refuses the first server. `<image>` is the `*_Turing-rk1_*.img` that
-`mise run armbian-build` links to. The playbook first checks that the
-`cluster_context` context has the other servers at their inventory IPs, and
-reads the etcd member list on the first server.
+`mise run armbian-build` links to, with both GPT headers intact. The playbook
+first checks that the `cluster_context` context has the other servers at their
+inventory IPs and no node at this RK1's address, and reads the etcd member list
+on the first server.
 
 The playbook reaches the BMC through
 [scripts/tpi.sh](./scripts/tpi.sh), which runs
@@ -157,6 +158,13 @@ On the BMC itself, the same hash is
 Put the hash in `turingpi_bmc_sha256`. A BMC firmware update can replace the
 certificate; read it again after one.
 
+Modules flashed from one image look alike over SSH, so before it flashes and
+again before it wipes the NVMe, the playbook proves the slot: it writes a
+random nonce to the node's serial console (the `ttyS*` entry in
+`/proc/consoles`) over SSH and requires `tpi uart get` for that slot to show
+it. If the node does not answer SSH before the flash, the BMC must report the
+slot off and nothing may answer SSH at its address.
+
 The playbook shuts the node down, has the BMC write the image to its eMMC and
 power it on, then waits for Armbian's first login to create the `armbian` user.
 It removes the node's name and IP from `~/.ssh/known_hosts` and trusts the
@@ -169,17 +177,17 @@ tpi uart set --node <slot> --cmd 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.p
 tpi uart get --node <slot>
 ```
 
-Before it touches the NVMe, the playbook requires the host to have booted
-after the power-on, from the eMMC, with the image's GPT disk GUID, and
-waits until first login has deleted `/root/.not_logged_in_yet`, which holds the
-preset passwords. It then does what `armbian-install` does for boot from eMMC
-and system on NVMe: one ext4 partition on the NVMe, a copy of `/` with
-Armbian's excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in
-the eMMC's `armbianEnv.txt`. It reboots and checks that `/` is on NVMe.
-After `--`, the task passes only `--check`, `--diff`, `--step`, `-v` to
-`-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` on to
-`ansible-playbook`, so options such as `-i`, `-e` or `--tags` cannot bypass
-the checks. With `-- --check` the playbook runs only the checks.
+Before it touches the NVMe, the playbook proves the slot again, requires `/`
+on the eMMC with `/boot` on the same filesystem, and waits until first login
+has deleted `/root/.not_logged_in_yet`, which holds the preset passwords. It
+then does what `armbian-install` does for boot from eMMC and system on NVMe:
+one ext4 partition on the NVMe, two passes copying `/` with Armbian's
+excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in the eMMC's
+`armbianEnv.txt`. It reboots and checks that `/` is on NVMe.
+After `--`, the task passes only `--check`, `--diff`, `-v` to `-vvvv`,
+`--list-tasks`, `--list-hosts` and `--syntax-check` on to `ansible-playbook`,
+so options such as `-i`, `-e`, `--tags` or `--step` cannot bypass the checks.
+With `-- --check` the playbook runs only the checks.
 
 ## Rebuild a node
 

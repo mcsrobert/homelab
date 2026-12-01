@@ -12,7 +12,7 @@
   tasks:
 
     - name: Check the RK1, the image and the BMC login
-      ansible.builtin.include_tasks: tasks/check_rk1_flash.yaml
+      ansible.builtin.import_tasks: tasks/check_rk1_flash.yaml
 
     - name: Look up the node in Longhorn
       delegate_to: localhost
@@ -45,14 +45,17 @@
       ansible.builtin.assert:
         that:
           - inventory_hostname not in rk1_cluster_nodes.resources | map(attribute='metadata.name') | list
+          - >-
+            ansible_host not in rk1_cluster_nodes.resources | map(attribute='status.addresses', default=[]) | flatten
+            | selectattr('type', 'eq', 'InternalIP') | map(attribute='address') | list
           - rk1_longhorn_node.api_found and rk1_longhorn_node.resources | length == 0
           - >-
             rk1_etcd_members.json.members | map(attribute='peerURLs') | flatten
             | select('search', '//' ~ ansible_host | regex_escape ~ ':') | list | length == 0
         fail_msg: >-
-          {{ inventory_hostname }} is still a Kubernetes or Longhorn node or an etcd member.
-          Reimage a cluster node with `mise run ansible-reimage-rk1 {{ inventory_hostname }}
-          <image>`, which takes it out of the cluster first.
+          {{ inventory_hostname }} or its address {{ ansible_host }} is still in the cluster as a
+          Kubernetes node, Longhorn node or etcd member. Take it out of the cluster first, see
+          ansible/README.md.
 
 - name: Flash the RK1 and move its root filesystem to NVMe
   hosts: turingpi_rk1
@@ -83,6 +86,10 @@
       when: ansible_check_mode
       ansible.builtin.meta: end_play
 
+    - name: Prove the slot before flashing it
+      when: not rk1_slot_proven | default(false)
+      ansible.builtin.include_tasks: tasks/prove_rk1_slot.yaml
+
     - name: Shut down the node if it is still running
       community.general.shutdown:
         delay: 0
@@ -108,10 +115,6 @@
         name: "{{ item }}"
         state: absent
       loop: "{{ [inventory_hostname, ansible_host] | unique }}"
-
-    - name: Note when the node is powered on
-      ansible.builtin.set_fact:
-        rk1_powered_on_at: "{{ lookup('ansible.builtin.pipe', 'date +%s') | int }}"
 
     - name: Power on the node
       delegate_to: localhost
@@ -170,33 +173,28 @@
       ansible.builtin.wait_for_connection:
         timeout: 300
 
-    - name: Read how long the node has been up
-      ansible.builtin.command: cut -d ' ' -f 1 /proc/uptime
-      register: rk1_uptime
-      changed_when: false
+    - name: Prove the slot of the freshly booted node
+      ansible.builtin.include_tasks: tasks/prove_rk1_slot.yaml
 
     - name: Find the root filesystem
       ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
       register: rk1_emmc_root
       changed_when: false
 
-    - name: Read the GPT disk GUID of the root disk
-      ansible.builtin.command:
-        argv: [od, -An, -v, -tx1, -j, "568", -N, "16", "{{ rk1_emmc_root.stdout | regex_replace('p[0-9]+$', '') }}"]
-      register: rk1_emmc_disk_guid
+    - name: Find a separate /boot
+      ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /boot
+      register: rk1_boot_source
       changed_when: false
+      failed_when: false
 
-    # Only this slot was powered on, so a host that booted since then is this slot.
-    - name: Fail unless the slot just booted the image from eMMC
+    - name: Fail unless the node booted from eMMC with /boot on its root filesystem
       ansible.builtin.assert:
         that:
-          - rk1_uptime.stdout | float < lookup('ansible.builtin.pipe', 'date +%s') | int - rk1_powered_on_at | int
           - rk1_emmc_root.stdout is match('^/dev/mmcblk[0-9]+p[0-9]+$')
-          - rk1_emmc_disk_guid.stdout.split() == rk1_image_gpt.stdout.split()[56:72]
+          - rk1_boot_source.stdout in ['', rk1_emmc_root.stdout]
         fail_msg: >-
-          {{ ansible_host }} has been up {{ rk1_uptime.stdout }} s and runs / from
-          {{ rk1_emmc_root.stdout }} with GPT disk GUID {{ rk1_emmc_disk_guid.stdout.split() | join }},
-          so it is not slot {{ rk1_bmc_node }} booted from the image just flashed.
+          Expected / on an eMMC partition and /boot on the same filesystem, found / on
+          {{ rk1_emmc_root.stdout }} and /boot on {{ rk1_boot_source.stdout }}.
 
     - name: Wait for first login to remove the presets with the passwords
       ansible.builtin.wait_for:
@@ -261,7 +259,7 @@
         fstype: ext4
         state: ephemeral
 
-    - name: Copy the root filesystem to NVMe
+    - name: Copy the root filesystem to NVMe, then again to catch changes during the copy
       ansible.builtin.command:
         argv: >-
           {{ ['rsync', '-aAXHx', '--numeric-ids', '--delete']
@@ -270,6 +268,7 @@
       register: rk1_rsync
       changed_when: true
       failed_when: rk1_rsync.rc not in [0, 24]
+      loop: [first, second]
 
     - name: Create the mount point for the eMMC
       ansible.builtin.file:

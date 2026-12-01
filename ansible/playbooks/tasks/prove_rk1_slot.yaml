@@ -1,0 +1,65 @@
+---
+# Modules flashed from one image look alike over SSH, so a reachable node proves its slot by
+# writing a nonce to its serial console, which the BMC reads for that slot only.
+- name: Check whether the node answers SSH
+  ansible.builtin.ping:
+  register: rk1_slot_ping
+  ignore_unreachable: true
+
+- name: Prove the slot of the reachable node over its serial console
+  when: rk1_slot_ping is not unreachable
+  block:
+
+    - name: Write a nonce to the node's serial console
+      become: true
+      vars:
+        rk1_slot_nonce: "rk1-slot-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_lowercase', 'digits']) }}"
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - >-
+            console=$(awk '$1 ~ /^ttyS/ { print $1; exit }' /proc/consoles) &&
+            test -n "$console" && printf '\n%s\n' "$1" > "/dev/$console" && echo "$1"
+          - sh
+          - "{{ rk1_slot_nonce }}"
+      register: rk1_slot_write
+      changed_when: false
+
+    - name: Wait for the nonce on the slot's serial console
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv: "{{ rk1_tpi + ['uart', 'get', '--node', rk1_bmc_node] }}"
+      register: rk1_slot_console
+      changed_when: false
+      until: rk1_slot_console.rc == 0 and rk1_slot_write.stdout in rk1_slot_console.stdout
+      retries: 6
+      delay: 5
+
+    - name: Note that the node proved its slot
+      ansible.builtin.set_fact:
+        rk1_slot_proven: true
+
+- name: Require the slot to be off and the node's address silent
+  when: rk1_slot_ping is unreachable
+  block:
+
+    - name: Fail unless the BMC reports the slot off
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv: "{{ rk1_tpi + ['power', 'status'] }}"
+      register: rk1_slot_power
+      changed_when: false
+      failed_when: >-
+        rk1_slot_power.rc != 0 or ('node' ~ rk1_bmc_node ~ ': off') not in rk1_slot_power.stdout_lines
+
+    - name: Fail if anything answers SSH at the node's address
+      delegate_to: localhost
+      become: false
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ ansible_port | default(22) }}"
+        state: stopped
+        timeout: 10
