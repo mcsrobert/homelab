@@ -145,7 +145,7 @@ dir = "{{ config_root }}/ansible"
 usage = '''
 arg "<node>" help="RK1 to flash, such as turingpi-rk1-3"
 arg "<image>" help="Armbian image to write to its eMMC"
-arg "[ansible_args]..." help="Options for ansible-playbook after --, such as --check" var=#true
+arg "[ansible_args]..." help="--check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
 '''
 run = '''
 #!/usr/bin/env bash
@@ -158,6 +158,15 @@ fi
 image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
 # mise passes the variadic arguments as one shell-quoted string.
 eval "set -- ${usage_ansible_args:-}"
+for arg in "$@"; do
+  case $arg in
+    -C | --check | -D | --diff | --step | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
+    *)
+      echo "Only --check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
+      exit 1
+      ;;
+  esac
+done
 
 ansible-playbook playbooks/rk1_flash.yaml "$@" --limit "$usage_node" \
   --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
