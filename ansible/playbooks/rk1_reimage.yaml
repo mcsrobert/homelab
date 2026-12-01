@@ -2,7 +2,7 @@
 - name: Validate fixed k3s token
   import_playbook: ./validate-token.yaml
 
-- name: Check that the RK1 can leave the cluster
+- name: Check that the RK1 can leave a healthy cluster
   hosts: turingpi_rk1
   gather_facts: false
   become: false
@@ -14,32 +14,30 @@
   vars: &reimage_vars
     rk1_bmc_node: "{{ inventory_hostname | regex_replace('^turingpi-rk1-', '') }}"
     rk1_cordon_marker: ansible.home.arpa/rk1-reimage-cordon
+    rk1_drained_marker: ansible.home.arpa/rk1-reimage-drained
 
   tasks:
 
-    - name: Check the RK1, the image and the BMC login
+    - name: Check the RK1, the image, the BMC and the cluster's identity
       ansible.builtin.include_tasks: tasks/check_rk1_flash.yaml
 
-    - name: Require a server
-      ansible.builtin.assert:
-        that: inventory_hostname in groups['server']
-        fail_msg: "{{ inventory_hostname }} is not in the server group."
-
-    - name: Check that the other servers keep etcd quorum
-      ansible.builtin.include_tasks: tasks/check_etcd_voters.yaml
-      vars:
-        etcd_voters: "{{ groups['server'] | difference([inventory_hostname]) }}"
-
-    - name: Look up the node in Kubernetes
+    - name: Read the API server of the kubeconfig context
       delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Node
-        name: "{{ inventory_hostname }}"
-      register: rk1_node
-      until: rk1_node is not failed
-      retries: 5
-      delay: 10
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ lookup('env', 'HOME') ~ '/.kube/config' }}"
+          - config
+          - view
+          - --minify
+          - --context
+          - "{{ cluster_context }}"
+          - --output
+          - jsonpath={.clusters[0].cluster.server}
+      register: rk1_api_server
+      changed_when: false
+      check_mode: false
 
     - name: Look up the node in Longhorn
       delegate_to: localhost
@@ -49,94 +47,80 @@
         namespace: longhorn-system
         name: "{{ inventory_hostname }}"
       register: rk1_longhorn_node
-      until: rk1_longhorn_node is not failed
+      until: rk1_longhorn_node is not failed and rk1_longhorn_node.api_found
       retries: 5
       delay: 10
 
     - name: Summarize the node's state
       vars:
-        node: "{{ rk1_node.resources | first | default({}) }}"
+        node: "{{ rk1_cluster_nodes.resources | selectattr('metadata.name', 'eq', inventory_hostname) | first | default({}) }}"
+        annotations: "{{ (node.metadata | default({}, true)).annotations | default({}, true) }}"
       ansible.builtin.set_fact:
-        rk1_node_present: "{{ rk1_node.resources | length > 0 }}"
+        rk1_node_present: "{{ node | length > 0 }}"
         rk1_node_ready: >-
-          {{ (node.status | default({})).conditions | default([])
-             | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True')
-             | list | length > 0 }}
-        rk1_node_marked: >-
-          {{ ((node.metadata | default({})).annotations | default({})).get(rk1_cordon_marker) == 'true' }}
-        rk1_node_cordoned: "{{ (node.spec | default({})).unschedulable | default(false) }}"
-        rk1_longhorn_spec: "{{ (rk1_longhorn_node.resources | first | default({})).spec | default({}) }}"
-
-    - name: Fail if the node needs a hand before it can leave
-      ansible.builtin.assert:
-        that:
-          - not rk1_node_present or rk1_node_ready or rk1_node_marked
-          - not rk1_node_present or rk1_node_marked or not rk1_node_cordoned
-          - >-
-            not rk1_node_present or rk1_node_marked
-            or (rk1_longhorn_spec.allowScheduling | default(false)
-                and not rk1_longhorn_spec.evictionRequested | default(false))
-        fail_msg: >-
-          {{ inventory_hostname }} is not Ready, is cordoned, or has Longhorn scheduling
-          disabled or eviction requested, and this playbook did not do it. Fix the node, or take
-          it out by hand: power it off with `tpi power off --node {{ rk1_bmc_node }}` and
-          `kubectl delete node {{ inventory_hostname }}`, which also removes its etcd member.
-          Then rerun.
-
-    - name: Read the Longhorn replicas on the node
-      delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: longhorn.io/v1beta2
-        kind: Replica
-        namespace: longhorn-system
-        label_selectors:
-          - "longhornnode={{ inventory_hostname }}"
-      register: rk1_replicas
-      until: rk1_replicas is not failed
-      retries: 5
-      delay: 10
-
-    - name: Read the Longhorn volumes
-      delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: longhorn.io/v1beta2
-        kind: Volume
-        namespace: longhorn-system
-      register: rk1_volumes
-      until: rk1_volumes is not failed
-      retries: 5
-      delay: 10
-
-    - name: Fail if a strict-local volume lives on the node
-      vars:
-        rk1_strict_local_volumes: >-
+          {{ (node.status | default({}, true)).conditions | default([], true)
+             | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0 }}
+        rk1_node_drained: "{{ annotations.get(rk1_drained_marker) == 'true' }}"
+        rk1_longhorn_spec: "{{ (rk1_longhorn_node.resources | first | default({})).spec | default({}, true) }}"
+        rk1_marked_elsewhere: >-
           {%- set found = namespace(names=[]) %}
-          {%- for volume in rk1_volumes.resources
-                | selectattr('spec.dataLocality', 'eq', 'strict-local')
-                | selectattr('metadata.name', 'in', rk1_replicas.resources | map(attribute='spec.volumeName') | list) %}
-          {%- set claim = volume.status.kubernetesStatus | default({}) %}
-          {%- set found.names = found.names + [claim.namespace | default('') ~ '/' ~ claim.pvcName | default(volume.metadata.name)] %}
+          {%- for other in rk1_cluster_nodes.resources if other.metadata.name != inventory_hostname %}
+          {%- for key in (other.metadata.annotations | default({}, true)).keys()
+                if key in [rk1_cordon_marker, rk1_drained_marker, 'ansible.home.arpa/apt-upgrade-cordon', 'homelab/apt-upgrade-cordon'] %}
+          {%- set found.names = found.names + [other.metadata.name ~ ' (' ~ key ~ ')'] %}
+          {%- endfor %}
           {%- endfor %}
           {{- found.names -}}
-      ansible.builtin.assert:
-        that: rk1_strict_local_volumes | length == 0
-        fail_msg: >-
-          Longhorn cannot move strict-local volumes, and these keep their only replica on
-          {{ inventory_hostname }}: {{ rk1_strict_local_volumes | join(', ') }}.
-          Cordon the node for this playbook with
-          `kubectl annotate node {{ inventory_hostname }} {{ rk1_cordon_marker }}=true` and
-          `kubectl cordon {{ inventory_hostname }}`, then move each workload off it. For a
-          CloudNativePG instance, switch over if it is the primary and run
-          `kubectl cnpg destroy -n <namespace> <cluster> <instance>`; its replacement clones
-          the primary on another node. Any other volume loses its data when you delete its
-          PVC and pod. Rerun once no strict-local volume is left on the node.
 
-    - name: Wait for Longhorn before changing anything
-      when: rk1_node_ready and not rk1_node_marked
+    - name: Fail unless the RK1 is a server and the kubeconfig uses the VIP
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in groups['server']
+          - rk1_api_server.stdout == 'https://' ~ api_endpoint ~ ':' ~ api_port
+        fail_msg: >-
+          {{ inventory_hostname }} must be in the server group, and the {{ cluster_context }}
+          context must use https://{{ api_endpoint }}:{{ api_port }}, not {{ rk1_api_server.stdout }}.
+
+    - name: Fail if another node is being upgraded or reimaged
+      ansible.builtin.assert:
+        that: rk1_marked_elsewhere | length == 0
+        fail_msg: >-
+          Other nodes carry an upgrade or reimage marker: {{ rk1_marked_elsewhere | join(', ') }}.
+          Finish or undo those runs first.
+
+    - name: Fail if the node is NotReady and was not drained by this playbook
+      ansible.builtin.assert:
+        that: not rk1_node_present or rk1_node_ready or rk1_node_drained
+        fail_msg: >-
+          {{ inventory_hostname }} is NotReady without the {{ rk1_drained_marker }} marker. Bring
+          it back and rerun, or follow "Rebuild a node" in ansible/README.md.
+
+    - name: Fail if Longhorn scheduling on the node was changed
+      ansible.builtin.assert:
+        that: >-
+          not rk1_node_ready
+          or (rk1_longhorn_spec.allowScheduling | default(false) and not rk1_longhorn_spec.evictionRequested | default(false))
+        fail_msg: >-
+          {{ inventory_hostname }} has Longhorn scheduling disabled or eviction requested. If an
+          interrupted run left it so, set allowScheduling to true and evictionRequested to false
+          on its nodes.longhorn.io, uncordon it, and rerun.
+
+    - name: Check the etcd members
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] if rk1_node_present else groups['server'] | difference([inventory_hostname]) }}"
+
+    - name: Check the other Longhorn storage nodes and refuse strict-local volumes
+      ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
+      vars:
+        longhorn_replicas_off_node: false
+
+    - name: Wait for Longhorn volumes to be healthy
+      when: rk1_node_ready
       ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
 
-    - name: Wait for workloads before changing anything
-      when: rk1_node_ready and not rk1_node_marked
+    - name: Wait for workloads
+      when: rk1_node_ready
       ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
 
 - name: Take the RK1 out of the cluster
@@ -149,8 +133,12 @@
 
   tasks:
 
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
     - name: Move workloads and Longhorn replicas off the node
-      when: rk1_node_present and rk1_node_ready
+      when: rk1_node_ready
       block:
 
         - name: Mark the cordon as owned by this playbook
@@ -165,6 +153,7 @@
                 name: "{{ inventory_hostname }}"
                 annotations:
                   ansible.home.arpa/rk1-reimage-cordon: "true"
+                  ansible.home.arpa/rk1-reimage-drained: null
 
         - name: Cordon the node
           delegate_to: localhost
@@ -186,11 +175,15 @@
               spec:
                 allowScheduling: false
                 evictionRequested: true
+          register: rk1_evict
+          until: rk1_evict is not failed
+          retries: 5
+          delay: 10
 
         - name: Wait for Longhorn to move the replicas it can
-          ansible.builtin.include_tasks: tasks/wait_for_replicas_off_node.yaml
+          ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
           vars:
-            longhorn_eviction_retries: 120
+            longhorn_retries: 120
 
         - name: Reset drain attempts
           ansible.builtin.set_fact:
@@ -206,7 +199,22 @@
           ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
 
         - name: Check that no volume needs the drained node
-          ansible.builtin.include_tasks: tasks/wait_for_replicas_off_node.yaml
+          ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
+          vars:
+            longhorn_node_drained: true
+
+        - name: Mark the node as drained
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: patched
+            merge_type: merge
+            definition:
+              apiVersion: v1
+              kind: Node
+              metadata:
+                name: "{{ inventory_hostname }}"
+                annotations:
+                  ansible.home.arpa/rk1-reimage-drained: "true"
 
       rescue:
 
@@ -222,10 +230,9 @@
         - name: Decide whether the node can be restored
           ansible.builtin.set_fact:
             rk1_rescue_ready: >-
-              {{ rk1_rescue_node.resources | default([])
-                 | map(attribute='status.conditions') | flatten
-                 | selectattr('type', 'eq', 'Ready')
-                 | selectattr('status', 'eq', 'True') | list | length > 0 }}
+              {{ ((rk1_rescue_node.resources | default([]) | first | default({})).status | default({}, true)).conditions
+                 | default([], true) | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True')
+                 | list | length > 0 }}
 
         - name: Let Longhorn schedule replicas on the node again
           when: rk1_rescue_ready
@@ -258,7 +265,7 @@
           retries: 5
           delay: 10
 
-        - name: Remove the playbook cordon marker
+        - name: Remove the playbook markers
           when: rk1_rescue_ready
           delegate_to: localhost
           kubernetes.core.k8s:
@@ -271,6 +278,7 @@
                 name: "{{ inventory_hostname }}"
                 annotations:
                   ansible.home.arpa/rk1-reimage-cordon: null
+                  ansible.home.arpa/rk1-reimage-drained: null
           register: rk1_rescue_marker
           until: rk1_rescue_marker is not failed
           retries: 5
@@ -287,8 +295,22 @@
       when: rk1_node_present
       block:
 
-        - name: Check that no volume needs the node
-          ansible.builtin.include_tasks: tasks/wait_for_replicas_off_node.yaml
+        - name: Check the etcd members before the shutdown
+          ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+          vars:
+            etcd_members: "{{ groups['server'] }}"
+
+        - name: Check that no volume needs the node before the shutdown
+          ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
+          vars:
+            longhorn_node_drained: true
+
+        - name: Save an etcd snapshot on the first server
+          delegate_to: "{{ groups['server'][0] }}"
+          become: true
+          ansible.builtin.command:
+            argv: [k3s, etcd-snapshot, save, --name, "pre-reimage-{{ inventory_hostname }}"]
+          changed_when: true
 
         - name: Shut down the node
           become: true
@@ -298,10 +320,23 @@
           failed_when: false
 
         - name: Power off the node
-          ansible.builtin.command:
-            argv: [tpi, power, "off", --node, "{{ rk1_bmc_node }}"]
           delegate_to: localhost
+          ansible.builtin.command:
+            argv: "{{ rk1_tpi + ['power', 'off', '--node', rk1_bmc_node] }}"
+          register: rk1_power_off
           changed_when: true
+          failed_when: rk1_power_off.rc != 0 or rk1_power_off.stdout != 'ok'
+
+        - name: Wait for the BMC to report the slot off
+          delegate_to: localhost
+          ansible.builtin.command:
+            argv: "{{ rk1_tpi + ['power', 'status'] }}"
+          register: rk1_power_status
+          changed_when: false
+          until: >-
+            rk1_power_status.rc == 0 and ('node' ~ rk1_bmc_node ~ ': off') in rk1_power_status.stdout_lines
+          retries: 6
+          delay: 5
 
         - name: Delete the node, which removes its etcd member
           delegate_to: localhost
@@ -315,7 +350,7 @@
           retries: 5
           delay: 10
 
-        - name: Wait for k3s to remove the etcd member and the node
+        - name: Wait for k3s to remove the node
           delegate_to: localhost
           kubernetes.core.k8s_info:
             api_version: v1
@@ -326,10 +361,11 @@
           retries: 60
           delay: 10
 
-    - name: Check that the remaining servers keep etcd quorum
-      ansible.builtin.include_tasks: tasks/check_etcd_voters.yaml
+    - name: Wait for etcd to drop the node's member
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
       vars:
-        etcd_voters: "{{ groups['server'] | difference([inventory_hostname]) }}"
+        etcd_members: "{{ groups['server'] | difference([inventory_hostname]) }}"
+        etcd_members_retries: 30
 
     - name: Remove the node from Longhorn
       block:
@@ -342,6 +378,9 @@
             namespace: longhorn-system
             name: "{{ inventory_hostname }}"
           register: rk1_longhorn_node_left
+          until: rk1_longhorn_node_left is not failed and rk1_longhorn_node_left.api_found
+          retries: 5
+          delay: 10
 
         - name: Stop Longhorn from scheduling replicas on the node
           when: rk1_longhorn_node_left.resources | length > 0
@@ -350,19 +389,15 @@
             state: patched
             merge_type: merge
             definition: *longhorn_evict
+          register: rk1_unschedule
+          until: rk1_unschedule is not failed
+          retries: 5
+          delay: 10
 
         - name: Check that every volume has its data on other nodes
-          ansible.builtin.include_tasks: tasks/wait_for_replicas_off_node.yaml
-
-        - name: Read the Longhorn replicas left on the node
-          delegate_to: localhost
-          kubernetes.core.k8s_info:
-            api_version: longhorn.io/v1beta2
-            kind: Replica
-            namespace: longhorn-system
-            label_selectors:
-              - "longhornnode={{ inventory_hostname }}"
-          register: rk1_replicas_left
+          ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
+          vars:
+            longhorn_node_drained: true
 
         - name: Delete the Longhorn replicas left on the node
           delegate_to: localhost
@@ -372,7 +407,13 @@
             kind: Replica
             namespace: longhorn-system
             name: "{{ item }}"
-          loop: "{{ rk1_replicas_left.resources | map(attribute='metadata.name') | list }}"
+          loop: >-
+            {{ (longhorn_state.stdout | from_json)['items'] | selectattr('kind', 'eq', 'Replica')
+               | selectattr('spec.nodeID', 'eq', inventory_hostname) | map(attribute='metadata.name') | list }}
+          register: rk1_delete_replicas
+          until: rk1_delete_replicas is not failed
+          retries: 5
+          delay: 10
 
         # Its disk would come back with a new UUID that Longhorn refuses to use.
         - name: Delete the Longhorn node
@@ -402,10 +443,12 @@
               Fix it and rerun, which continues from here.
 
 - name: Flash the RK1
-  import_playbook: ./rk1_flash.yaml
+  ansible.builtin.import_playbook: ./rk1_flash.yaml
+  when: not ansible_check_mode
 
 - name: Rejoin the RK1
-  import_playbook: ./site.yaml
+  ansible.builtin.import_playbook: ./site.yaml
+  when: not ansible_check_mode
 
 - name: Wait for the RK1 to rejoin the cluster
   hosts: turingpi_rk1
@@ -416,53 +459,89 @@
 
   tasks:
 
-    - name: Wait for the node to be Ready
-      delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Node
-        name: "{{ inventory_hostname }}"
-        wait: true
-        wait_condition:
-          type: Ready
-          status: "True"
-        wait_timeout: 600
+    - name: Stop in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
 
-    - name: Wait for all servers to be etcd voters
-      ansible.builtin.include_tasks: tasks/check_etcd_voters.yaml
-      vars:
-        etcd_voters: "{{ groups['server'] }}"
-        etcd_voters_retries: 60
+    - name: Wait for the rejoined node, Longhorn and workloads
+      block:
 
-    - name: Wait for Longhorn to add the node and its disk
-      delegate_to: localhost
-      kubernetes.core.k8s_info:
-        api_version: longhorn.io/v1beta2
-        kind: Node
-        namespace: longhorn-system
-        name: "{{ inventory_hostname }}"
-      register: rk1_longhorn_node_back
-      until: >-
-        rk1_longhorn_node_back.resources | default([]) | length > 0
-        and (rk1_longhorn_node_back.resources | first).status.conditions | default([])
-            | selectattr('type', 'in', ['Ready', 'Schedulable'])
-            | selectattr('status', 'eq', 'True') | list | length == 2
-        and (rk1_longhorn_node_back.resources | first).status.diskStatus | default({})
-            | dict2items | map(attribute='value.conditions') | flatten
-            | selectattr('type', 'eq', 'Schedulable')
-            | selectattr('status', 'eq', 'True') | list | length > 0
-      retries: 60
-      delay: 10
+        - name: Wait for the node to be Ready
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rk1_rejoined
+          until: >-
+            rk1_rejoined is not failed
+            and ((rk1_rejoined.resources | first | default({})).status | default({}, true)).conditions
+                | default([], true) | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True')
+                | list | length > 0
+          retries: 60
+          delay: 10
 
-    - name: Let Longhorn schedule replicas on the node
-      delegate_to: localhost
-      kubernetes.core.k8s:
-        state: patched
-        merge_type: merge
-        definition: *longhorn_schedule
+        - name: Wait for all servers to be etcd voters
+          ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+          vars:
+            etcd_members: "{{ groups['server'] }}"
+            etcd_members_retries: 60
 
-    - name: Wait for Longhorn to rebuild the replicas
-      ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
+        - name: Wait for Longhorn to add the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Node
+            namespace: longhorn-system
+            name: "{{ inventory_hostname }}"
+          register: rk1_longhorn_node_added
+          until: rk1_longhorn_node_added is not failed and rk1_longhorn_node_added.resources | default([]) | length > 0
+          retries: 60
+          delay: 10
 
-    - name: Wait for workloads
-      ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
+        - name: Let Longhorn schedule replicas on the node
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: patched
+            merge_type: merge
+            definition: *longhorn_schedule
+          register: rk1_schedule
+          until: rk1_schedule is not failed
+          retries: 5
+          delay: 10
+
+        - name: Wait for the node and its disk to be schedulable in Longhorn
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Node
+            namespace: longhorn-system
+            name: "{{ inventory_hostname }}"
+          register: rk1_longhorn_node_back
+          vars:
+            status: "{{ (rk1_longhorn_node_back.resources | default([]) | first | default({})).status | default({}, true) }}"
+          until: >-
+            rk1_longhorn_node_back is not failed
+            and status.conditions | default([], true) | selectattr('type', 'in', ['Ready', 'Schedulable'])
+                | selectattr('status', 'eq', 'True') | list | length == 2
+            and status.diskStatus | default({}, true) | dict2items | map(attribute='value')
+                | map(attribute='conditions', default=[]) | flatten | selectattr('type', 'eq', 'Schedulable')
+                | selectattr('status', 'eq', 'True') | list | length > 0
+          retries: 60
+          delay: 10
+
+        - name: Wait for Longhorn to rebuild the replicas
+          ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
+
+        - name: Wait for workloads
+          ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
+
+      rescue:
+
+        - name: Stop without taking the node out again
+          ansible.builtin.fail:
+            msg: >-
+              {{ inventory_hostname }} has rejoined the cluster, but "{{ ansible_failed_task.name }}"
+              failed: {{ ansible_failed_result.msg | default('see the output above') }}
+              Do not rerun this playbook, which would take the node out again. Finish the
+              remaining waits by hand.

@@ -1,0 +1,62 @@
+---
+# k3s serves etcd's HTTP gateway only on 127.0.0.1:2382; 2379 speaks gRPC.
+- name: Wait for etcd to have exactly the expected voting members
+  delegate_to: "{{ groups['server'][0] }}"
+  become: true
+  ansible.builtin.uri:
+    url: https://127.0.0.1:2382/v3/cluster/member/list
+    method: POST
+    body: {}
+    body_format: json
+    ca_path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
+    client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
+    client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
+  register: etcd_member_list
+  vars: &etcd_member_problems
+    etcd_member_problems: >-
+      {%- set members = (etcd_member_list.json | default({}, true)).members | default([], true) %}
+      {%- set expected = namespace(urls=[]) %}
+      {%- for host in etcd_members %}
+      {%- set expected.urls = expected.urls + ['https://' ~ hostvars[host].ansible_host ~ ':2380'] %}
+      {%- endfor %}
+      {%- set found = members | map(attribute='peerURLs', default=[]) | map('join', ',') | list %}
+      {%- set problems = namespace(names=[]) %}
+      {%- if etcd_member_list.status | default(0) != 200 %}
+      {%- set problems.names = problems.names + ['the member list failed: ' ~ etcd_member_list.msg | default('')] %}
+      {%- elif found | sort != expected.urls | sort %}
+      {%- set problems.names = problems.names + ['the members are ' ~ found | sort | join(' ') ~ ', not ' ~ expected.urls | sort | join(' ')] %}
+      {%- endif %}
+      {%- for member in members if member.isLearner | default(false) %}
+      {%- set problems.names = problems.names + [member.peerURLs | default([]) | join(',') ~ ' is a learner'] %}
+      {%- endfor %}
+      {{- problems.names -}}
+  failed_when: false
+  until: &etcd_members_ok etcd_member_problems | length == 0
+  retries: "{{ etcd_members_retries | default(0) }}"
+  delay: 10
+  check_mode: false
+
+- name: Fail unless etcd has exactly the expected voting members
+  vars: *etcd_member_problems
+  ansible.builtin.assert:
+    that: *etcd_members_ok
+    fail_msg: "etcd is not as expected: {{ etcd_member_problems | join('; ') }}"
+
+- name: Check that the other etcd members are healthy
+  delegate_to: "{{ item }}"
+  become: true
+  ansible.builtin.uri:
+    url: https://127.0.0.1:2382/v3/maintenance/status
+    method: POST
+    body: {}
+    body_format: json
+    ca_path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
+    client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
+    client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
+  register: etcd_member_status
+  failed_when: >-
+    etcd_member_status.status | default(0) != 200
+    or etcd_member_status.json.errors | default([], true) | length > 0
+    or etcd_member_status.json.leader | default(0, true) | int == 0
+  loop: "{{ etcd_members | difference([inventory_hostname]) }}"
+  check_mode: false
