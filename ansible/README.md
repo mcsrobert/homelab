@@ -176,8 +176,10 @@ preset passwords. It then does what `armbian-install` does for boot from eMMC
 and system on NVMe: one ext4 partition on the NVMe, a copy of `/` with
 Armbian's excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in
 the eMMC's `armbianEnv.txt`. It reboots and checks that `/` is on NVMe.
-Options after `--` go to `ansible-playbook`; with `-- --check` the
-playbook runs only the checks.
+After `--`, the task passes only `--check`, `--diff`, `--step`, `-v` to
+`-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` on to
+`ansible-playbook`, so options such as `-i`, `-e` or `--tags` cannot bypass
+the checks. With `-- --check` the playbook runs only the checks.
 
 ## Rebuild a node
 

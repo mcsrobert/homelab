@@ -41,6 +41,6 @@ if [[ $out != 'password: "'?*'"' ]]; then
 fi
 password=${out#'password: "'}
 
-# tpi reads TPI_PORT and TPI_OUTPUT_JSON, among others, from the environment.
-unset "${!TPI_@}"
+# tpi reads TPI_PORT, TPI_OUTPUT_JSON and proxy settings from the environment.
+unset "${!TPI_@}" HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 TPI_USERNAME=$user TPI_PASSWORD=${password%'"'} exec tpi --host "$host" --port 443 "$@"
