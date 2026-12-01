@@ -1,0 +1,82 @@
+---
+- name: Read the Longhorn nodes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: Node
+    namespace: longhorn-system
+  register: longhorn_nodes
+  until: longhorn_nodes is not failed
+  retries: 5
+  delay: 10
+
+- name: Read the Longhorn volumes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: Volume
+    namespace: longhorn-system
+  register: longhorn_volumes
+  until: longhorn_volumes is not failed
+  retries: 5
+  delay: 10
+
+# A volume needs as many healthy replicas off the node as the other schedulable
+# nodes can hold, so a 3-replica volume on 3 nodes keeps 2 and its third stays.
+- name: Wait until every volume keeps enough healthy replicas on other nodes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: Replica
+    namespace: longhorn-system
+  register: longhorn_replicas
+  vars: &volumes_needing_node
+    volumes_needing_node: >-
+      {%- set eligible = namespace(count=0) %}
+      {%- for node in longhorn_nodes.resources %}
+      {%- if node.metadata.name != inventory_hostname
+            and node.spec.allowScheduling | default(false)
+            and not node.spec.evictionRequested | default(false)
+            and node.status.conditions | default([])
+                | selectattr('type', 'eq', 'Ready')
+                | selectattr('status', 'eq', 'True') | list | length > 0 %}
+      {%- set eligible.count = eligible.count + 1 %}
+      {%- endif %}
+      {%- endfor %}
+      {%- set waiting = namespace(names=[]) %}
+      {%- for volume in longhorn_volumes.resources %}
+      {%- set replicas = longhorn_replicas.resources | default([])
+            | selectattr('spec.volumeName', 'eq', volume.metadata.name) | list %}
+      {%- if replicas | selectattr('spec.nodeID', 'eq', inventory_hostname) | list | length > 0 %}
+      {%- set healthy = namespace(count=0) %}
+      {%- for replica in replicas %}
+      {%- if replica.spec.nodeID != inventory_hostname
+            and replica.spec.healthyAt | default('') | length > 0
+            and replica.spec.failedAt | default('') | length == 0
+            and replica.metadata.deletionTimestamp is not defined %}
+      {%- set healthy.count = healthy.count + 1 %}
+      {%- endif %}
+      {%- endfor %}
+      {%- if healthy.count < [[volume.spec.numberOfReplicas | int, eligible.count] | min, 1] | max %}
+      {%- set claim = volume.status.kubernetesStatus | default({}) %}
+      {%- set waiting.names = waiting.names + [volume.metadata.name ~ ' (' ~ claim.namespace | default('') ~ '/'
+            ~ claim.pvcName | default('') ~ ', ' ~ healthy.count ~ ' healthy elsewhere)'] %}
+      {%- endif %}
+      {%- endif %}
+      {%- endfor %}
+      {{- waiting.names -}}
+  failed_when: false
+  until: &replicas_off_node longhorn_replicas.resources is defined and volumes_needing_node | length == 0
+  retries: "{{ longhorn_eviction_retries | default(1) }}"
+  delay: 30
+
+- name: Fail if a volume still needs the node
+  vars: *volumes_needing_node
+  ansible.builtin.assert:
+    that: *replicas_off_node
+    fail_msg: >-
+      These Longhorn volumes would lose data with {{ inventory_hostname }}:
+      {{ volumes_needing_node | join(', ') }}. {{ longhorn_replicas.msg | default('') }}

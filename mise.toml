@@ -172,6 +172,27 @@ ansible-playbook playbooks/rk1_flash.yaml "$@" --limit "$usage_node" \
   --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
 '''
 
+[tasks.ansible-reimage-rk1]
+description = "Take an RK1 server out of the cluster, reinstall it through the BMC and rejoin it"
+confirm = "Take this RK1 out of the cluster, erase its eMMC and NVMe and rejoin it?"
+dir = "{{ config_root }}/ansible"
+usage = '''
+arg "<node>" help="RK1 server to reimage, such as turingpi-rk1-3"
+arg "<image>" help="Armbian image to write to its eMMC"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
+export TPI_USERNAME=${TPI_USERNAME:-root}
+TPI_PASSWORD=$(security find-generic-password -s turingpi-bmc -a "$TPI_USERNAME" -w)
+export TPI_PASSWORD
+
+ansible-playbook playbooks/rk1_reimage.yaml --limit "$usage_node" \
+  --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
+'''
+
 [tasks.armbian-build]
 description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
 run = "armbian/build.sh"

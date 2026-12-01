@@ -38,6 +38,7 @@ options they need:
 | `mise run ansible-upgrade-k3s`  | `playbooks/upgrade.yaml`                                     |
 | `mise run ansible-rotate-token` | `playbooks/rotate-token.yaml`, then `k3s.orchestration.site` |
 | `mise run ansible-flash-rk1`    | `playbooks/rk1_flash.yaml` for one RK1 outside the cluster   |
+| `mise run ansible-reimage-rk1`  | `playbooks/rk1_reimage.yaml` for one RK1 server              |
 
 Arguments after `--` are passed on to `ansible-playbook`, for example:
 
@@ -191,10 +192,36 @@ With `-- --check` the playbook runs only the checks.
 
 ## Rebuild a node
 
-Reinstall the OS, preserving a healthy server quorum and the encrypted token.
+`mise run ansible-reimage-rk1 <node> <image>` reinstalls one RK1 server
+without losing etcd quorum or Longhorn data, using the Keychain entry from
+[Flash an RK1](#flash-an-rk1):
+
+1. It checks the token, that the other servers are Ready etcd voters and the
+   API server reports etcd healthy, and waits for Longhorn volumes and
+   workloads. It refuses a node that holds a strict-local Longhorn volume,
+   since Longhorn cannot move one, and says how to move its workload.
+2. It cordons the node with the `ansible.home.arpa/rk1-reimage-cordon`
+   marker, disables Longhorn scheduling there and requests eviction. It waits
+   until each volume with a replica on the node has as many healthy replicas
+   on other nodes as they can hold: a 3-replica volume keeps its third replica
+   on the node, since no other node may take it. Then it drains the node.
+3. It shuts the node down, powers it off through the BMC and deletes its Node,
+   which makes k3s remove its etcd member and node password. It deletes the
+   replicas left on the node and its Longhorn node, so the wiped disk comes
+   back as a new default disk.
+4. It runs `rk1_flash.yaml` and `site.yaml` for the node, waits for it to be
+   a Ready etcd voter, lets Longhorn schedule on it and waits for the replicas
+   to rebuild and the workloads.
+
+If a step fails before the playbook shuts the node down, it uncordons the node
+and restores Longhorn scheduling when the node is Ready. After the shutdown,
+rerun the same command: it continues from the powered-off or deleted node and
+flashes it again.
+
 Before rebuilding the first server, move a healthy server first in
 `inventory/hosts.yaml`. The first server gets `cluster-init` without `server:`;
-a fixed token alone does not make rebuilding it safe. Run
+a fixed token alone does not make rebuilding it safe. To rebuild another node
+by hand, take it out of the cluster, reinstall the OS and run
 `mise run ansible-site -- --limit <node>`; non-first servers join via `server:`
 and the fixed token. Existing etcd data ignores datastore flags; keep the
 healthy server first for subsequent runs. A genuinely new cluster needs a
