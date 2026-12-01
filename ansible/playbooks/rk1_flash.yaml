@@ -3,7 +3,6 @@
   hosts: turingpi_rk1
   gather_facts: false
   become: false
-  any_errors_fatal: true
   module_defaults:
     group/kubernetes.core.k8s:
       context: "{{ cluster_context }}"

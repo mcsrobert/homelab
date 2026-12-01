@@ -32,6 +32,7 @@
       {%- endfor %}
       {{- problems.names -}}
   failed_when: false
+  ignore_unreachable: true
   until: &etcd_members_ok etcd_member_problems | length == 0
   retries: "{{ etcd_members_retries | default(0) }}"
   delay: 10
@@ -43,7 +44,7 @@
     that: *etcd_members_ok
     fail_msg: "etcd is not as expected: {{ etcd_member_problems | join('; ') }}"
 
-- name: Check that the other etcd members are healthy
+- name: Read the status of the other etcd members
   delegate_to: "{{ item }}"
   become: true
   ansible.builtin.uri:
@@ -55,14 +56,62 @@
     client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
     client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
   register: etcd_member_status
-  vars:
-    etcd_member_healthy: >-
-      {{ etcd_member_status.status | default(0) == 200
-         and etcd_member_status.json.errors | default([], true) | length == 0
-         and etcd_member_status.json.leader | default(0, true) | int != 0 }}
-  until: etcd_member_healthy
-  failed_when: not etcd_member_healthy
+  until: >-
+    etcd_member_status.status | default(0) == 200
+    and etcd_member_status.json.errors | default([], true) | length == 0
+    and etcd_member_status.json.leader | default(0, true) | int != 0
+  failed_when: false
+  ignore_unreachable: true
   retries: "{{ etcd_members_retries | default(0) }}"
   delay: 10
   loop: "{{ etcd_members | difference([inventory_hostname]) }}"
   check_mode: false
+
+- name: Fail unless the other etcd members have a leader and no alarms
+  ansible.builtin.assert:
+    that: >-
+      item.status | default(0) == 200
+      and item.json.errors | default([], true) | length == 0
+      and item.json.leader | default(0, true) | int != 0
+    fail_msg: "etcd on {{ item.item }} is unhealthy: {{ item.json | default(item.msg | default('')) }}"
+  loop: "{{ etcd_member_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# etcd serves its metrics on 127.0.0.1:2381 without TLS.
+- name: Read the peer connections of the other etcd members
+  delegate_to: "{{ item }}"
+  ansible.builtin.uri:
+    url: http://127.0.0.1:2381/metrics
+    return_content: true
+  register: etcd_member_metrics
+  failed_when: false
+  ignore_unreachable: true
+  loop: "{{ etcd_members | difference([inventory_hostname]) }}"
+  check_mode: false
+
+- name: Fail unless the other etcd members are connected to each other
+  vars:
+    etcd_peer_lines: >-
+      {%- set lines = namespace(names=[]) %}
+      {%- for other in etcd_members | difference([inventory_hostname, item.item]) %}
+      {%- set ids = namespace(local='', remote='') %}
+      {%- for member in etcd_member_list.json.members %}
+      {%- if 'https://' ~ hostvars[item.item].ansible_host ~ ':2380' in member.peerURLs | default([]) %}
+      {%- set ids.local = '%x' | format(member.ID | int) %}
+      {%- elif 'https://' ~ hostvars[other].ansible_host ~ ':2380' in member.peerURLs | default([]) %}
+      {%- set ids.remote = '%x' | format(member.ID | int) %}
+      {%- endif %}
+      {%- endfor %}
+      {%- set lines.names = lines.names + ['etcd_network_active_peers{Local="' ~ ids.local ~ '",Remote="' ~ ids.remote ~ '"} 1'] %}
+      {%- endfor %}
+      {{- lines.names -}}
+    etcd_missing_peers: "{{ etcd_peer_lines | difference((item.content | default('')).splitlines()) }}"
+  ansible.builtin.assert:
+    that: item.status | default(0) == 200 and etcd_missing_peers | length == 0
+    fail_msg: >-
+      etcd on {{ item.item }} lacks active peer connections: {{ etcd_missing_peers | join(', ') }}
+      {{ item.msg | default('') }}
+  loop: "{{ etcd_member_metrics.results }}"
+  loop_control:
+    label: "{{ item.item }}"

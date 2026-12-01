@@ -7,7 +7,7 @@
     kind: Volume
     namespace: longhorn-system
   register: longhorn_volumes
-  until: >-
+  until: &longhorn_healthy >-
     longhorn_volumes is not failed
     and longhorn_volumes.resources
     | rejectattr('status.state', 'eq', 'detached')
@@ -18,3 +18,11 @@
     | list | length == 0
   retries: "{{ longhorn_wait_retries | default(60) }}"
   delay: 30
+
+- name: Fail if Longhorn volumes are not healthy
+  ansible.builtin.assert:
+    that: *longhorn_healthy
+    fail_msg: >-
+      Longhorn volumes are not healthy:
+      {{ longhorn_volumes.resources | default([]) | rejectattr('status.state', 'eq', 'detached')
+         | rejectattr('status.robustness', 'eq', 'healthy') | map(attribute='metadata.name') | join(', ') }}

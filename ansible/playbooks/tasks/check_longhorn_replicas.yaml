@@ -26,15 +26,16 @@
       {%- set problems.names = problems.names + ['kubectl failed: ' ~ longhorn_state.stderr | default('')] %}
       {%- endif %}
       {%- set others = groups['turingpi_rk1'] | difference([inventory_hostname]) %}
-      {%- set storage = namespace(names=[]) %}
+      {%- set storage = namespace(names=[], disks=[]) %}
       {%- for node in items if node.kind == 'Node' and node.metadata.name in others %}
       {%- set status = node.status | default({}, true) %}
       {%- set disks = node.spec.disks | default({}, true) | dict2items | map(attribute='value') | list %}
-      {%- set ready_disks = namespace(count=0) %}
+      {%- set ready_disks = namespace(count=0, ids=[]) %}
       {%- for disk in status.diskStatus | default({}, true) | dict2items | map(attribute='value') %}
       {%- if disk.conditions | default([], true) | selectattr('type', 'in', ['Ready', 'Schedulable'])
             | selectattr('status', 'eq', 'True') | list | length == 2 %}
       {%- set ready_disks.count = ready_disks.count + 1 %}
+      {%- set ready_disks.ids = ready_disks.ids + [node.metadata.name ~ '/' ~ disk.diskUUID | default('')] %}
       {%- endif %}
       {%- endfor %}
       {%- if status.conditions | default([], true) | selectattr('type', 'in', ['Ready', 'Schedulable'])
@@ -44,6 +45,7 @@
             and disks | map(attribute='allowScheduling', default=false) | reject | list | length == 0
             and disks | map(attribute='evictionRequested', default=false) | select | list | length == 0 %}
       {%- set storage.names = storage.names + [node.metadata.name] %}
+      {%- set storage.disks = storage.disks + ready_disks.ids %}
       {%- endif %}
       {%- endfor %}
       {%- if storage.names | length != others | length %}
@@ -64,11 +66,13 @@
       {%- set usable = namespace(nodes=[]) %}
       {%- for replica in replicas %}
       {%- set spec = replica.spec %}
-      {%- if spec.nodeID in storage.names and spec.active | default(false) and not spec.evictionRequested | default(false)
+      {%- if spec.nodeID ~ '/' ~ spec.diskID | default('') in storage.disks
+            and spec.active | default(false) and not spec.evictionRequested | default(false)
             and spec.healthyAt | default('', true) | length > 0 and spec.failedAt | default('', true) | length == 0
             and (spec.lastFailedAt | default('', true) | length == 0 or spec.lastFailedAt < spec.lastHealthyAt | default('', true))
             and replica.metadata.deletionTimestamp is not defined
-            and (not attached or modes.get(replica.metadata.name) == 'RW') %}
+            and (not attached or (modes.get(replica.metadata.name) == 'RW'
+                                  and (replica.status | default({}, true)).currentState | default('') == 'running')) %}
       {%- set usable.nodes = usable.nodes + [spec.nodeID] %}
       {%- endif %}
       {%- endfor %}
@@ -85,6 +89,11 @@
             and status.robustness | default('') not in (['healthy', 'degraded'] if longhorn_node_drained | default(false) else ['healthy']) %}
       {%- set problems.names = problems.names + [label ~ ' is ' ~ status.robustness | default('unknown')] %}
       {%- endif %}
+      {%- endfor %}
+      {%- set volume_names = items | selectattr('kind', 'eq', 'Volume') | map(attribute='metadata.name') | list %}
+      {%- for replica in items if replica.kind == 'Replica' and replica.spec.nodeID | default('') == inventory_hostname
+            and replica.spec.volumeName | default('') not in volume_names %}
+      {%- set problems.names = problems.names + ['replica ' ~ replica.metadata.name ~ ' on ' ~ inventory_hostname ~ ' has no volume'] %}
       {%- endfor %}
       {%- for engine in items if longhorn_node_drained | default(false)
             and engine.kind == 'Engine' and engine.spec.nodeID | default('') == inventory_hostname %}
