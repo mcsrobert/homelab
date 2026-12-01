@@ -6,7 +6,8 @@
   ansible.builtin.uri:
     url: https://127.0.0.1:2382/v3/cluster/member/list
     method: POST
-    body: {}
+    body:
+      linearizable: true
     body_format: json
     ca_path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
     client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
@@ -54,9 +55,14 @@
     client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
     client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
   register: etcd_member_status
-  failed_when: >-
-    etcd_member_status.status | default(0) != 200
-    or etcd_member_status.json.errors | default([], true) | length > 0
-    or etcd_member_status.json.leader | default(0, true) | int == 0
+  vars:
+    etcd_member_healthy: >-
+      {{ etcd_member_status.status | default(0) == 200
+         and etcd_member_status.json.errors | default([], true) | length == 0
+         and etcd_member_status.json.leader | default(0, true) | int != 0 }}
+  until: etcd_member_healthy
+  failed_when: not etcd_member_healthy
+  retries: "{{ etcd_members_retries | default(0) }}"
+  delay: 10
   loop: "{{ etcd_members | difference([inventory_hostname]) }}"
   check_mode: false

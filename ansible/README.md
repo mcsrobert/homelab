@@ -218,14 +218,15 @@ follow `--`.
    requests Longhorn eviction and waits until each volume with a replica on
    the node has as many usable replicas on the other nodes as they can hold:
    a 3-replica volume keeps its third replica on the node, since no other node
-   may take it. It drains the node, checks the replicas again and adds the
-   `ansible.home.arpa/rk1-reimage-drained` marker.
-3. It checks etcd and the replicas again, saves an etcd snapshot named
-   `pre-reimage-<node>` on the first server, shuts the node down, powers it
-   off through the BMC and deletes its Node, which makes k3s remove its etcd
-   member and node password. Once the member is gone, it deletes the replicas
-   left on the node and its Longhorn node, so the wiped disk comes back as a
-   new default disk.
+   may take it. A replica of an attached volume counts only while its engine
+   has it in `RW` mode, and only one per node counts. It drains the node,
+   checks etcd and the replicas again, adds the
+   `ansible.home.arpa/rk1-reimage-drained` marker and saves an etcd snapshot
+   named `pre-reimage-<node>` on the first server.
+3. It shuts the node down, powers it off through the BMC and deletes its
+   Node, which makes k3s remove its etcd member and node password. Once the
+   member is gone, it deletes the replicas left on the node and its Longhorn
+   node, so the wiped disk comes back as a new default disk.
 4. It runs `rk1_flash.yaml` and `site.yaml` for the node, waits for it to be
    a Ready etcd voter, lets Longhorn schedule on it and waits for the replicas
    to rebuild and the workloads.

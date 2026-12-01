@@ -17,7 +17,7 @@
       {{- not_ready.names -}}
   failed_when: false
   until: &workloads_ready workload_status.resources is defined and workloads_not_ready | length == 0
-  retries: 40
+  retries: "{{ workload_wait_retries | default(40) }}"
   delay: 15
 
 - name: Fail if Deployments are not ready
@@ -38,7 +38,7 @@
   vars: *workloads_not_ready
   failed_when: false
   until: *workloads_ready
-  retries: 40
+  retries: "{{ workload_wait_retries | default(40) }}"
   delay: 15
 
 - name: Fail if StatefulSets are not ready
@@ -70,7 +70,7 @@
   until: >-
     database_status.api_found is defined
     and (not database_status.api_found or databases_not_ready | length == 0)
-  retries: 40
+  retries: "{{ workload_wait_retries | default(40) }}"
   delay: 15
 
 - name: Fail if CloudNativePG clusters are not ready
