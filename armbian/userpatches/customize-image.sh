@@ -18,6 +18,26 @@ elif [[ -f /root/.not_logged_in_yet ]]; then
     chmod 0600 /root/.not_logged_in_yet
 fi
 
+preset() {
+    local key=$1 pattern=$2 line
+    line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$key=" /root/.not_logged_in_yet || true)
+    if [[ $line == *$'\n'* || $line != "$key=\""*\" ]]; then
+        echo "/root/.not_logged_in_yet must set $key exactly once, in double quotes" >&2
+        exit 1
+    fi
+    line=${line#"$key=\""}
+    line=${line%\"}
+    if [[ ! $line =~ $pattern || $line =~ ^-[neE]+$ ]]; then
+        echo "/root/.not_logged_in_yet has no usable $key" >&2
+        exit 1
+    fi
+}
+
+password='^[^[:cntrl:]"$`\\]+$'
+preset PRESET_ROOT_PASSWORD "$password"
+preset PRESET_USER_NAME '^armbian$'
+preset PRESET_USER_PASSWORD "$password"
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends python3 python3-apt
