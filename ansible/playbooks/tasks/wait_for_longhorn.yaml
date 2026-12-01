@@ -16,5 +16,5 @@
     and longhorn_volumes.resources
     | selectattr('status.robustness', 'eq', 'faulted')
     | list | length == 0
-  retries: 60
+  retries: "{{ longhorn_wait_retries | default(60) }}"
   delay: 30
