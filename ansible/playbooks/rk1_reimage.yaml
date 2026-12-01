@@ -255,6 +255,13 @@
         - name: Prove the slot before powering it off
           ansible.builtin.include_tasks: tasks/prove_rk1_slot.yaml
 
+        - name: Fail unless a Ready node proved its slot over the serial console
+          ansible.builtin.assert:
+            that: not rk1_node_ready or (rk1_slot_proven | default(false))
+            fail_msg: >-
+              {{ inventory_hostname }} is Ready but did not answer SSH for the slot proof, so the
+              slot-off rule for a NotReady node does not apply.
+
       rescue:
 
         - name: Check whether the node is still Ready

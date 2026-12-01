@@ -24,5 +24,8 @@
     that: *longhorn_healthy
     fail_msg: >-
       Longhorn volumes are not healthy:
-      {{ longhorn_volumes.resources | default([]) | rejectattr('status.state', 'eq', 'detached')
-         | rejectattr('status.robustness', 'eq', 'healthy') | map(attribute='metadata.name') | join(', ') }}
+      {{ (longhorn_volumes.resources | default([]) | rejectattr('status.state', 'eq', 'detached')
+          | rejectattr('status.robustness', 'eq', 'healthy') | list
+          + longhorn_volumes.resources | default([]) | selectattr('status.robustness', 'eq', 'faulted') | list)
+         | map(attribute='metadata.name') | unique | join(', ') }}
+      {{ longhorn_volumes.msg | default('') }}
