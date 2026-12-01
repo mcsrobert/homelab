@@ -194,9 +194,8 @@ With `-- --check` the playbook runs only the checks.
 
 `mise run ansible-reimage-rk1 <node> <image>` reinstalls one RK1 server
 without losing etcd quorum or Longhorn data, using the BMC setup from
-[Flash an RK1](#flash-an-rk1). As there, only `--check`, `--diff`, `--step`,
-`-v` to `-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` can
-follow `--`.
+[Flash an RK1](#flash-an-rk1). As there, only `--check`, `--diff`, `-v` to
+`-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` can follow `--`.
 
 1. It refuses to start unless the cluster is fully healthy:
    - the etcd member list on the first server has exactly the three servers,
@@ -225,10 +224,13 @@ follow `--`.
    checks etcd and the replicas again, adds the
    `ansible.home.arpa/rk1-reimage-drained` marker and saves an etcd snapshot
    named `pre-reimage-<node>` on the first server.
-3. It shuts the node down, powers it off through the BMC and deletes its
-   Node, which makes k3s remove its etcd member and node password. Once the
-   member is gone, it deletes the replicas left on the node and its Longhorn
-   node, so the wiped disk comes back as a new default disk.
+3. It proves the slot over the serial console as the flash does, then shuts
+   the node down, powers it off through the BMC and deletes its Node, which
+   makes k3s remove its etcd member and node password. A node that does not
+   answer SSH is not powered off: the BMC must already report its slot off and
+   nothing may answer at its address. Once the member is gone, it deletes the
+   replicas left on the node and its Longhorn node, so the wiped disk comes
+   back as a new default disk.
 4. It runs `rk1_flash.yaml` and `site.yaml` for the node, waits for it to be
    a Ready etcd voter, lets Longhorn schedule on it and waits for the replicas
    to rebuild and the workloads.
@@ -236,9 +238,10 @@ follow `--`.
 If a step fails while the node is Ready, the playbook restores Longhorn
 scheduling, uncordons the node and removes its markers. A rerun starts over
 with a Ready node, continues with a NotReady node only if it carries the
-drained marker, and goes straight to the Longhorn cleanup and the flash once
-the Node is gone. Do not rerun once `site.yaml` has rejoined the node: the
-rerun would take it out again. Finish the remaining waits by hand instead.
+drained marker and an off slot, and goes straight to the Longhorn cleanup and
+the flash once the Node is gone. Do not rerun once `site.yaml` has rejoined
+the node: the rerun would take it out again. Finish the remaining waits by
+hand instead.
 
 Before rebuilding the first server, move a healthy server first in
 `inventory/hosts.yaml`. The first server gets `cluster-init` without `server:`;

@@ -252,6 +252,9 @@
             that: rk1_snapshot is not unreachable
             fail_msg: "{{ groups['server'][0] }} was unreachable: {{ rk1_snapshot.msg | default('') }}"
 
+        - name: Prove the slot before powering it off
+          ansible.builtin.include_tasks: tasks/prove_rk1_slot.yaml
+
       rescue:
 
         - name: Check whether the node is still Ready
@@ -332,7 +335,7 @@
       block:
 
         - name: Shut down the node
-          when: rk1_node_ready
+          when: rk1_slot_proven | default(false)
           become: true
           community.general.shutdown:
             delay: 0
@@ -340,6 +343,7 @@
           failed_when: false
 
         - name: Power off the node
+          when: rk1_slot_proven | default(false)
           delegate_to: localhost
           ansible.builtin.command:
             argv: "{{ rk1_tpi + ['power', 'off', '--node', rk1_bmc_node] }}"

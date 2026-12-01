@@ -179,7 +179,7 @@ dir = "{{ config_root }}/ansible"
 usage = '''
 arg "<node>" help="RK1 server to reimage, such as turingpi-rk1-3"
 arg "<image>" help="Armbian image to write to its eMMC"
-arg "[ansible_args]..." help="--check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
+arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
 '''
 run = '''
 #!/usr/bin/env bash
@@ -195,9 +195,9 @@ image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
 eval "set -- ${usage_ansible_args:-}"
 for arg in "$@"; do
   case $arg in
-    -C | --check | -D | --diff | --step | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
+    -C | --check | -D | --diff | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
     *)
-      echo "Only --check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
+      echo "Only --check, --diff, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
       exit 1
       ;;
   esac
