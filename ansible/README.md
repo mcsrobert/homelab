@@ -125,9 +125,9 @@ history of the encrypted file.
 an RK1 that is no longer a Kubernetes node, Longhorn node or etcd member, and
 refuses the first server. `<image>` is the `*_Turing-rk1_*.img` that
 `mise run armbian-build` links to, with both GPT headers intact. The playbook
-first checks that the `cluster_context` context has the other servers at their
-inventory IPs and no node at this RK1's address, and reads the etcd member list
-on the first server.
+first checks that the `cluster_context` context has the other servers Ready at
+their inventory IPs and no node at this RK1's address, and reads the etcd
+member list on the first server.
 
 The playbook reaches the BMC through
 [scripts/tpi.sh](./scripts/tpi.sh), which runs
