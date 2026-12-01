@@ -17,6 +17,19 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
+  postRenderers:
+    - kustomize:
+        patches:
+          # Keep recurring-job API calls on the local node so kube-router's
+          # per-node NetworkPolicy ipset sync race cannot reject follow-up calls.
+          - target:
+              version: v1
+              kind: Service
+              name: longhorn-backend
+            patch: |
+              - op: add
+                path: /spec/internalTrafficPolicy
+                value: Local
   values:
     csi:
       attacherReplicaCount: 1
