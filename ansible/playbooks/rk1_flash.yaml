@@ -26,22 +26,7 @@
       retries: 5
       delay: 10
 
-    # k3s serves etcd's HTTP gateway on 2382; 2379 only speaks gRPC.
-    - name: List the etcd members on the first server
-      delegate_to: "{{ groups['server'][0] }}"
-      become: true
-      ansible.builtin.uri:
-        url: https://127.0.0.1:2382/v3/cluster/member/list
-        method: POST
-        body: {}
-        body_format: json
-        ca_path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
-        client_cert: /var/lib/rancher/k3s/server/tls/etcd/client.crt
-        client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
-      register: rk1_etcd_members
-      check_mode: false
-
-    - name: Fail if the node is still in the cluster
+    - name: Fail if the node is still a Kubernetes or Longhorn node
       ansible.builtin.assert:
         that:
           - inventory_hostname not in rk1_cluster_nodes.resources | map(attribute='metadata.name') | list
@@ -49,13 +34,15 @@
             ansible_host not in rk1_cluster_nodes.resources | map(attribute='status.addresses', default=[]) | flatten
             | selectattr('type', 'eq', 'InternalIP') | map(attribute='address') | list
           - rk1_longhorn_node.api_found and rk1_longhorn_node.resources | length == 0
-          - >-
-            rk1_etcd_members.json.members | map(attribute='peerURLs') | flatten
-            | select('search', '//' ~ ansible_host | regex_escape ~ ':') | list | length == 0
         fail_msg: >-
-          {{ inventory_hostname }} or its address {{ ansible_host }} is still in the cluster as a
-          Kubernetes node, Longhorn node or etcd member. Take it out of the cluster first, see
-          ansible/README.md.
+          {{ inventory_hostname }} or its address {{ ansible_host }} is still a Kubernetes or
+          Longhorn node. Take it out of the cluster first with
+          `mise run ansible-reimage-rk1 {{ inventory_hostname }} <image>`.
+
+    - name: Check that etcd has only the other servers as members
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] | difference([inventory_hostname]) }}"
 
 - name: Flash the RK1 and move its root filesystem to NVMe
   hosts: turingpi_rk1

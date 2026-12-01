@@ -179,17 +179,31 @@ dir = "{{ config_root }}/ansible"
 usage = '''
 arg "<node>" help="RK1 server to reimage, such as turingpi-rk1-3"
 arg "<image>" help="Armbian image to write to its eMMC"
+arg "[ansible_args]..." help="--check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
 '''
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 
+if ! node=$usage_node yq -e '(.turingpi_rk1.hosts | has(strenv(node))) and (.k3s_cluster.children.server.hosts | has(strenv(node)))' \
+  inventory/hosts.yaml >/dev/null; then
+  echo "$usage_node is not a host in both the turingpi_rk1 and server groups of ansible/inventory/hosts.yaml." >&2
+  exit 1
+fi
 image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
-export TPI_USERNAME=${TPI_USERNAME:-root}
-TPI_PASSWORD=$(security find-generic-password -s turingpi-bmc -a "$TPI_USERNAME" -w)
-export TPI_PASSWORD
+# mise passes the variadic arguments as one shell-quoted string.
+eval "set -- ${usage_ansible_args:-}"
+for arg in "$@"; do
+  case $arg in
+    -C | --check | -D | --diff | --step | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
+    *)
+      echo "Only --check, --diff, --step, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
+      exit 1
+      ;;
+  esac
+done
 
-ansible-playbook playbooks/rk1_reimage.yaml --limit "$usage_node" \
+ansible-playbook playbooks/rk1_reimage.yaml "$@" --limit "$usage_node" \
   --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
 '''
 

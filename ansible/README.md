@@ -193,30 +193,49 @@ With `-- --check` the playbook runs only the checks.
 ## Rebuild a node
 
 `mise run ansible-reimage-rk1 <node> <image>` reinstalls one RK1 server
-without losing etcd quorum or Longhorn data, using the Keychain entry from
-[Flash an RK1](#flash-an-rk1):
+without losing etcd quorum or Longhorn data, using the BMC setup from
+[Flash an RK1](#flash-an-rk1). As there, only `--check`, `--diff`, `--step`,
+`-v` to `-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` can
+follow `--`.
 
-1. It checks the token, that the other servers are Ready etcd voters and the
-   API server reports etcd healthy, and waits for Longhorn volumes and
-   workloads. It refuses a node that holds a strict-local Longhorn volume,
-   since Longhorn cannot move one, and says how to move its workload.
-2. It cordons the node with the `ansible.home.arpa/rk1-reimage-cordon`
-   marker, disables Longhorn scheduling there and requests eviction. It waits
-   until each volume with a replica on the node has as many healthy replicas
-   on other nodes as they can hold: a 3-replica volume keeps its third replica
-   on the node, since no other node may take it. Then it drains the node.
-3. It shuts the node down, powers it off through the BMC and deletes its Node,
-   which makes k3s remove its etcd member and node password. It deletes the
-   replicas left on the node and its Longhorn node, so the wiped disk comes
-   back as a new default disk.
+1. It refuses to start unless the cluster is fully healthy:
+   - the etcd member list on the first server has exactly the three servers,
+     none a learner, and the other members report a leader and no alarms;
+   - every other RK1 is a Ready, schedulable Longhorn node with schedulable
+     disks, and no Longhorn volume is faulted or, while the node is Ready,
+     degraded;
+   - no other node carries a reimage or `apt-upgrade-cordon` marker;
+   - the `cluster_context` context uses the API server VIP.
+
+   It also refuses a node that holds a strict-local Longhorn volume, since
+   Longhorn cannot move one. Cordon the node with
+   `kubectl annotate node <node> ansible.home.arpa/rk1-reimage-cordon=true`
+   and `kubectl cordon <node>`, move the workload off it, and rerun. For a
+   CloudNativePG instance, switch over if it is the primary and run
+   `kubectl cnpg destroy -n <namespace> <cluster> <instance>`. Any other
+   strict-local volume loses its data when you delete its PVC and pod.
+2. It cordons the node with the `ansible.home.arpa/rk1-reimage-cordon` marker,
+   requests Longhorn eviction and waits until each volume with a replica on
+   the node has as many usable replicas on the other nodes as they can hold:
+   a 3-replica volume keeps its third replica on the node, since no other node
+   may take it. It drains the node, checks the replicas again and adds the
+   `ansible.home.arpa/rk1-reimage-drained` marker.
+3. It checks etcd and the replicas again, saves an etcd snapshot named
+   `pre-reimage-<node>` on the first server, shuts the node down, powers it
+   off through the BMC and deletes its Node, which makes k3s remove its etcd
+   member and node password. Once the member is gone, it deletes the replicas
+   left on the node and its Longhorn node, so the wiped disk comes back as a
+   new default disk.
 4. It runs `rk1_flash.yaml` and `site.yaml` for the node, waits for it to be
    a Ready etcd voter, lets Longhorn schedule on it and waits for the replicas
    to rebuild and the workloads.
 
-If a step fails before the playbook shuts the node down, it uncordons the node
-and restores Longhorn scheduling when the node is Ready. After the shutdown,
-rerun the same command: it continues from the powered-off or deleted node and
-flashes it again.
+If a step fails while the node is Ready, the playbook restores Longhorn
+scheduling, uncordons the node and removes its markers. A rerun starts over
+with a Ready node, continues with a NotReady node only if it carries the
+drained marker, and goes straight to the Longhorn cleanup and the flash once
+the Node is gone. Do not rerun once `site.yaml` has rejoined the node: the
+rerun would take it out again. Finish the remaining waits by hand instead.
 
 Before rebuilding the first server, move a healthy server first in
 `inventory/hosts.yaml`. The first server gets `cluster-init` without `server:`;
