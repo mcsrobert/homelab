@@ -79,8 +79,9 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
 '
 
 jq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^jq=//p')
+yq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^yq=//p')
 # shellcheck disable=SC2016 # the script expands inside the container
-"${run[@]}" --rm --env JQ_BASELINE="$jq_baseline" --env MISE_GITHUB_TOKEN --entrypoint /bin/bash "$image" -euo pipefail -c '
+"${run[@]}" --rm --env JQ_BASELINE="$jq_baseline" --env YQ_BASELINE="$yq_baseline" --env MISE_GITHUB_TOKEN --entrypoint /bin/bash "$image" -euo pipefail -c '
   fail() { echo "$*" >&2; exit 1; }
   alternate=1.7.1
   [[ $alternate != "$JQ_BASELINE" ]] || fail "pick an alternate jq other than the baseline $JQ_BASELINE"
@@ -93,6 +94,31 @@ jq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^jq=//p')
   cd ~
   [[ $(jq --version) == "jq-$JQ_BASELINE" ]] || fail "default jq is not $JQ_BASELINE after a project install"
   echo "jq: $alternate in the project, $JQ_BASELINE elsewhere"
+
+  # Seed home copies matching baked versions and confirm entrypoint.sh prunes
+  # them, drops empty tool directories, and keeps alternate versions intact.
+  mkdir -p "$HOME/.local/share/mise/installs/jq/$JQ_BASELINE" \
+           "$HOME/.local/share/mise/installs/yq/$YQ_BASELINE"
+  ln -snf "./$JQ_BASELINE" "$HOME/.local/share/mise/installs/jq/latest"
+  ln -snf "./$YQ_BASELINE" "$HOME/.local/share/mise/installs/yq/latest"
+  /opt/t3-code/entrypoint.sh &
+  pid=$!
+  trap "kill $pid 2> /dev/null || true" EXIT
+  ready=false
+  for _ in $(seq 60); do
+    if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:3773/.well-known/t3/environment 2> /dev/null; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  [[ $ready == true ]] || fail "entrypoint did not start t3 serve"
+  [[ ! -e "$HOME/.local/share/mise/installs/jq/$JQ_BASELINE" ]] || fail "entrypoint did not prune shadowed jq $JQ_BASELINE"
+  [[ ! -L "$HOME/.local/share/mise/installs/jq/latest" ]] || fail "entrypoint left dangling symlink for jq"
+  [[ -d "$HOME/.local/share/mise/installs/jq/$alternate" ]] || fail "entrypoint removed non-baked jq $alternate"
+  [[ ! -e "$HOME/.local/share/mise/installs/yq" ]] || fail "entrypoint did not remove empty yq tool directory"
+  [[ $(mise where jq) == "/opt/t3-code/mise/installs/jq/$JQ_BASELINE" ]] || fail "jq does not resolve to baked install after pruning"
+  echo "entrypoint pruned shadowed jq $JQ_BASELINE and yq $YQ_BASELINE, kept jq $alternate"
 '
 
 name=t3-code-smoke-$$
