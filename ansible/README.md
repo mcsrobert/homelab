@@ -200,11 +200,13 @@ follow `--`.
 
 1. It refuses to start unless the cluster is fully healthy:
    - the etcd member list on the first server has exactly the three servers,
-     none a learner, and the other members report a leader and no alarms;
+     none a learner, and the other members report a leader and no alarms and
+     have an active peer connection to each other;
    - every other RK1 is a Ready, schedulable Longhorn node with schedulable
      disks, and no Longhorn volume is faulted or, while the node is Ready,
      degraded;
-   - no other node carries a reimage or `apt-upgrade-cordon` marker;
+   - no other node carries a reimage or `apt-upgrade-cordon` marker, and the
+     node itself is not cordoned without the reimage marker;
    - the `cluster_context` context uses the API server VIP.
 
    It also refuses a node that holds a strict-local Longhorn volume, since
