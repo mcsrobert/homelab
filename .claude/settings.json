@@ -17,8 +17,6 @@
       "Read(~/.config/sops/**)"
     ],
     "ask": [
-      "Bash(ansible *)",
-      "Bash(ansible-playbook *)",
       "Bash(ansible-pull *)",
       "Bash(flux * reconcile *)",
       "Bash(flux * resume *)",
