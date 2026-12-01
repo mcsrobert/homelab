@@ -24,28 +24,27 @@
     checksum_algorithm: sha256
   register: rk1_image_file
 
-- name: Fail if the image is missing
+- name: Fail unless the image is a whole number of sectors
   ansible.builtin.assert:
-    that: rk1_image_file.stat.isreg | default(false)
-    fail_msg: "{{ rk1_image }} is not a file"
+    that:
+      - rk1_image_file.stat.isreg | default(false)
+      - rk1_image_file.stat.size % 512 == 0
+    fail_msg: "{{ rk1_image }} is missing or not a whole number of 512-byte sectors."
 
-- name: Read the image's GPT header
+- name: Read the image's primary and backup GPT header signatures
   delegate_to: localhost
   become: false
   ansible.builtin.command:
-    argv: [od, -An, -v, -tx1, -j, "512", -N, "72", "{{ rk1_image_file.stat.path }}"]
+    argv: [od, -An, -v, -tx1, -j, "{{ item | string }}", -N, "8", "{{ rk1_image_file.stat.path }}"]
   register: rk1_image_gpt
   changed_when: false
   check_mode: false
+  loop: ["512", "{{ rk1_image_file.stat.size - 512 }}"]
 
-- name: Fail unless the image has a GPT disk GUID
-  vars:
-    header: "{{ rk1_image_gpt.stdout.split() }}"
+- name: Fail unless the image has both GPT headers, so it is not truncated
   ansible.builtin.assert:
-    that:
-      - header[:8] | join == '4546492050415254'
-      - header[56:72] | length == 16 and header[56:72] | join != '0' * 32
-    fail_msg: "{{ rk1_image }} has no GPT disk GUID to recognize it on the eMMC."
+    that: rk1_image_gpt.results | map(attribute='stdout') | map('split') | map('join') | unique == ['4546492050415254']
+    fail_msg: "{{ rk1_image }} lacks its primary or backup GPT header; it may be truncated."
 
 - name: Resolve the BMC once
   delegate_to: localhost
