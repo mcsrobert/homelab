@@ -29,7 +29,8 @@
     that:
       - rk1_image_file.stat.isreg | default(false)
       - rk1_image_file.stat.size % 512 == 0
-    fail_msg: "{{ rk1_image }} is missing or not a whole number of 512-byte sectors."
+      - rk1_image_file.stat.size >= 67 * 512
+    fail_msg: "{{ rk1_image }} is missing, smaller than a GPT disk or not a whole number of 512-byte sectors."
 
 - name: Read the image's primary and backup GPT header signatures
   delegate_to: localhost
@@ -101,7 +102,12 @@
     that:
       - rk1_cluster_nodes.api_found
       - (item ~ '=' ~ hostvars[item].ansible_host) in rk1_node_addresses
+      - >-
+        rk1_cluster_nodes.resources | selectattr('metadata.name', 'eq', item)
+        | map(attribute='status.conditions', default=[]) | flatten
+        | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0
     fail_msg: >-
-      The {{ cluster_context }} context has no node {{ item }} with InternalIP
-      {{ hostvars[item].ansible_host }}, so it is not this inventory's cluster.
+      The {{ cluster_context }} context has no Ready node {{ item }} with InternalIP
+      {{ hostvars[item].ansible_host }}. Either it is not this inventory's cluster, or {{ item }}
+      is down.
   loop: "{{ groups['server'] | difference([inventory_hostname]) }}"

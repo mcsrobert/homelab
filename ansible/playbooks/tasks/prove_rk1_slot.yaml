@@ -25,15 +25,24 @@
           - "{{ rk1_slot_nonce }}"
       register: rk1_slot_write
       changed_when: false
+      ignore_unreachable: true
 
+    - name: Fail if the node became unreachable before writing the nonce
+      ansible.builtin.assert:
+        that: rk1_slot_write is not unreachable
+        fail_msg: "{{ inventory_hostname }} became unreachable: {{ rk1_slot_write.msg | default('') }}"
+
+    # Match on the controller so the console buffer never reaches the task output.
     - name: Wait for the nonce on the slot's serial console
       delegate_to: localhost
       become: false
       ansible.builtin.command:
-        argv: "{{ rk1_tpi + ['uart', 'get', '--node', rk1_bmc_node] }}"
+        argv: >-
+          {{ ['bash', '-o', 'pipefail', '-c', 'nonce=$1; shift; "$@" | grep -F -- "$nonce" >/dev/null', '_',
+              rk1_slot_write.stdout] + rk1_tpi + ['uart', 'get', '--node', rk1_bmc_node] }}
       register: rk1_slot_console
       changed_when: false
-      until: rk1_slot_console.rc == 0 and rk1_slot_write.stdout in rk1_slot_console.stdout
+      until: rk1_slot_console.rc == 0
       retries: 6
       delay: 5
 
