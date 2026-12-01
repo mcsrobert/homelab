@@ -150,10 +150,11 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 
+if ! node=$usage_node yq -e '.turingpi_rk1.hosts | has(strenv(node))' inventory/hosts.yaml >/dev/null; then
+  echo "$usage_node is not a host in the turingpi_rk1 group of ansible/inventory/hosts.yaml." >&2
+  exit 1
+fi
 image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
-export TPI_USERNAME=${TPI_USERNAME:-root}
-TPI_PASSWORD=$(security find-generic-password -s turingpi-bmc -a "$TPI_USERNAME" -w)
-export TPI_PASSWORD
 
 ansible-playbook playbooks/rk1_flash.yaml --limit "$usage_node" \
   --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
