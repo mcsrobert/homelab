@@ -155,6 +155,9 @@
       ansible.builtin.debug:
         msg: "Trusted {{ rk1_host_key_fingerprint.stdout }}"
 
+    - name: Forget the facts and Python interpreter of the previous installation
+      ansible.builtin.meta: clear_facts
+
     - name: Wait for the node
       ansible.builtin.wait_for_connection:
         timeout: 300
