@@ -28,9 +28,9 @@ uv = "0.13.10"
 yq = "4.54.3"
 zizmor = "1.33.1"
 
-[tasks.setup]
+[tasks.workspace-setup]
 description = "Setup workspace"
-depends = ["install-helm-diff-plugin", "install-ansible-collections"]
+depends = ["helm-install-diff-plugin", "ansible-install-collections"]
 run = "pre-commit install"
 
 [tasks.t3-code-codex-login]
@@ -62,19 +62,19 @@ unset ldap_password
 printf '%s' "$token" | bao login -
 '''
 
-[tasks.pbkdf2]
+[tasks.pbkdf2-hash]
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
 
-[tasks.restore-longhorn-volumes]
+[tasks.longhorn-restore-volumes]
 description = "Plan or execute a reviewed Longhorn restore (options after --)"
 run = "uv run scripts/longhorn_restore.py"
 
-[tasks.test-longhorn-restore]
+[tasks.longhorn-test-restore]
 description = "Test Longhorn restore safety checks without a cluster"
 run = "python3 -m unittest discover -s scripts -p test_longhorn_restore.py"
 
-[tasks.install-ansible-collections]
+[tasks.ansible-install-collections]
 description = "Install Ansible dependencies and collections"
 dir = "{{ config_root }}/ansible"
 run = """
@@ -219,7 +219,7 @@ ansible-playbook playbooks/rk1_reimage.yaml "$@" --limit "$usage_node" \
 description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
 run = "armbian/build.sh"
 
-[tasks.install-helm-diff-plugin]
+[tasks.helm-install-diff-plugin]
 description = "Install or upgrade Helm diff plugin"
 run = """
 if helm plugin list | grep -q '^diff[[:space:]]'; then
@@ -229,10 +229,10 @@ else
 fi
 """
 
-[tasks.bootstrap-flux]
+[tasks.flux-bootstrap]
 description = "Install Flux and create a secret with the SOPS key"
 confirm = "Bootstrap Flux on the current kube context?"
-depends = ["install-helm-diff-plugin"]
+depends = ["helm-install-diff-plugin"]
 run = """
 kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply --server-side --filename -
 

@@ -15,8 +15,8 @@ backing images. apply creates Volume objects only; inspect briefly attaches a
 restored volume read-only. Production PVs, PVCs and workloads are separate.
 
 Use plan --help for restore examples, apply --help for retries and
-inspect --help for verification. Also available as: mise run restore-longhorn-volumes --
-Offline tests: mise run test-longhorn-restore
+inspect --help for verification. Also available as: mise run longhorn-restore-volumes --
+Offline tests: mise run longhorn-test-restore
 """
 
 import argparse
