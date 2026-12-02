@@ -209,6 +209,11 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
      node itself is not cordoned without the reimage marker;
    - the `cluster_context` context uses the API server VIP.
 
+   A surviving server checks the Debian package repositories for the image's
+   release, the Mali package and the k3s installer, checksum and ARM64
+   binary. The download checks also run in check mode and when the Node
+   is already gone.
+
    It also refuses a node that holds a strict-local Longhorn volume, since
    Longhorn cannot move one. Cordon the node with
    `kubectl annotate node <node> ansible.home.arpa/rk1-reimage-cordon=true`

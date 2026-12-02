@@ -1,0 +1,35 @@
+---
+- name: Require a supported Debian release in the image name
+  vars:
+    image_name: "{{ rk1_image_file.stat.path | basename }}"
+  ansible.builtin.assert:
+    that: image_name is search('_Turing-rk1_(bookworm|trixie|forky)_')
+    fail_msg: Cannot identify a supported Debian release in {{ image_name }}.
+
+- name: Probe downloads from a surviving server
+  vars:
+    release: "{{ (rk1_image_file.stat.path | basename).split('_Turing-rk1_')[1].split('_')[0] }}"
+    build_config: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../armbian/userpatches/config-turing-rk1.conf') }}"
+    debian_mirror: "{{ build_config | regex_findall('(?m)^\\s*DEBIAN_MIRROR=\"([^\"]+)\"$') | first | trim('/') }}"
+    debian_security: "{{ build_config | regex_findall('(?m)^\\s*DEBIAN_SECURITY=\"([^\"]+)\"$') | first | trim('/') }}"
+    k3s_release_url: "{{ extra_install_envs.INSTALL_K3S_ARTIFACT_URL }}/{{ k3s_version | replace('+', '%2B') }}"
+  delegate_to: "{{ rk1_snapshot_server }}"
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    method: HEAD
+    timeout: 8
+  loop:
+    - "http://{{ debian_mirror }}/dists/{{ release }}/InRelease"
+    - "http://{{ debian_mirror }}/dists/{{ release }}-updates/InRelease"
+    - "http://{{ debian_mirror }}/dists/{{ release }}-backports/InRelease"
+    - "http://{{ debian_security }}/dists/{{ release }}-security/InRelease"
+    - "{{ mali_deb_url }}"
+    - https://get.k3s.io/
+    - "{{ k3s_release_url }}/sha256sum-arm64.txt"
+    - "{{ k3s_release_url }}/k3s-arm64"
+  register: rk1_download_probe
+  until: rk1_download_probe is succeeded
+  retries: 2
+  delay: 2
+  changed_when: false
+  check_mode: false

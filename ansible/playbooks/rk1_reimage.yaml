@@ -137,6 +137,9 @@
       vars:
         workload_wait_retries: "{{ 0 if ansible_check_mode else 40 }}"
 
+    - name: Check that the rebuild downloads are reachable
+      ansible.builtin.include_tasks: tasks/check_rk1_downloads.yaml
+
 - name: Take the RK1 out of the cluster
   hosts: turingpi_rk1
   gather_facts: false
