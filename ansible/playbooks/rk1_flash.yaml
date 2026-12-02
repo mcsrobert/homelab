@@ -191,6 +191,14 @@
         state: absent
         timeout: 600
 
+    - name: Wait for NTP to synchronise the system clock
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: rk1_clock_sync
+      changed_when: false
+      until: rk1_clock_sync.rc == 0 and rk1_clock_sync.stdout == 'yes'
+      retries: 24
+      delay: 5
+
     - name: Find NVMe partitions in use
       ansible.builtin.command:
         argv: [lsblk, -n, -o, MOUNTPOINTS, "{{ rk1_nvme_disk }}"]
@@ -207,14 +215,6 @@
         argv: [blkid, -s, UUID, -o, value, "{{ rk1_emmc_root.stdout }}"]
       register: rk1_emmc_uuid
       changed_when: false
-
-    - name: Install the tools to move the root filesystem
-      ansible.builtin.apt:
-        name:
-          - parted
-          - rsync
-        state: present
-        update_cache: true
 
     - name: Wipe the NVMe
       ansible.builtin.command:
