@@ -52,6 +52,7 @@ spec:
                     command:
                       - /ha-git-sync/ready
                   periodSeconds: 5
+                  timeoutSeconds: 5
                   failureThreshold: 120
             resources:
               requests:
