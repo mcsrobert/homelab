@@ -21,8 +21,9 @@ was chosen.
   Renovate manages them.
 - Default to no comments. Add a brief comment only when surprising behavior
   would otherwise be easy to misread. Keep tool directives.
-- Create documentation only when the user asks for it. A `README.md` in a new
-  repository is the exception.
+- Add documentation only when the user asks or when an obscure behavior or
+  procedure would be hard to discover from the code. Keep it brief. A
+  `README.md` in a new repository is also fine.
 
 ## Repository layout
 
