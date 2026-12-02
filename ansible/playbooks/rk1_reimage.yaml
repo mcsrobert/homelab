@@ -150,6 +150,12 @@
       when: ansible_check_mode
       ansible.builtin.meta: end_play
 
+    - name: Create a throwaway kubeconfig for the k3s role
+      delegate_to: localhost
+      ansible.builtin.tempfile:
+        suffix: .kubeconfig
+      register: rk1_kubeconfig
+
     - name: Prepare the node to leave the cluster
       when: rk1_node_present
       block:
@@ -481,6 +487,9 @@
 - name: Rejoin the RK1
   ansible.builtin.import_playbook: ./site.yaml
   when: not ansible_check_mode
+  vars:
+    # At its default path, the k3s role merges into ~/.kube/config and empties it if the merge fails.
+    kubeconfig: "{{ rk1_kubeconfig.path }}"
 
 - name: Wait for the RK1 to rejoin the cluster
   hosts: turingpi_rk1
@@ -493,6 +502,12 @@
     - name: Stop in check mode
       when: ansible_check_mode
       ansible.builtin.meta: end_play
+
+    - name: Delete the throwaway kubeconfig
+      delegate_to: localhost
+      ansible.builtin.file:
+        path: "{{ rk1_kubeconfig.path }}"
+        state: absent
 
     - name: Wait for the rejoined node, Longhorn and workloads
       block:
