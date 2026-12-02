@@ -1,9 +1,6 @@
 ---
 # renovate: datasource=github-releases depName=k3s-io/k3s
 k3s_version: v1.37.2+k3s1
-extra_install_envs:
-  INSTALL_K3S_ARTIFACT_URL: https://github.com/k3s-io/k3s/releases/download
-
 api_endpoint: 192.168.178.40
 
 cluster_context: homelab
