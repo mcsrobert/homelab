@@ -181,7 +181,8 @@ tpi uart get --node <slot>
 Before it touches the NVMe, the playbook proves the slot again, requires `/`
 on the eMMC with `/boot` on the same filesystem, and waits until first login
 has deleted `/root/.not_logged_in_yet`, which holds the preset passwords. It
-then does what `armbian-install` does for boot from eMMC and system on NVMe:
+then waits for NTP to synchronise the clock and stops if the wait expires.
+It does what `armbian-install` does for boot from eMMC and system on NVMe:
 one ext4 partition on the NVMe, two passes copying `/` with Armbian's
 excludes, an fstab that binds the eMMC's `/boot`, and `rootdev` in the eMMC's
 `armbianEnv.txt`. It reboots and checks that `/` is on NVMe.

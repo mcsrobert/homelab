@@ -49,11 +49,17 @@
         name: "{{ inventory_hostname }}"
       notify: Update /etc/hosts entry with hostname
 
+    - name: Refresh package lists with apt-get even when python3-apt is missing # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get update
+      changed_when: false
+      failed_when: false
+
     - name: Ensure dependencies are installed
       ansible.builtin.apt:
         name:
           - apparmor
         state: present
+        update_cache: false
 
     - name: Harden SSH Configuration
       block:
