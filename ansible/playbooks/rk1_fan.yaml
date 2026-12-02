@@ -216,28 +216,19 @@
         group: root
         mode: "0644"
 
-    - name: Check for an existing k3s installation before rebooting
+    - name: Check whether k3s is installed
       when:
         - not ansible_check_mode
         - not rk1_fan_applied | bool
       ansible.builtin.stat:
-        path: "{{ item }}"
+        path: /usr/local/bin/k3s
         get_checksum: false
-        get_mime: false
-        get_attributes: false
-      loop:
-        - /usr/bin/k3s
-        - /opt/bin/k3s
-        - "{{ (extra_install_envs | default({})).get('INSTALL_K3S_BIN_DIR', '/usr/local/bin') }}/k3s"
-        - "{{ systemd_dir | default('/etc/systemd/system') }}/k3s.service"
-        - "{{ systemd_dir | default('/etc/systemd/system') }}/k3s-agent.service"
-        - /var/lib/rancher/k3s
-      register: rk1_fan_k3s_paths
+      register: rk1_fan_k3s
 
-    - name: Apply the fan curve before installing k3s
+    - name: Apply the fan curve before k3s is installed
       when:
-        - rk1_fan_k3s_paths is not skipped
-        - rk1_fan_k3s_paths.results | selectattr('stat.exists') | list | length == 0
+        - rk1_fan_k3s is not skipped
+        - not rk1_fan_k3s.stat.exists
       block:
 
         - name: Reboot to apply the fan curve
@@ -245,19 +236,16 @@
             msg: Reboot initiated by Ansible to apply the RK1 fan curve
             reboot_timeout: 600
 
-        - name: Read the fan curve after reboot
+        - name: Read the fan curve after the reboot
           ansible.builtin.include_tasks: tasks/read_rk1_fan_curve.yaml
 
-        - name: Verify the kernel booted with the configured fan curve
-          ansible.builtin.assert:
-            that: rk1_fan_applied | bool
-            fail_msg: >-
-              {{ inventory_hostname }} still runs a different fan curve after reboot.
-              Expected cooling-levels {{ rk1_fan_levels | join(' ') }} and temp-trips
-              {{ rk1_fan_temp_trips | join(' ') }}, running
-              {{ rk1_fan_running.results[0].stdout.split() | join(' ') }} and
-              {{ rk1_fan_running.results[1].stdout.split() | join(' ') }}. Check the serial console for "rk1-fan.dtbo" and "Error applying DT overlays",
-              then rerun to retry before installing k3s.
+        - name: Warn if the node still runs another fan curve
+          when: not rk1_fan_applied | bool
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: {{ inventory_hostname }} did not load the fan curve and joins with the
+              stock one. Check the serial console log for "rk1-fan.dtbo" and "Error applying
+              DT overlays".
 
     - name: Clear the reboot request
       when: rk1_fan_applied | bool

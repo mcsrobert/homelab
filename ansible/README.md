@@ -193,11 +193,6 @@ With `-- --check` the playbook runs only the checks.
 
 ## Rebuild a node
 
-When configuring the replacement, the package refresh retries if another
-APT process holds the lock. It reports repository errors and continues if
-another repository refreshed successfully. A failed refresh of every
-repository or an unavailable required package stops the run.
-
 `mise run ansible-reimage-rk1 <node> <image>` reinstalls one RK1 server
 without losing etcd quorum or Longhorn data, using the BMC setup from
 [Flash an RK1](#flash-an-rk1). As there, only `--check`, `--diff`, `-v` to
@@ -242,10 +237,9 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
    nothing may answer at its address. Once the member is gone, it deletes the
    replicas left on the node and its Longhorn node, so the wiped disk comes
    back as a new default disk.
-4. It runs `rk1_flash.yaml` and `site.yaml` for the node. If the running fan
-   curve differs from the configured one, the fan playbook reboots the fresh
-   node and verifies the curve before k3s is installed. An existing k3s
-   installation or data directory defers any fan reboot to the OS upgrade.
+4. It runs `rk1_flash.yaml` and `site.yaml` for the node. Before k3s is
+   installed, the fan playbook reboots the node once to load the fan curve. A
+   package repository that does not refresh is only reported, unless all fail.
 5. It waits for the node to be a Ready etcd voter, lets Longhorn schedule on
    it and waits for the replicas to rebuild and the workloads.
 

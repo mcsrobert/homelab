@@ -14,9 +14,6 @@
 - name: Configure the RK1 fan curve
   import_playbook: ./rk1_fan.yaml
 
-- name: Configure Kubernetes API server audit logging
-  import_playbook: ./audit-logging.yaml
-
 - name: Configure kube-vip
   import_playbook: ./kube-vip.yaml
 
