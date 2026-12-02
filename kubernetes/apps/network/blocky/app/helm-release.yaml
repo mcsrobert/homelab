@@ -13,15 +13,18 @@ spec:
   values:
     controllers:
       blocky:
-        replicas: 4
+        replicas: 2
         strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
           topologySpreadConstraints:
             - maxSkew: 1
-              topologyKey: kubernetes.io/hostname
+              minDomains: 2
+              topologyKey: topology.home.arpa/power
               whenUnsatisfiable: DoNotSchedule
+              matchLabelKeys:
+                - pod-template-hash
               labelSelector:
                 matchLabels:
                   app.kubernetes.io/name: blocky
