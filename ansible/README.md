@@ -252,3 +252,12 @@ run `mise run ansible-site -- --limit <node>`.
 To bootstrap a genuinely new cluster, remove `server:` from the first
 server's config because there is no cluster to join yet. Use a separate
 bootstrap plan and token handling for that initial install.
+
+To restore an etcd snapshot with `k3s server --cluster-reset`, first remove
+`server:` from `/etc/rancher/k3s/config.yaml` on the server you restore on;
+k3s refuses the reset while it is set. The next `site.yaml` run puts it back.
+
+After all servers were down at once, run `mise run ansible-site`. k3s's
+embedded registry asks the join address for peers only once at startup and
+stays off if no server answers yet; the run restarts k3s on one server at a
+time. Until then, nodes pull images from the upstream registries.

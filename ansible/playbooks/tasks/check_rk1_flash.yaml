@@ -6,7 +6,8 @@
       - inventory_hostname is match('^turingpi-rk1-[1-4]$')
     fail_msg: Limit the run to one RK1.
 
-- name: Require this RK1 to join the existing cluster after flashing
+- name: Require an RK1 server to join the existing cluster after flashing
+  when: inventory_hostname in groups['server']
   vars:
     rk1_server_config: "{{ server_config_yaml | default('{}', true) | from_yaml }}"
   ansible.builtin.assert:
