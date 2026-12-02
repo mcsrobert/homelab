@@ -1,0 +1,9 @@
+---
+- name: Read the fan curve the kernel booted with
+  ansible.builtin.command: od -An -v -tu4 --endian=big /proc/device-tree/pwm-fan/{{ item }}
+  loop:
+    - cooling-levels
+    - rockchip,temp-trips
+  register: rk1_fan_running
+  changed_when: false
+  check_mode: false

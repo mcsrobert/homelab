@@ -9,7 +9,7 @@ server_config_yaml: |
   kube-controller-manager-arg:
     - node-cidr-mask-size-ipv6=112
 
-  # The policy file is installed by playbooks/configure.yaml.
+  # The policy file is installed by playbooks/audit-logging.yaml.
   kube-apiserver-arg:
     - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
     - audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log

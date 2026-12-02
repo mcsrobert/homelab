@@ -232,9 +232,12 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
    nothing may answer at its address. Once the member is gone, it deletes the
    replicas left on the node and its Longhorn node, so the wiped disk comes
    back as a new default disk.
-4. It runs `rk1_flash.yaml` and `site.yaml` for the node, waits for it to be
-   a Ready etcd voter, lets Longhorn schedule on it and waits for the replicas
-   to rebuild and the workloads.
+4. It runs `rk1_flash.yaml` and `site.yaml` for the node. If the running fan
+   curve differs from the configured one, the fan playbook reboots the fresh
+   node and verifies the curve before k3s is installed. An existing k3s
+   installation or data directory defers any fan reboot to the OS upgrade.
+5. It waits for the node to be a Ready etcd voter, lets Longhorn schedule on
+   it and waits for the replicas to rebuild and the workloads.
 
 If a step fails while the node is Ready, the playbook restores Longhorn
 scheduling, uncordons the node and removes its markers. A rerun starts over
