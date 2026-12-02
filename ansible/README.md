@@ -73,8 +73,9 @@ shared settings and the Renovate-managed version.
 
 Before running any local playbook, preserve the existing cluster token:
 
-1. On turingpi-rk1-1, run `sudo cat /var/lib/rancher/k3s/server/token`
-   privately. Use the **full** `K10...::server:...` string, including the
+1. On the first server in the inventory, run
+   `sudo cat /var/lib/rancher/k3s/server/token` privately. Use the **full**
+   `K10...::server:...` string, including the
    cluster CA hash. K3s accepts this secure format for joining the existing
    cluster; do not replace it with a new secret or strip the prefix.
 2. From the repository root, run
