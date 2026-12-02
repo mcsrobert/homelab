@@ -193,6 +193,11 @@ With `-- --check` the playbook runs only the checks.
 
 ## Rebuild a node
 
+When configuring the replacement, the package refresh retries if another
+APT process holds the lock. It reports repository errors and continues if
+another repository refreshed successfully. A failed refresh of every
+repository or an unavailable required package stops the run.
+
 `mise run ansible-reimage-rk1 <node> <image>` reinstalls one RK1 server
 without losing etcd quorum or Longhorn data, using the BMC setup from
 [Flash an RK1](#flash-an-rk1). As there, only `--check`, `--diff`, `-v` to
