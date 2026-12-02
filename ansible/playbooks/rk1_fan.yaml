@@ -235,6 +235,7 @@
           ansible.builtin.reboot:
             msg: Reboot initiated by Ansible to apply the RK1 fan curve
             reboot_timeout: 600
+          register: rk1_fan_reboot
 
         - name: Read the fan curve after the reboot
           ansible.builtin.include_tasks: tasks/read_rk1_fan_curve.yaml
@@ -248,7 +249,7 @@
               DT overlays".
 
     - name: Clear the reboot request
-      when: rk1_fan_applied | bool
+      when: rk1_fan_applied | bool or rk1_fan_reboot is changed
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
