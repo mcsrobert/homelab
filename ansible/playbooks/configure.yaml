@@ -50,9 +50,27 @@
       notify: Update /etc/hosts entry with hostname
 
     - name: Refresh package lists with apt-get even when python3-apt is missing # noqa: command-instead-of-module
+      vars:
+        refreshed_repos: "{{ package_refresh.stdout | regex_findall('(?m)^(?:Hit|Get):[0-9]+ (\\S+ \\S+) (?:InRelease|Release)(?: |$)') }}"
+        failed_repos: "{{ package_refresh.stdout | regex_findall('(?m)^Err:[0-9]+ (\\S+ [^/\\s]+)') }}"
       ansible.builtin.command: apt-get update
+      environment:
+        LC_ALL: C
+      register: package_refresh
+      until: "'Could not get lock' not in package_refresh.stderr"
+      retries: 12
+      delay: 5
       changed_when: false
-      failed_when: false
+      failed_when: >-
+        (package_refresh.rc != 0 and failed_repos | length == 0)
+        or (failed_repos | length > 0 and refreshed_repos | difference(failed_repos) | length == 0)
+
+    - name: Report package repositories that did not refresh
+      when:
+        - package_refresh is not skipped
+        - package_refresh.stderr | length > 0
+      ansible.builtin.debug:
+        msg: "{{ package_refresh.stderr_lines }}"
 
     - name: Ensure dependencies are installed
       ansible.builtin.apt:
