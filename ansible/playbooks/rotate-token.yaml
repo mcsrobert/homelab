@@ -1,7 +1,7 @@
 ---
 # Run via mise run ansible-rotate-token to persist the token before rotation and restart all nodes.
 - name: Validate fixed k3s token
-  import_playbook: ./validate-token.yaml
+  ansible.builtin.import_playbook: ./validate-token.yaml
 
 - name: Rotate the k3s token on the first server
   hosts: server[0]

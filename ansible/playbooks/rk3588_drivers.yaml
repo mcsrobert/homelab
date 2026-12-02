@@ -4,39 +4,8 @@
   gather_facts: false
   become: true
 
-  handlers:
-    - name: Refresh library cache
-      ansible.builtin.command: ldconfig
-      changed_when: true
-
-    - name: Reload udev rules
-      ansible.builtin.command: udevadm control --reload
-      changed_when: true
-
-    - name: Apply udev rules to DRM and DMA heap devices
-      ansible.builtin.command:
-        argv:
-          - udevadm
-          - trigger
-          - --action=change
-          - --settle
-          - --subsystem-match=drm
-          - --subsystem-match=dma_heap
-      changed_when: true
-
-    - name: Apply udev rules to Rockchip accelerator devices
-      ansible.builtin.command:
-        argv:
-          - udevadm
-          - trigger
-          - --action=change
-          - --settle
-          - --sysname-match=rga
-          - --sysname-match=mali0
-          - --sysname-match=mpp_service
-      changed_when: true
-
   tasks:
+
     - name: Remove unused RKNN runtime library
       ansible.builtin.file:
         path: /usr/lib/librknnrt.so
@@ -68,3 +37,36 @@
         - Reload udev rules
         - Apply udev rules to DRM and DMA heap devices
         - Apply udev rules to Rockchip accelerator devices
+
+  handlers:
+
+    - name: Refresh library cache
+      ansible.builtin.command: ldconfig
+      changed_when: true
+
+    - name: Reload udev rules
+      ansible.builtin.command: udevadm control --reload
+      changed_when: true
+
+    - name: Apply udev rules to DRM and DMA heap devices
+      ansible.builtin.command:
+        argv:
+          - udevadm
+          - trigger
+          - --action=change
+          - --settle
+          - --subsystem-match=drm
+          - --subsystem-match=dma_heap
+      changed_when: true
+
+    - name: Apply udev rules to Rockchip accelerator devices
+      ansible.builtin.command:
+        argv:
+          - udevadm
+          - trigger
+          - --action=change
+          - --settle
+          - --sysname-match=rga
+          - --sysname-match=mali0
+          - --sysname-match=mpp_service
+      changed_when: true

@@ -111,9 +111,7 @@
       - rk1_cluster_nodes.api_found
       - (item ~ '=' ~ hostvars[item].ansible_host) in rk1_node_addresses
       - >-
-        rk1_cluster_nodes.resources | selectattr('metadata.name', 'eq', item)
-        | map(attribute='status.conditions', default=[]) | flatten
-        | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length > 0
+        rk1_cluster_nodes.resources | selectattr('metadata.name', 'eq', item) | list | k8s_node_ready
     fail_msg: >-
       The {{ cluster_context }} context has no Ready node {{ item }} with InternalIP
       {{ hostvars[item].ansible_host }}. Either it is not this inventory's cluster, or {{ item }}

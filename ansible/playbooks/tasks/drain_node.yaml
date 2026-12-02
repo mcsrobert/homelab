@@ -51,20 +51,15 @@
       when: not ansible_check_mode
       ansible.builtin.assert:
         that:
+          - node_drain_pods.api_found | default(false)
+          - node_drain_pods.resources is defined
           - node_drain_remaining_pods | length == 0
-        fail_msg: "Pods remain after draining: {{ node_drain_remaining_pods | join(', ') }}"
+        fail_msg: >-
+          {{ 'Pod API not found while checking remaining pods.'
+             if not (node_drain_pods.api_found | default(false))
+             else 'Pods remain after draining: ' ~ (node_drain_remaining_pods | join(', ')) }}
       vars:
-        node_drain_remaining_pods: >-
-          {%- set remaining = namespace(pods=[]) %}
-          {%- for pod in node_drain_pods.resources %}
-          {%- set owners = pod.metadata.ownerReferences | default([]) | map(attribute='kind') | list %}
-          {%- if 'DaemonSet' not in owners
-                and 'kubernetes.io/config.mirror' not in (pod.metadata.annotations | default({}))
-                and pod.status.phase | default('') not in ['Succeeded', 'Failed'] %}
-          {%- set remaining.pods = remaining.pods + [pod.metadata.namespace ~ '/' ~ pod.metadata.name] %}
-          {%- endif %}
-          {%- endfor %}
-          {{- remaining.pods -}}
+        node_drain_remaining_pods: "{{ node_drain_pods.resources | k8s_evictable_pods }}"
 
   rescue:
 

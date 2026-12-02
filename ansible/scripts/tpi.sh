@@ -2,6 +2,11 @@
 # Usage: tpi.sh <bmc-ip> <bmc-certificate-sha256> <bmc-user> <tpi arguments>...
 set -euo pipefail
 
+if [[ $# -lt 4 ]]; then
+  echo "Usage: $(basename "$0") <bmc-ip> <bmc-certificate-sha256> <bmc-user> <tpi arguments>..." >&2
+  exit 1
+fi
+
 host=$1 pin=$2 user=$3
 shift 3
 

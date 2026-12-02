@@ -146,6 +146,10 @@ fi
 echo "Token rotated. Commit ansible/$file."
 """
 
+[tasks.ansible-test-filters]
+description = "Test Ansible filter plugins without a cluster"
+run = "python3 -m unittest discover -s ansible/tests -p 'test_*.py'"
+
 [tasks.ansible-flash-rk1]
 description = "Flash an RK1 that is out of the cluster through the BMC and move its root to NVMe"
 confirm = "Erase the eMMC and NVMe of this RK1?"
@@ -158,26 +162,9 @@ arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-
-if ! node=$usage_node yq -e '.turingpi_rk1.hosts | has(strenv(node))' inventory/hosts.yaml >/dev/null; then
-  echo "$usage_node is not a host in the turingpi_rk1 group of ansible/inventory/hosts.yaml." >&2
-  exit 1
-fi
-image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
 # mise passes the variadic arguments as one shell-quoted string.
 eval "set -- ${usage_ansible_args:-}"
-for arg in "$@"; do
-  case $arg in
-    -C | --check | -D | --diff | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
-    *)
-      echo "Only --check, --diff, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
-      exit 1
-      ;;
-  esac
-done
-
-ansible-playbook playbooks/rk1_flash.yaml "$@" --limit "$usage_node" \
-  --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
+exec scripts/rk1-playbook.sh flash "$usage_node" "$usage_image" "$@"
 '''
 
 [tasks.ansible-reimage-rk1]
@@ -192,27 +179,9 @@ arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-
-if ! node=$usage_node yq -e '(.turingpi_rk1.hosts | has(strenv(node))) and (.k3s_cluster.children.server.hosts | has(strenv(node)))' \
-  inventory/hosts.yaml >/dev/null; then
-  echo "$usage_node is not a host in both the turingpi_rk1 and server groups of ansible/inventory/hosts.yaml." >&2
-  exit 1
-fi
-image=$(cd "$MISE_ORIGINAL_CWD" && realpath "$usage_image")
 # mise passes the variadic arguments as one shell-quoted string.
 eval "set -- ${usage_ansible_args:-}"
-for arg in "$@"; do
-  case $arg in
-    -C | --check | -D | --diff | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
-    *)
-      echo "Only --check, --diff, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
-      exit 1
-      ;;
-  esac
-done
-
-ansible-playbook playbooks/rk1_reimage.yaml "$@" --limit "$usage_node" \
-  --extra-vars "$(jq -n --arg image "$image" '{rk1_image: $image}')"
+exec scripts/rk1-playbook.sh reimage "$usage_node" "$usage_image" "$@"
 '''
 
 [tasks.armbian-build]

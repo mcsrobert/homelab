@@ -8,7 +8,11 @@
   module_defaults: &kubernetes_defaults
     group/kubernetes.core.k8s:
       context: "{{ cluster_context }}"
-      kubeconfig: "{{ lookup('env', 'HOME') ~ '/.kube/config' }}"
+      kubeconfig: "{{ cluster_kubeconfig }}"
+  vars: &apt_cordon_vars
+    apt_cordon_clear_annotations:
+      ansible.home.arpa/apt-upgrade-cordon: null
+      homelab/apt-upgrade-cordon: null
 
   tasks:
 
@@ -50,16 +54,8 @@
           {%- endfor %}
           {{- marked.names -}}
         marked_nodes_not_ready: >-
-          {%- set not_ready = namespace(names=[]) %}
-          {%- for node in marked_nodes_status.resources | default([]) %}
-          {%- if node.metadata.name in marked_nodes
-                and node.status.conditions | default([])
-                    | selectattr('type', 'eq', 'Ready')
-                    | selectattr('status', 'eq', 'True') | list | length == 0 %}
-          {%- set not_ready.names = not_ready.names + [node.metadata.name] %}
-          {%- endif %}
-          {%- endfor %}
-          {{- not_ready.names -}}
+          {{ marked_nodes_status.resources | default([])
+             | selectattr('metadata.name', 'in', marked_nodes) | list | k8s_unready_nodes }}
       block:
 
         - name: Wait for nodes left cordoned by an interrupted run to be Ready
@@ -83,38 +79,17 @@
               {{ marked_nodes_status.msg | default('') }}
 
         - name: Uncordon nodes left cordoned by an interrupted run
-          kubernetes.core.k8s_drain:
-            name: "{{ item }}"
-            state: uncordon
-          loop: "{{ marked_nodes }}"
-          register: marked_nodes_uncordon
-          until: marked_nodes_uncordon is not failed
-          retries: 5
-          delay: 10
-
-        - name: Remove the playbook cordon marker from the recovered nodes
-          kubernetes.core.k8s:
-            state: patched
-            merge_type: merge
-            definition:
-              apiVersion: v1
-              kind: Node
-              metadata:
-                name: "{{ item }}"
-                annotations: &clear_cordon_annotations
-                  ansible.home.arpa/apt-upgrade-cordon: null
-                  homelab/apt-upgrade-cordon: null
-          loop: "{{ marked_nodes }}"
-          register: marked_nodes_clear_marker
-          until: marked_nodes_clear_marker is not failed
-          retries: 5
-          delay: 10
+          ansible.builtin.include_tasks: tasks/uncordon_node.yaml
+          vars:
+            uncordon_nodes: "{{ marked_nodes }}"
+            uncordon_clear_annotations: "{{ apt_cordon_clear_annotations }}"
 
 - name: Upgrade remote host
   hosts: k3s_cluster
   become: true
   serial: 1
   module_defaults: *kubernetes_defaults
+  vars: *apt_cordon_vars
 
   pre_tasks:
 
@@ -265,33 +240,11 @@
           retries: 2
           delay: 10
 
-        - name: Uncordon node
-          delegate_to: localhost
-          become: false
-          kubernetes.core.k8s_drain:
-            name: "{{ inventory_hostname }}"
-            state: uncordon
-          register: uncordon
-          until: uncordon is not failed
-          retries: 5
-          delay: 10
-
-        - name: Remove the playbook cordon marker after uncordoning
-          delegate_to: localhost
-          become: false
-          kubernetes.core.k8s: &clear_cordon_marker
-            state: patched
-            merge_type: merge
-            definition:
-              apiVersion: v1
-              kind: Node
-              metadata:
-                name: "{{ inventory_hostname }}"
-                annotations: *clear_cordon_annotations
-          register: clear_cordon_marker
-          until: clear_cordon_marker is not failed
-          retries: 5
-          delay: 10
+        - name: Uncordon node and remove the playbook cordon marker
+          ansible.builtin.include_tasks: tasks/uncordon_node.yaml
+          vars:
+            uncordon_node_name: "{{ inventory_hostname }}"
+            uncordon_clear_annotations: "{{ apt_cordon_clear_annotations }}"
 
       rescue:
 
@@ -307,33 +260,14 @@
 
         - name: Decide whether the node can safely be uncordoned
           ansible.builtin.set_fact:
-            rescue_node_ready: >-
-              {{ rescue_node.resources | default([])
-                 | map(attribute='status.conditions') | flatten
-                 | selectattr('type', 'eq', 'Ready')
-                 | selectattr('status', 'eq', 'True') | list | length > 0 }}
+            rescue_node_ready: "{{ rescue_node.resources | default([]) | k8s_node_ready }}"
 
         - name: Uncordon node after a failed drain or reboot
-          delegate_to: localhost
-          become: false
-          kubernetes.core.k8s_drain:
-            name: "{{ inventory_hostname }}"
-            state: uncordon
-          register: rescue_uncordon
-          until: rescue_uncordon is not failed
-          retries: 5
-          delay: 10
           when: rescue_node_ready
-
-        - name: Remove the playbook cordon marker after rescue uncordoning
-          delegate_to: localhost
-          become: false
-          kubernetes.core.k8s: *clear_cordon_marker
-          register: rescue_clear_cordon_marker
-          until: rescue_clear_cordon_marker is not failed
-          retries: 5
-          delay: 10
-          when: rescue_node_ready
+          ansible.builtin.include_tasks: tasks/uncordon_node.yaml
+          vars:
+            uncordon_node_name: "{{ inventory_hostname }}"
+            uncordon_clear_annotations: "{{ apt_cordon_clear_annotations }}"
 
         - name: Stop the upgrade
           ansible.builtin.fail:
