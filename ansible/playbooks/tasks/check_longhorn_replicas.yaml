@@ -8,7 +8,7 @@
     argv:
       - kubectl
       - --kubeconfig
-      - "{{ lookup('env', 'HOME') ~ '/.kube/config' }}"
+      - "{{ cluster_kubeconfig }}"
       - --context
       - "{{ cluster_context }}"
       - --namespace
@@ -20,86 +20,12 @@
   register: longhorn_state
   vars: &longhorn_problems
     longhorn_problems: >-
-      {%- set items = (longhorn_state.stdout | from_json)['items'] if longhorn_state.rc | default(1) == 0 else [] %}
-      {%- set problems = namespace(names=[]) %}
-      {%- if longhorn_state.rc | default(1) != 0 %}
-      {%- set problems.names = problems.names + ['kubectl failed: ' ~ longhorn_state.stderr | default('')] %}
-      {%- endif %}
-      {%- set others = groups['turingpi_rk1'] | difference([inventory_hostname]) %}
-      {%- set storage = namespace(names=[], disks=[]) %}
-      {%- for node in items if node.kind == 'Node' and node.metadata.name in others %}
-      {%- set status = node.status | default({}, true) %}
-      {%- set disks = node.spec.disks | default({}, true) | dict2items | map(attribute='value') | list %}
-      {%- set ready_disks = namespace(count=0, ids=[]) %}
-      {%- for disk in status.diskStatus | default({}, true) | dict2items | map(attribute='value') %}
-      {%- if disk.conditions | default([], true) | selectattr('type', 'in', ['Ready', 'Schedulable'])
-            | selectattr('status', 'eq', 'True') | list | length == 2 %}
-      {%- set ready_disks.count = ready_disks.count + 1 %}
-      {%- set ready_disks.ids = ready_disks.ids + [node.metadata.name ~ '/' ~ disk.diskUUID | default('')] %}
-      {%- endif %}
-      {%- endfor %}
-      {%- if status.conditions | default([], true) | selectattr('type', 'in', ['Ready', 'Schedulable'])
-            | selectattr('status', 'eq', 'True') | list | length == 2
-            and node.spec.allowScheduling | default(false) and not node.spec.evictionRequested | default(false)
-            and disks | length > 0 and ready_disks.count == disks | length
-            and disks | map(attribute='allowScheduling', default=false) | reject | list | length == 0
-            and disks | map(attribute='evictionRequested', default=false) | select | list | length == 0 %}
-      {%- set storage.names = storage.names + [node.metadata.name] %}
-      {%- set storage.disks = storage.disks + ready_disks.ids %}
-      {%- endif %}
-      {%- endfor %}
-      {%- if storage.names | length != others | length %}
-      {%- set problems.names = problems.names + ['the healthy storage nodes besides ' ~ inventory_hostname ~ ' are ['
-            ~ storage.names | sort | join(', ') ~ '], not [' ~ others | sort | join(', ') ~ ']'] %}
-      {%- endif %}
-      {%- for volume in items if volume.kind == 'Volume' %}
-      {%- set status = volume.status | default({}, true) %}
-      {%- set claim = status.kubernetesStatus | default({}, true) %}
-      {%- set label = volume.metadata.name ~ ' (' ~ claim.namespace | default('') ~ '/' ~ claim.pvcName | default('') ~ ')' %}
-      {%- set replicas = items | selectattr('kind', 'eq', 'Replica') | selectattr('spec.volumeName', 'eq', volume.metadata.name) | list %}
-      {%- set on_node = replicas | selectattr('spec.nodeID', 'eq', inventory_hostname) | list | length > 0 %}
-      {%- set attached = status.state | default('') == 'attached' %}
-      {%- set engines = items | selectattr('kind', 'eq', 'Engine') | selectattr('spec.volumeName', 'eq', volume.metadata.name)
-            | selectattr('spec.active', 'defined') | selectattr('spec.active') | list %}
-      {%- set modes = (engines | first | default({})).status | default({}, true) %}
-      {%- set modes = modes.replicaModeMap | default({}, true) if engines | length == 1 and modes.currentState | default('') == 'running' else {} %}
-      {%- set usable = namespace(nodes=[]) %}
-      {%- for replica in replicas %}
-      {%- set spec = replica.spec %}
-      {%- if spec.nodeID ~ '/' ~ spec.diskID | default('') in storage.disks
-            and spec.active | default(false) and not spec.evictionRequested | default(false)
-            and spec.healthyAt | default('', true) | length > 0 and spec.failedAt | default('', true) | length == 0
-            and (spec.lastFailedAt | default('', true) | length == 0 or spec.lastFailedAt < spec.lastHealthyAt | default('', true))
-            and replica.metadata.deletionTimestamp is not defined
-            and (not attached or (modes.get(replica.metadata.name) == 'RW'
-                                  and (replica.status | default({}, true)).currentState | default('') == 'running')) %}
-      {%- set usable.nodes = usable.nodes + [spec.nodeID] %}
-      {%- endif %}
-      {%- endfor %}
-      {%- if status.robustness | default('') == 'faulted' %}
-      {%- set problems.names = problems.names + [label ~ ' is faulted'] %}
-      {%- elif on_node and volume.spec.dataLocality | default('') == 'strict-local' %}
-      {%- set problems.names = problems.names + [label ~ ' is strict-local with its replica on ' ~ inventory_hostname] %}
-      {%- elif on_node and status.state | default('') not in ['attached', 'detached'] %}
-      {%- set problems.names = problems.names + [label ~ ' is ' ~ status.state | default('in an unknown state')] %}
-      {%- elif on_node and longhorn_replicas_off_node | default(true)
-            and usable.nodes | unique | length < [[volume.spec.numberOfReplicas | int, storage.names | length] | min, 1] | max %}
-      {%- set problems.names = problems.names + [label ~ ' has usable replicas on ' ~ usable.nodes | unique | length ~ ' other nodes'] %}
-      {%- elif on_node and longhorn_replicas_off_node | default(true) and status.state | default('') == 'attached'
-            and status.robustness | default('') not in (['healthy', 'degraded'] if longhorn_node_drained | default(false) else ['healthy']) %}
-      {%- set problems.names = problems.names + [label ~ ' is ' ~ status.robustness | default('unknown')] %}
-      {%- endif %}
-      {%- endfor %}
-      {%- set volume_names = items | selectattr('kind', 'eq', 'Volume') | map(attribute='metadata.name') | list %}
-      {%- for replica in items if replica.kind == 'Replica' and replica.spec.nodeID | default('') == inventory_hostname
-            and replica.spec.volumeName | default('') not in volume_names %}
-      {%- set problems.names = problems.names + ['replica ' ~ replica.metadata.name ~ ' on ' ~ inventory_hostname ~ ' has no volume'] %}
-      {%- endfor %}
-      {%- for engine in items if longhorn_node_drained | default(false)
-            and engine.kind == 'Engine' and engine.spec.nodeID | default('') == inventory_hostname %}
-      {%- set problems.names = problems.names + ['engine ' ~ engine.metadata.name ~ ' is on ' ~ inventory_hostname] %}
-      {%- endfor %}
-      {{- problems.names -}}
+      {{ longhorn_state | longhorn_eviction_problems(
+           inventory_hostname,
+           groups['turingpi_rk1'],
+           require_off_node=longhorn_replicas_off_node | default(true),
+           node_drained=longhorn_node_drained | default(false),
+         ) }}
   changed_when: false
   failed_when: false
   check_mode: false

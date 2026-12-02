@@ -2,7 +2,7 @@
 - name: Install kube-vip
   hosts: server
   become: true
-  gather_facts: true
+  gather_facts: false
   serial: 1  # Keep an active kube-vip instance during updates.
 
   tasks:
@@ -20,6 +20,8 @@
       ansible.builtin.template:
         src: kube-vip.yaml.j2
         dest: /var/lib/rancher/k3s/agent/pod-manifests/kube-vip.yaml
+        owner: root
+        group: root
         mode: "0644"
       notify: Wait for the API server VIP
 

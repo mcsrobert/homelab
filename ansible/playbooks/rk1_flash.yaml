@@ -6,7 +6,7 @@
   module_defaults:
     group/kubernetes.core.k8s:
       context: "{{ cluster_context }}"
-      kubeconfig: "{{ lookup('env', 'HOME') ~ '/.kube/config' }}"
+      kubeconfig: "{{ cluster_kubeconfig }}"
 
   tasks:
 
@@ -48,7 +48,6 @@
   gather_facts: false
   become: true
   vars:
-    rk1_bmc_node: "{{ inventory_hostname | regex_replace('^turingpi-rk1-', '') }}"
     rk1_nvme_disk: /dev/nvme0n1
     rk1_nvme_partition: /dev/nvme0n1p1
     rk1_nvme_mount: /mnt/nvme-root

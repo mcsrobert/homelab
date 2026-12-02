@@ -1,24 +1,24 @@
 ---
 - name: Validate fixed k3s token
-  import_playbook: ./validate-token.yaml
+  ansible.builtin.import_playbook: ./validate-token.yaml
 
 - name: Configure k3s_cluster
-  import_playbook: ./configure.yaml
+  ansible.builtin.import_playbook: ./configure.yaml
 
 - name: Prepare k3s_cluster for Longhorn
-  import_playbook: ./longhorn.yaml
+  ansible.builtin.import_playbook: ./longhorn.yaml
 
 - name: Install RK3588 drivers
-  import_playbook: ./rk3588_drivers.yaml
+  ansible.builtin.import_playbook: ./rk3588_drivers.yaml
 
 - name: Configure the RK1 fan curve
-  import_playbook: ./rk1_fan.yaml
+  ansible.builtin.import_playbook: ./rk1_fan.yaml
 
 - name: Configure RK1 NPU metrics
   import_playbook: ./rk1_npu_metrics.yaml
 
 - name: Configure kube-vip
-  import_playbook: ./kube-vip.yaml
+  ansible.builtin.import_playbook: ./kube-vip.yaml
 
 - name: Install k3s
-  import_playbook: k3s.orchestration.site
+  ansible.builtin.import_playbook: k3s.orchestration.site

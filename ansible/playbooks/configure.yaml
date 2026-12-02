@@ -14,12 +14,13 @@
 
 - name: Configure k3s_cluster
   hosts: k3s_cluster
+  gather_facts: false
   become: true
 
   pre_tasks:
 
     - name: Verify we are booted from NVMe
-      ansible.builtin.command: findmnt -n -o SOURCE /
+      ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
       register: root_drive
       failed_when: "'nvme' not in root_drive.stdout"
       changed_when: false
@@ -124,7 +125,7 @@
                 "*":
 
     - name: Configure Kubernetes API server audit logging
-      when: inventory_hostname in groups['server']
+      when: "'server' in group_names"
       block:
 
         # Armbian keeps /var/log in a small ramlog.

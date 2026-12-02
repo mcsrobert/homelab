@@ -4,4 +4,5 @@ k3s_version: v1.37.2+k3s1
 api_endpoint: 192.168.178.40
 
 cluster_context: homelab
+cluster_kubeconfig: "{{ lookup('ansible.builtin.env', 'HOME') ~ '/.kube/config' }}"
 api_port: 6443

@@ -64,6 +64,13 @@ repos:
         files: ^scripts/(test_)?longhorn_restore(_inspect)?\.py$
         pass_filenames: false
 
+      - id: ansible-filter-tests
+        name: Ansible filter plugin tests
+        entry: python3 -m unittest discover -s ansible/tests -p 'test_*.py'
+        language: system
+        files: ^ansible/(filter_plugins|tests)/.+\.py$
+        pass_filenames: false
+
       - id: gitleaks
         name: gitleaks
         entry: gitleaks git --pre-commit --staged --redact --no-banner

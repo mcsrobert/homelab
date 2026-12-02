@@ -10,7 +10,7 @@
   vars:
     release: "{{ (rk1_image_file.stat.path | basename).split('_Turing-rk1_')[1].split('_')[0] }}"
     k3s_release_url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | replace('+', '%2B') }}"
-  delegate_to: "{{ rk1_snapshot_server }}"
+  delegate_to: "{{ rk1_peer_server }}"
   ansible.builtin.uri:
     url: "{{ item }}"
     method: HEAD

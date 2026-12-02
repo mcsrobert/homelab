@@ -1,0 +1,30 @@
+---
+- name: Uncordon the nodes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_drain:
+    name: "{{ item }}"
+    state: uncordon
+  loop: "{{ uncordon_nodes | default([uncordon_node_name]) }}"
+  register: uncordon_node_result
+  until: uncordon_node_result is not failed
+  retries: 5
+  delay: 10
+
+- name: Remove cordon markers from the nodes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s:
+    state: patched
+    merge_type: merge
+    definition:
+      apiVersion: v1
+      kind: Node
+      metadata:
+        name: "{{ item }}"
+        annotations: "{{ uncordon_clear_annotations }}"
+  loop: "{{ uncordon_nodes | default([uncordon_node_name]) }}"
+  register: uncordon_clear_result
+  until: uncordon_clear_result is not failed
+  retries: 5
+  delay: 10

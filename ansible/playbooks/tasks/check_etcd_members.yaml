@@ -14,24 +14,11 @@
     client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
   register: etcd_member_list
   vars: &etcd_member_problems
-    etcd_member_source: "{{ groups['server'] | reject('equalto', inventory_hostname) | first }}"
-    etcd_member_problems: >-
-      {%- set members = (etcd_member_list.json | default({}, true)).members | default([], true) %}
-      {%- set expected = namespace(urls=[]) %}
-      {%- for host in etcd_members %}
-      {%- set expected.urls = expected.urls + ['https://' ~ hostvars[host].ansible_host ~ ':2380'] %}
-      {%- endfor %}
-      {%- set found = members | map(attribute='peerURLs', default=[]) | map('join', ',') | list %}
-      {%- set problems = namespace(names=[]) %}
-      {%- if etcd_member_list.status | default(0) != 200 %}
-      {%- set problems.names = problems.names + ['the member list failed: ' ~ etcd_member_list.msg | default('')] %}
-      {%- elif found | sort != expected.urls | sort %}
-      {%- set problems.names = problems.names + ['the members are ' ~ found | sort | join(' ') ~ ', not ' ~ expected.urls | sort | join(' ')] %}
-      {%- endif %}
-      {%- for member in members if member.isLearner | default(false) %}
-      {%- set problems.names = problems.names + [member.peerURLs | default([]) | join(',') ~ ' is a learner'] %}
-      {%- endfor %}
-      {{- problems.names -}}
+    etcd_member_source: "{{ rk1_peer_server | default(groups['server'] | reject('equalto', inventory_hostname) | first) }}"
+    etcd_expected_peer_urls: >-
+      {{ etcd_members | map('extract', hostvars, 'ansible_host')
+         | map('regex_replace', '^(.*)$', 'https://\1:2380') | list }}
+    etcd_member_problems: "{{ etcd_member_list | etcd_member_problems(etcd_expected_peer_urls) }}"
   failed_when: false
   ignore_unreachable: true
   until: &etcd_members_ok etcd_member_problems | length == 0
@@ -93,21 +80,14 @@
 
 - name: Fail unless the other etcd members are connected to each other
   vars:
-    etcd_peer_lines: >-
-      {%- set lines = namespace(names=[]) %}
-      {%- for other in etcd_members | difference([inventory_hostname, item.item]) %}
-      {%- set ids = namespace(local='', remote='') %}
-      {%- for member in etcd_member_list.json.members %}
-      {%- if 'https://' ~ hostvars[item.item].ansible_host ~ ':2380' in member.peerURLs | default([]) %}
-      {%- set ids.local = '%x' | format(member.ID | int) %}
-      {%- elif 'https://' ~ hostvars[other].ansible_host ~ ':2380' in member.peerURLs | default([]) %}
-      {%- set ids.remote = '%x' | format(member.ID | int) %}
-      {%- endif %}
-      {%- endfor %}
-      {%- set lines.names = lines.names + ['etcd_network_active_peers{Local="' ~ ids.local ~ '",Remote="' ~ ids.remote ~ '"} 1'] %}
-      {%- endfor %}
-      {{- lines.names -}}
-    etcd_missing_peers: "{{ etcd_peer_lines | difference((item.content | default('')).splitlines()) }}"
+    etcd_local_peer_url: "https://{{ hostvars[item.item].ansible_host }}:2380"
+    etcd_remote_peer_urls: >-
+      {{ etcd_members | difference([inventory_hostname, item.item])
+         | map('extract', hostvars, 'ansible_host')
+         | map('regex_replace', '^(.*)$', 'https://\1:2380') | list }}
+    etcd_missing_peers: >-
+      {{ item.content | default('')
+         | etcd_missing_peer_metrics(etcd_member_list.json.members, etcd_local_peer_url, etcd_remote_peer_urls) }}
   ansible.builtin.assert:
     that: item.status | default(0) == 200 and etcd_missing_peers | length == 0
     fail_msg: >-
