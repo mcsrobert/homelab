@@ -37,6 +37,14 @@ run = "pre-commit install"
 description = "Sign in to Codex in the T3 Code pod"
 run = "kubectl exec -n development -it deployment/t3-code -c t3-code -- codex login --device-auth"
 
+[tasks.t3-code-pair]
+description = "Generate a one-time pairing code for the T3 Code server"
+shell = "bash -euo pipefail -c"
+run = '''
+kubectl exec -n development deployment/t3-code -c t3-code -- /opt/t3-code/bin/t3 auth pairing create --ttl 5m --json |
+  jq -er '.credential | select(type == "string" and length > 0)'
+'''
+
 [tasks.openbao-login]
 description = "Sign in to OpenBao with LDAP"
 raw = true
