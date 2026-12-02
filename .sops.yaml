@@ -3,13 +3,12 @@
 creation_rules:
 
   - path_regex: ^ansible/inventory/(group|host)_vars/.*\.sops\.ya?ml$
-    age: >-
+    age: &age-recipient >-
       age1hw68rfze8hyfdhg3g4pn4jakf8klvs9a24fa439h6f00wx29vccqm5jz0k
 
   - path_regex: \.sops\.ya?ml$
     encrypted_regex: ^(data|stringData)$
-    age: >-
-      age1hw68rfze8hyfdhg3g4pn4jakf8klvs9a24fa439h6f00wx29vccqm5jz0k
+    age: *age-recipient
 
 stores:
   yaml:
