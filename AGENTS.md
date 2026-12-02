@@ -183,8 +183,8 @@ structure. Good references:
 
 ## Validation
 
-Run `mise run setup` once per checkout. It installs the tools and the git
-hooks, which lint on commit and run `flate test` and `ansible-lint` on push.
+Run `mise run workspace-setup` once per checkout. It installs the tools and the
+git hooks, which lint on commit and run `flate test` and `ansible-lint` on push.
 
 ```sh
 pre-commit run --all-files                  # all commit-stage hooks

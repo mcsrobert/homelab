@@ -17,12 +17,13 @@ after pulling changes to Ansible's version or interpreter:
 
 ```bash
 mise install
-mise run install-ansible-collections
+mise run ansible-install-collections
 ```
 
-This also runs as part of `mise run setup`. Run it again after upgrading Ansible
-to install the dependencies into the new Ansible environment. Collections
-install into `ansible/.ansible/collections`. Ansible still searches the default
+This also runs as part of `mise run workspace-setup`. Run it again after
+upgrading Ansible to install the dependencies into the new Ansible environment.
+Collections install into `ansible/.ansible/collections`. Ansible still searches
+the default
 `~/.ansible/collections` and `/usr/share/ansible/collections` after it.
 
 ## How to run
