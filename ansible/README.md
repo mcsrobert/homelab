@@ -123,12 +123,12 @@ history of the encrypted file.
 ## Flash an RK1
 
 `mise run ansible-flash-rk1 <node> <image>` installs a fresh Armbian image on
-an RK1 that is no longer a Kubernetes node, Longhorn node or etcd member, and
-refuses the first server. `<image>` is the `*_Turing-rk1_*.img` that
+an RK1 that is no longer a Kubernetes node, Longhorn node or etcd member.
+`<image>` is the `*_Turing-rk1_*.img` that
 `mise run armbian-build` links to, with both GPT headers intact. The playbook
 first checks that the `cluster_context` context has the other servers Ready at
 their inventory IPs and no node at this RK1's address, and reads the etcd
-member list on the first server.
+member list on the first other server in the inventory.
 
 The playbook reaches the BMC through
 [scripts/tpi.sh](./scripts/tpi.sh), which runs
@@ -198,7 +198,7 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
 `-vvvv`, `--list-tasks`, `--list-hosts` and `--syntax-check` can follow `--`.
 
 1. It refuses to start unless the cluster is fully healthy:
-   - the etcd member list on the first server has exactly the three servers,
+   - the etcd member list on the first other server has exactly the three servers,
      none a learner, and the other members report a leader and no alarms and
      have an active peer connection to each other;
    - every other RK1 is a Ready, schedulable Longhorn node with schedulable
@@ -223,7 +223,7 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
    has it in `RW` mode, and only one per node counts. It drains the node,
    checks etcd and the replicas again, adds the
    `ansible.home.arpa/rk1-reimage-drained` marker and saves an etcd snapshot
-   named `pre-reimage-<node>` on the first server.
+   named `pre-reimage-<node>` on the first other server.
 3. It proves the slot over the serial console as the flash does, then shuts
    the node down, powers it off through the BMC and deletes its Node, which
    makes k3s remove its etcd member and node password. A node that does not
@@ -243,11 +243,12 @@ the flash once the Node is gone. Do not rerun once `site.yaml` has rejoined
 the node: the rerun would take it out again. Finish the remaining waits by
 hand instead.
 
-Before rebuilding the first server, move a healthy server first in
-`inventory/hosts.yaml`. The first server gets `cluster-init` without `server:`;
-a fixed token alone does not make rebuilding it safe. To rebuild another node
-by hand, take it out of the cluster, reinstall the OS and run
-`mise run ansible-site -- --limit <node>`; non-first servers join via `server:`
-and the fixed token. Existing etcd data ignores datastore flags; keep the
-healthy server first for subsequent runs. A genuinely new cluster needs a
-separate bootstrap plan and token handling, not this rebuild procedure.
+Any RK1 server can be rebuilt in the existing inventory order. The playbook
+requires the API VIP as the join address before flashing, and k3s uses it
+with the fixed token to join on an empty disk, including on the first server.
+To rebuild by hand, take the node out of the cluster, reinstall the OS and
+run `mise run ansible-site -- --limit <node>`.
+
+To bootstrap a genuinely new cluster, remove `server:` from the first
+server's config because there is no cluster to join yet. Use a separate
+bootstrap plan and token handling for that initial install.

@@ -1,14 +1,21 @@
 ---
-- name: Require a single RK1 other than the first server
+- name: Require a single RK1
   ansible.builtin.assert:
     that:
       - ansible_play_hosts_all | length == 1
       - inventory_hostname is match('^turingpi-rk1-[1-4]$')
-      - inventory_hostname != groups['server'][0]
+    fail_msg: Limit the run to one RK1.
+
+- name: Require this RK1 to join the existing cluster after flashing
+  vars:
+    rk1_server_config: "{{ server_config_yaml | default('{}', true) | from_yaml }}"
+  ansible.builtin.assert:
+    that:
+      - rk1_server_config is mapping
+      - rk1_server_config.get('server') == 'https://' ~ api_endpoint ~ ':' ~ api_port
     fail_msg: >-
-      Limit the run to one RK1. The first server, {{ groups['server'][0] }}, starts the
-      cluster with cluster-init: move a healthy server first in inventory/hosts.yaml
-      before reimaging it.
+      Set server_config_yaml's server to https://{{ api_endpoint }}:{{ api_port }}
+      for {{ inventory_hostname }} so it can rejoin the existing cluster after flashing.
 
 - name: Require a raw RK1 image from armbian/build.sh
   ansible.builtin.assert:
