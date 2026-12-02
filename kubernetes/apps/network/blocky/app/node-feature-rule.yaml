@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/nfd.k8s-sigs.io/nodefeaturerule_v1alpha1.json
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: power-source
+spec:
+  rules:
+    # The RK1s share one motherboard and power supply, so they fail together.
+    - name: turingpi
+      labels:
+        topology.home.arpa/power: turingpi
+      matchFeatures:
+        - feature: system.name
+          matchExpressions:
+            nodename:
+              op: InRegexp
+              value:
+                - ^turingpi-
+    - name: raspberrypi
+      labels:
+        topology.home.arpa/power: raspberrypi
+      matchFeatures:
+        - feature: system.name
+          matchExpressions:
+            nodename:
+              op: In
+              value:
+                - raspberrypi

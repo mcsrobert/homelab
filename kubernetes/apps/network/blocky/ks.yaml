@@ -11,6 +11,7 @@ spec:
     - name: external-secrets
     - name: gateway-api-crds
     - name: metallb-pools
+    - name: node-feature-discovery
     - name: prometheus-operator-crds
   path: /kubernetes/apps/network/blocky/app
   sourceRef:

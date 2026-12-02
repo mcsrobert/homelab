@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./external-secret.yaml
   - ./helm-release.yaml
+  - ./node-feature-rule.yaml
   - ./probe.yaml
   - ./prometheus-rule.yaml
 configMapGenerator:
