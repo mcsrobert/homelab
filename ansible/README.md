@@ -209,10 +209,9 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
      node itself is not cordoned without the reimage marker;
    - the `cluster_context` context uses the API server VIP.
 
-   A surviving server checks the Debian package repositories for the image's
-   release, the Mali package and the k3s installer, checksum and ARM64
-   binary. The download checks also run in check mode and when the Node
-   is already gone.
+   A surviving server checks that Debian's main repository, the Mali package
+   and the k3s installer, checksum and ARM64 binary can be downloaded. This
+   also runs in check mode and when the Node is already gone.
 
    It also refuses a node that holds a strict-local Longhorn volume, since
    Longhorn cannot move one. Cordon the node with
@@ -239,7 +238,7 @@ without losing etcd quorum or Longhorn data, using the BMC setup from
    back as a new default disk.
 4. It runs `rk1_flash.yaml` and `site.yaml` for the node. Before k3s is
    installed, the fan playbook reboots the node once to load the fan curve. A
-   package repository that does not refresh is only reported, unless all fail.
+   package repository that does not refresh is only reported.
 5. It waits for the node to be a Ready etcd voter, lets Longhorn schedule on
    it and waits for the replicas to rebuild and the workloads.
 

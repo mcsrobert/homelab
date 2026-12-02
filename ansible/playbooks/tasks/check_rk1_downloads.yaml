@@ -17,9 +17,6 @@
     timeout: 8
   loop:
     - "http://deb.debian.org/debian/dists/{{ release }}/InRelease"
-    - "http://deb.debian.org/debian/dists/{{ release }}-updates/InRelease"
-    - "http://deb.debian.org/debian/dists/{{ release }}-backports/InRelease"
-    - "http://security.debian.org/dists/{{ release }}-security/InRelease"
     - "{{ mali_deb_url }}"
     - https://get.k3s.io/
     - "{{ k3s_release_url }}/sha256sum-arm64.txt"
