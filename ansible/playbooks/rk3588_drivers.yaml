@@ -3,9 +3,6 @@
   hosts: turingpi_rk1
   gather_facts: false
   become: true
-  vars:
-    # renovate: datasource=github-releases depName=tsukumijima/libmali-rockchip
-    mali_version: v1.9-1-20260121-6167409
 
   handlers:
     - name: Refresh library cache
@@ -50,7 +47,7 @@
     # See: https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/rockchip/#configure-on-linux-host
     - name: Install Mali G610 driver
       ansible.builtin.apt:
-        deb: https://github.com/tsukumijima/libmali-rockchip/releases/download/{{ mali_version }}/libmali-valhall-g610-g24p0-gbm_1.9-1_arm64.deb
+        deb: "{{ mali_deb_url }}"
       notify: Refresh library cache
 
     - name: Change the group of the driver to video
