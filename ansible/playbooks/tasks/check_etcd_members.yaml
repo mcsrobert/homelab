@@ -1,7 +1,7 @@
 ---
 # k3s serves etcd's HTTP gateway only on 127.0.0.1:2382; 2379 speaks gRPC.
 - name: Wait for etcd to have exactly the expected voting members
-  delegate_to: "{{ groups['server'][0] }}"
+  delegate_to: "{{ etcd_member_source }}"
   become: true
   ansible.builtin.uri:
     url: https://127.0.0.1:2382/v3/cluster/member/list
@@ -14,6 +14,7 @@
     client_key: /var/lib/rancher/k3s/server/tls/etcd/client.key
   register: etcd_member_list
   vars: &etcd_member_problems
+    etcd_member_source: "{{ groups['server'] | reject('equalto', inventory_hostname) | first }}"
     etcd_member_problems: >-
       {%- set members = (etcd_member_list.json | default({}, true)).members | default([], true) %}
       {%- set expected = namespace(urls=[]) %}
@@ -42,7 +43,7 @@
   vars: *etcd_member_problems
   ansible.builtin.assert:
     that: *etcd_members_ok
-    fail_msg: "etcd is not as expected: {{ etcd_member_problems | join('; ') }}"
+    fail_msg: "Unexpected etcd member list from {{ etcd_member_source }}: {{ etcd_member_problems | join('; ') }}"
 
 - name: Read the status of the other etcd members
   delegate_to: "{{ item }}"

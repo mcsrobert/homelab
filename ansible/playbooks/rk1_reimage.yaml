@@ -14,6 +14,7 @@
     rk1_bmc_node: "{{ inventory_hostname | regex_replace('^turingpi-rk1-', '') }}"
     rk1_cordon_marker: ansible.home.arpa/rk1-reimage-cordon
     rk1_drained_marker: ansible.home.arpa/rk1-reimage-drained
+    rk1_snapshot_server: "{{ groups['server'] | reject('equalto', inventory_hostname) | first }}"
 
   tasks:
 
@@ -238,8 +239,8 @@
                 annotations:
                   ansible.home.arpa/rk1-reimage-drained: "true"
 
-        - name: Save an etcd snapshot on the first server
-          delegate_to: "{{ groups['server'][0] }}"
+        - name: Save an etcd snapshot on a surviving server
+          delegate_to: "{{ rk1_snapshot_server }}"
           become: true
           ansible.builtin.command:
             argv: [k3s, etcd-snapshot, save, --name, "pre-reimage-{{ inventory_hostname }}"]
@@ -247,10 +248,10 @@
           changed_when: true
           ignore_unreachable: true
 
-        - name: Fail if the first server was unreachable for the snapshot
+        - name: Fail if the snapshot server was unreachable
           ansible.builtin.assert:
             that: rk1_snapshot is not unreachable
-            fail_msg: "{{ groups['server'][0] }} was unreachable: {{ rk1_snapshot.msg | default('') }}"
+            fail_msg: "{{ rk1_snapshot_server }} was unreachable: {{ rk1_snapshot.msg | default('') }}"
 
         - name: Prove the slot before powering it off
           ansible.builtin.include_tasks: tasks/prove_rk1_slot.yaml

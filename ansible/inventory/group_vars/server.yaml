@@ -1,5 +1,6 @@
 ---
 server_config_yaml: |
+  server: https://{{ api_endpoint }}:{{ api_port }}
   write-kubeconfig-mode: 600
 
   cluster-cidr: 10.42.0.0/16,fda7:435:42::/108
