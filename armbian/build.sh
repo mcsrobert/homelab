@@ -18,6 +18,7 @@ armbian_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cache_dir=$armbian_dir/.build
 src=$cache_dir/armbian-build
 lock=$cache_dir/.lock
+stamp=$cache_dir/.build-started
 image_link=$cache_dir/$config.img
 presets=userpatches/overlay/root/.not_logged_in_yet
 
@@ -37,7 +38,7 @@ keychain_password() {
     echo "$out" >&2
     return 1
   fi
-  if [[ $out != 'password: "'*'"' ]]; then
+  if [[ $out != 'password: "'?*'"' ]]; then
     echo "The $1 password in the $keychain_service Keychain item must be non-empty printable ASCII without \\." >&2
     return 1
   fi
@@ -51,14 +52,14 @@ if ! mkdir "$lock" 2>/dev/null; then
   echo "Another build holds $lock. Remove it if no build is running." >&2
   exit 1
 fi
-trap 'rm -f "$src/$presets"; rmdir "$lock"' EXIT
+trap 'rm -f "$src/$presets" "$stamp"; rmdir "$lock"' EXIT
 rm -f "$image_link"
 
 # shellcheck disable=SC2016
 if [[ $(grep '^PRESET_ROOT_PASSWORD=' "$armbian_dir/$presets") != 'PRESET_ROOT_PASSWORD="$ROOT_PASSWORD"' ||
   $(grep '^PRESET_USER_PASSWORD=' "$armbian_dir/$presets") != 'PRESET_USER_PASSWORD="$USER_PASSWORD"' ]]; then
   echo "armbian/$presets must set each password once, to its \$ROOT_PASSWORD or \$USER_PASSWORD placeholder." >&2
-  echo "If generate_presets.sh filled it in, restore it:" >&2
+  echo "Restore it if it was modified locally:" >&2
   echo "  git update-index --no-skip-worktree armbian/$presets" >&2
   echo "  git restore armbian/$presets" >&2
   exit 1
@@ -84,7 +85,6 @@ rm -f "$src/$presets"
   envsubst '$ROOT_PASSWORD $USER_PASSWORD' <"$armbian_dir/$presets" >"$src/$presets")
 unset root_password user_password
 
-stamp=$cache_dir/.build-started
 touch "$stamp"
 (cd "$src" && ./compile.sh build "$config" "$@")
 
