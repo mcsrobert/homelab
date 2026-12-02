@@ -83,22 +83,25 @@ spec:
       - apiVersion: storage.k8s.io/v1
         kind: StorageClass
         metadata:
-          name: longhorn-no-backup-single-replication
+          name: longhorn-no-backup-double-replication
         provisioner: driver.longhorn.io
         allowVolumeExpansion: true
-        parameters: &singleReplicaParameters
+        parameters:
           !!merge <<: *classParameters
-          numberOfReplicas: "1"
-          dataLocality: strict-local
-          # Longhorn always disables the revision counter for strict-local volumes.
-          disableRevisionCounter: "true"
+          numberOfReplicas: "2"
+          dataLocality: best-effort
       - apiVersion: storage.k8s.io/v1
         kind: StorageClass
         metadata:
           name: longhorn-cnpg
         provisioner: driver.longhorn.io
         allowVolumeExpansion: true
-        parameters: *singleReplicaParameters
+        parameters:
+          !!merge <<: *classParameters
+          numberOfReplicas: "1"
+          dataLocality: strict-local
+          # Longhorn always disables the revision counter for strict-local volumes.
+          disableRevisionCounter: "true"
       - apiVersion: gateway.networking.k8s.io/v1
         kind: HTTPRoute
         metadata:

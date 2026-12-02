@@ -107,13 +107,13 @@ spec:
       spec:
         retentionPeriod: 90d
         storage:
-          storageClassName: longhorn-no-backup-single-replication
+          storageClassName: longhorn-no-backup-double-replication
           accessModes:
             - ReadWriteOnce
           resources:
             requests:
               storage: 50Gi
-        # Longhorn cannot place strict-local replicas on the Raspberry Pi.
+        # Longhorn replica scheduling is disabled on the Raspberry Pi.
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
