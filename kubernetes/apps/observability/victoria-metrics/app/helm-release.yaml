@@ -343,3 +343,13 @@ spec:
                 annotations:
                   description: Container was OOMKilled within the last 10 minutes
                   summary: Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was OOMKilled.
+          - name: custom.node
+            rules:
+              - alert: KubeNodeUnschedulable
+                expr: kube_node_spec_unschedulable == 1
+                for: 2h
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Node {{ $labels.node }} has been cordoned for more than 2 hours.
+                  description: Node {{ $labels.node }} is marked unschedulable for over 2 hours, past normal Ansible maintenance duration. Verify whether maintenance finished and uncordon the node if it is ready for workloads.
