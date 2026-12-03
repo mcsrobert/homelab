@@ -11,15 +11,19 @@ configMapGenerator:
   - name: alertmanager-config-template
     files:
       - alertmanager.yaml=./resources/alertmanager.yaml
-  - name: victoria-metrics-dashboard-rk3588-npu
+  - name: victoria-metrics-dashboard-etcd
     files:
-      - rk3588-npu.json=./resources/rk3588-npu-dashboard.json
-    options:
+      - etcd.json=./resources/etcd-dashboard.json
+    options: &grafana_dashboard_options
       disableNameSuffixHash: true
       labels:
         grafana_dashboard: "1"
       annotations:
         grafana_folder: observability
         kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: victoria-metrics-dashboard-rk3588-npu
+    files:
+      - rk3588-npu.json=./resources/rk3588-npu-dashboard.json
+    options: *grafana_dashboard_options
 configurations:
   - ./kustomize-config.yaml
