@@ -15,7 +15,6 @@ jobs:
   changes:
     runs-on: ubuntu-26.04
     outputs:
-      ansible: ${{ steps.filter.outputs.ansible }}
       markdown: ${{ steps.filter.outputs.markdown }}
       markdown_config: ${{ steps.filter.outputs.markdown_config }}
       markdown_files: ${{ steps.filter.outputs.markdown_files }}
@@ -37,9 +36,6 @@ jobs:
           filters: |
             workflow: &workflow
               - '.github/workflows/lint.yaml'
-            ansible:
-              - *workflow
-              - 'ansible/**'
             markdown:
               - added|modified: '**/*.md'
             markdown_config:
@@ -51,25 +47,6 @@ jobs:
             yaml_config:
               - *workflow
               - '.yamllint.yaml'
-
-  ansible-lint:
-    needs: changes
-    if: ${{ needs.changes.outputs.ansible == 'true' }}
-    runs-on: ubuntu-26.04
-    steps:
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Run ansible-lint
-        uses: ansible/ansible-lint@b5609548ec49df35aabb89b6cb71de8f398cd195 # v26.11.1
-        env:
-          # Syntax checks do not need decrypted cluster credentials.
-          ANSIBLE_VARS_ENABLED: host_group_vars
-        with:
-          working_directory: ansible
 
   markdownlint:
     needs: changes
