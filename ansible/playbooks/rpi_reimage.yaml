@@ -1,0 +1,660 @@
+---
+- name: Validate the Raspberry Pi reimage target
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  tags: always
+
+  tasks:
+
+    - name: Check that one Raspberry Pi agent is targeted
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == [inventory_hostname]
+          - inventory_hostname in groups['raspberry_pi']
+          - inventory_hostname in groups['agent']
+          - ansible_limit | default('') in [inventory_hostname, 'raspberry_pi']
+        fail_msg: >-
+          Limit the run to one Raspberry Pi agent (for example `--limit raspberrypi`),
+          so the rejoin import of site.yaml cannot target other cluster nodes.
+
+- name: Validate fixed k3s token
+  ansible.builtin.import_playbook: ./validate-token.yaml
+
+- name: Check that the Raspberry Pi can leave a healthy cluster
+  hosts: raspberry_pi
+  gather_facts: false
+  become: false
+  module_defaults: &kubernetes_defaults
+    group/kubernetes.core.k8s:
+      context: "{{ cluster_context }}"
+      kubeconfig: "{{ cluster_kubeconfig }}"
+  vars: &reimage_vars
+    rpi_cordon_marker: ansible.home.arpa/rpi-reimage-cordon
+    rpi_drained_marker: ansible.home.arpa/rpi-reimage-drained
+    rpi_clear_annotations:
+      ansible.home.arpa/rpi-reimage-cordon: null
+      ansible.home.arpa/rpi-reimage-drained: null
+
+  tasks:
+
+    - name: Read the API server of the kubeconfig context
+      delegate_to: localhost
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ cluster_kubeconfig }}"
+          - config
+          - view
+          - --minify
+          - --context
+          - "{{ cluster_context }}"
+          - --output
+          - jsonpath={.clusters[0].cluster.server}
+      register: rpi_api_server
+      changed_when: false
+      check_mode: false
+
+    - name: Fail unless the kubeconfig uses the cluster VIP
+      ansible.builtin.assert:
+        that:
+          - rpi_api_server.stdout == 'https://' ~ api_endpoint ~ ':' ~ api_port
+        fail_msg: >-
+          The {{ cluster_context }} context must use https://{{ api_endpoint }}:{{ api_port }},
+          not {{ rpi_api_server.stdout }}.
+
+    - name: Read the Kubernetes nodes
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Node
+      register: rpi_cluster_nodes
+      until: rpi_cluster_nodes is not failed and rpi_cluster_nodes.resources is defined
+      retries: 5
+      delay: 10
+
+    - name: Look up the node in Longhorn
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ inventory_hostname }}"
+      register: rpi_longhorn_node
+      until: rpi_longhorn_node is not failed and rpi_longhorn_node.api_found
+      retries: 5
+      delay: 10
+
+    - name: Read the Longhorn replicas
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Replica
+        namespace: longhorn-system
+      register: rpi_longhorn_replicas
+      until: rpi_longhorn_replicas is not failed and rpi_longhorn_replicas.api_found
+      retries: 5
+      delay: 10
+
+    - name: Summarize the node's state
+      vars:
+        node: "{{ rpi_cluster_nodes.resources | selectattr('metadata.name', 'eq', inventory_hostname) | first | default({}) }}"
+        annotations: "{{ (node.metadata | default({}, true)).annotations | default({}, true) }}"
+      ansible.builtin.set_fact:
+        rpi_node_present: "{{ node | length > 0 }}"
+        rpi_node_ready: "{{ node | k8s_node_ready }}"
+        rpi_node_drained: "{{ annotations.get(rpi_drained_marker) == 'true' }}"
+        rpi_node_cordoned_by_playbook: "{{ annotations.get(rpi_cordon_marker) == 'true' }}"
+        rpi_node_cordoned_by_operator: >-
+          {{ (node.spec | default({}, true)).unschedulable | default(false) and annotations.get(rpi_cordon_marker) != 'true' }}
+        rpi_marked_elsewhere: >-
+          {%- set found = namespace(names=[]) %}
+          {%- for other in rpi_cluster_nodes.resources if other.metadata.name != inventory_hostname %}
+          {%- for key in (other.metadata.annotations | default({}, true)).keys()
+                if key in [rpi_cordon_marker, rpi_drained_marker,
+                           'ansible.home.arpa/rk1-reimage-cordon', 'ansible.home.arpa/rk1-reimage-drained',
+                           'ansible.home.arpa/apt-upgrade-cordon'] %}
+          {%- set found.names = found.names + [other.metadata.name ~ ' (' ~ key ~ ')'] %}
+          {%- endfor %}
+          {%- endfor %}
+          {{- found.names -}}
+        rpi_replicas_on_node: >-
+          {{ rpi_longhorn_replicas.resources | default([])
+             | selectattr('spec.nodeID', 'defined')
+             | selectattr('spec.nodeID', 'eq', inventory_hostname)
+             | map(attribute='metadata.name') | list }}
+
+    - name: Fail if another node is being upgraded or reimaged
+      ansible.builtin.assert:
+        that: rpi_marked_elsewhere | length == 0
+        fail_msg: >-
+          Other nodes carry an upgrade or reimage marker: {{ rpi_marked_elsewhere | join(', ') }}.
+          Finish or undo those runs first.
+
+    - name: Fail if the operator cordoned the node
+      ansible.builtin.assert:
+        that: not rpi_node_ready or not rpi_node_cordoned_by_operator
+        fail_msg: >-
+          {{ inventory_hostname }} is cordoned without the {{ rpi_cordon_marker }} marker. Uncordon
+          it, or annotate it with {{ rpi_cordon_marker }}=true to let this playbook own the cordon.
+
+    - name: Fail if the node is NotReady and was not drained by this playbook
+      ansible.builtin.assert:
+        that: not rpi_node_present or rpi_node_ready or rpi_node_drained
+        fail_msg: >-
+          {{ inventory_hostname }} is NotReady without the {{ rpi_drained_marker }} marker. Bring
+          it back and rerun, or remove the node manually and run
+          `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+
+    - name: Fail if any Longhorn replicas live on the node
+      ansible.builtin.assert:
+        that: rpi_replicas_on_node | length == 0
+        fail_msg: >-
+          Longhorn replicas exist on {{ inventory_hostname }}: {{ rpi_replicas_on_node | join(', ') }}.
+          Evict them before reimaging.
+
+    - name: Wait for Longhorn volumes to be healthy
+      when: rpi_node_ready
+      ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
+      vars:
+        longhorn_wait_retries: "{{ 0 if ansible_check_mode else 60 }}"
+
+    # An interrupted drain leaves the Pi cordoned, so zigbee2mqtt and Blocky's second replica stay pending.
+    - name: Wait for workloads
+      when: rpi_node_ready
+      ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
+      vars:
+        workload_wait_retries: "{{ 0 if ansible_check_mode else 40 }}"
+        workload_wait_ignore: >-
+          {{ ['home-automation/zigbee2mqtt', 'network/blocky'] if rpi_node_cordoned_by_playbook else [] }}
+
+    - name: Verify Blocky keeps one replica ready during a resumed drain
+      when:
+        - rpi_node_ready
+        - rpi_node_cordoned_by_playbook
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: network
+        name: blocky
+      register: rpi_preflight_blocky
+      until: &rpi_preflight_blocky_ready >-
+        rpi_preflight_blocky is not failed
+        and ((rpi_preflight_blocky.resources | default([]) | first | default({})).status | default({}, true)).readyReplicas | default(0) >= 1
+      retries: "{{ 0 if ansible_check_mode else 12 }}"
+      delay: 10
+
+    - name: Fail if Blocky has no ready replica during a resumed drain
+      when:
+        - rpi_node_ready
+        - rpi_node_cordoned_by_playbook
+      ansible.builtin.assert:
+        that: *rpi_preflight_blocky_ready
+        fail_msg: >-
+          network/blocky has no ready replicas on the other nodes.
+          {{ rpi_preflight_blocky.msg | default('') }}
+
+    - name: Check that the k3s install script is reachable
+      delegate_to: localhost
+      ansible.builtin.uri:
+        url: https://get.k3s.io/
+        method: HEAD
+        timeout: 15
+      check_mode: false
+
+- name: Take the Raspberry Pi out of the cluster
+  hosts: raspberry_pi
+  gather_facts: false
+  become: false
+  module_defaults: *kubernetes_defaults
+  vars: *reimage_vars
+
+  tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Prepare the node to leave the cluster
+      when: rpi_node_present
+      block:
+
+        # Longhorn rejects deleting a node while allowScheduling is true.
+        - name: Disable Longhorn replica scheduling before removing the node
+          when: rpi_longhorn_node.resources | default([]) | length > 0
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: patched
+            merge_type: merge
+            definition: &longhorn_unschedule
+              apiVersion: longhorn.io/v1beta2
+              kind: Node
+              metadata:
+                name: "{{ inventory_hostname }}"
+                namespace: longhorn-system
+              spec:
+                allowScheduling: false
+                evictionRequested: false
+          register: rpi_pre_delete_unschedule
+          until: rpi_pre_delete_unschedule is not failed
+          retries: 5
+          delay: 10
+
+        - name: Move workloads off the Ready node
+          when: rpi_node_ready
+          block:
+
+            - name: Mark the cordon as owned by this playbook
+              delegate_to: localhost
+              kubernetes.core.k8s:
+                state: patched
+                merge_type: merge
+                definition:
+                  apiVersion: v1
+                  kind: Node
+                  metadata:
+                    name: "{{ inventory_hostname }}"
+                    annotations:
+                      ansible.home.arpa/rpi-reimage-cordon: "true"
+                      ansible.home.arpa/rpi-reimage-drained: null
+
+            - name: Cordon the node
+              delegate_to: localhost
+              kubernetes.core.k8s_drain:
+                name: "{{ inventory_hostname }}"
+                state: cordon
+
+            - name: Reset drain attempts
+              ansible.builtin.set_fact:
+                node_drain_attempt: 0
+
+            - name: Drain the node
+              ansible.builtin.include_tasks: tasks/drain_node.yaml
+              vars:
+                node_drain_retries: 6
+                node_drain_delay: 30
+
+            # zigbee2mqtt needs the ConBee II on this node, and blocky spreads its second replica onto topology.home.arpa/power=raspberrypi.
+            - name: Wait for workloads on the other nodes
+              ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
+              vars:
+                workload_wait_ignore:
+                  - home-automation/zigbee2mqtt
+                  - network/blocky
+
+            - name: Verify Blocky keeps one replica ready on the other nodes
+              delegate_to: localhost
+              kubernetes.core.k8s_info:
+                api_version: apps/v1
+                kind: Deployment
+                namespace: network
+                name: blocky
+              register: rpi_blocky_deployment
+              until: >-
+                rpi_blocky_deployment is not failed
+                and ((rpi_blocky_deployment.resources | default([]) | first | default({})).status | default({}, true)).readyReplicas | default(0) >= 1
+              retries: 12
+              delay: 10
+
+            - name: Mark the node as drained
+              delegate_to: localhost
+              kubernetes.core.k8s:
+                state: patched
+                merge_type: merge
+                definition:
+                  apiVersion: v1
+                  kind: Node
+                  metadata:
+                    name: "{{ inventory_hostname }}"
+                    annotations:
+                      ansible.home.arpa/rpi-reimage-drained: "true"
+
+        - name: Wait for Longhorn engines to detach from the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Engine
+            namespace: longhorn-system
+          register: rpi_longhorn_engines
+          until: >-
+            rpi_longhorn_engines is not failed and rpi_longhorn_engines.api_found
+            and rpi_longhorn_engines.resources | default([])
+                | selectattr('spec.nodeID', 'defined')
+                | selectattr('spec.nodeID', 'eq', inventory_hostname)
+                | list | length == 0
+          retries: 30
+          delay: 10
+
+        - name: Verify no Longhorn replicas remain on the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Replica
+            namespace: longhorn-system
+          register: rpi_longhorn_replicas_after_drain
+          until: >-
+            rpi_longhorn_replicas_after_drain is not failed and rpi_longhorn_replicas_after_drain.api_found
+            and rpi_longhorn_replicas_after_drain.resources | default([])
+                | selectattr('spec.nodeID', 'defined')
+                | selectattr('spec.nodeID', 'eq', inventory_hostname)
+                | list | length == 0
+          retries: 12
+          delay: 10
+
+      rescue:
+
+        - name: Check whether the node is still Ready
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rpi_rescue_node
+          failed_when: false
+
+        - name: Decide whether the node can be restored
+          ansible.builtin.set_fact:
+            rpi_rescue_ready: "{{ rpi_rescue_node.resources | default([]) | k8s_node_ready }}"
+
+        - name: Uncordon the node and remove playbook markers
+          when: rpi_rescue_ready
+          ansible.builtin.include_tasks: tasks/uncordon_node.yaml
+          vars:
+            uncordon_node_name: "{{ inventory_hostname }}"
+            uncordon_clear_annotations: "{{ rpi_clear_annotations }}"
+
+        - name: Stop before the node leaves the cluster
+          ansible.builtin.fail:
+            msg: >-
+              "{{ ansible_failed_task.name }}" failed and {{ inventory_hostname }} is still in the
+              cluster, {{ 'restored' if rpi_rescue_ready else 'left cordoned' }}:
+              {{ ansible_failed_result.msg | default('see the output above') }}
+
+    - name: Remove the node from Kubernetes
+      when: rpi_node_present
+      block:
+
+        # Attempt shutdown even when the kubelet is NotReady in case the OS is still up.
+        - name: Shut down the Raspberry Pi
+          become: true
+          community.general.shutdown:
+            delay: 0
+          ignore_unreachable: "{{ not rpi_node_ready }}"
+
+        - name: Wait for the Raspberry Pi to stop answering SSH
+          delegate_to: localhost
+          ansible.builtin.wait_for:
+            host: "{{ ansible_host }}"
+            port: 22
+            state: stopped
+            timeout: 120
+
+        - name: Delete the Kubernetes node
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: absent
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rpi_delete_node
+          until: rpi_delete_node is not failed
+          retries: 5
+          delay: 10
+
+        - name: Wait for k3s to remove the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rpi_deleted_node
+          until: rpi_deleted_node.resources is defined and rpi_deleted_node.resources | length == 0
+          retries: 60
+          delay: 10
+
+    - name: Read the Longhorn node
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ inventory_hostname }}"
+      register: rpi_longhorn_node_left
+      until: rpi_longhorn_node_left is not failed and rpi_longhorn_node_left.api_found
+      retries: 5
+      delay: 10
+
+    - name: Disable Longhorn replica scheduling before deleting the Longhorn node
+      when: rpi_longhorn_node_left.resources | length > 0
+      delegate_to: localhost
+      kubernetes.core.k8s:
+        state: patched
+        merge_type: merge
+        definition: *longhorn_unschedule
+      register: rpi_longhorn_unschedule_left
+      until: rpi_longhorn_unschedule_left is not failed
+      retries: 5
+      delay: 10
+
+    - name: Delete the Longhorn node
+      when: rpi_longhorn_node_left.resources | length > 0
+      delegate_to: localhost
+      kubernetes.core.k8s:
+        state: absent
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ inventory_hostname }}"
+        wait: true
+        wait_timeout: 300
+      register: rpi_delete_longhorn_node
+      until: rpi_delete_longhorn_node is not failed
+      retries: 30
+      delay: 10
+
+- name: Wait for the freshly flashed Raspberry Pi
+  hosts: raspberry_pi
+  gather_facts: false
+  become: true
+
+  tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Wait for the operator to flash and boot the Raspberry Pi
+      ansible.builtin.pause:
+        prompt: |
+          {{ inventory_hostname }} has left the cluster and stopped answering SSH.
+          1. Confirm it is powered off and unplug its USB drive.
+          2. Flash 64-bit Raspberry Pi OS Lite (trixie) with hostname {{ inventory_hostname }},
+             user {{ ansible_user }}, SSH public-key authentication, and password authentication off.
+          3. Plug the USB drive and ConBee II back in, power it on, and press Enter once it boots.
+
+    - name: Forget the SSH host keys of the previous installation
+      delegate_to: localhost
+      become: false
+      ansible.builtin.known_hosts:
+        name: "{{ item }}"
+        state: absent
+      loop: "{{ [inventory_hostname, ansible_host] | unique }}"
+
+    - name: Wait for SSH and read the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          known_hosts=$(mktemp)
+          trap 'rm -f "$known_hosts"' EXIT
+          ssh -o BatchMode=yes -o ConnectTimeout=5 \
+            -o HostKeyAlgorithms=ssh-ed25519 -o HashKnownHosts=no \
+            -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile="$known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -l {{ ansible_user | quote }} {{ ansible_host | quote }} true >/dev/null
+          cat "$known_hosts"
+      register: rpi_host_key
+      changed_when: false
+      until: rpi_host_key.rc == 0 and rpi_host_key.stdout_lines | length == 1
+      retries: 90
+      delay: 10
+
+    - name: Trust the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.known_hosts:
+        name: "{{ ansible_host }}"
+        key: "{{ rpi_host_key.stdout }}"
+        state: present
+
+    - name: Read the fingerprint of the new SSH host key
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        cmd: ssh-keygen -l -f -
+        stdin: "{{ rpi_host_key.stdout }}"
+      register: rpi_host_key_fingerprint
+      changed_when: false
+
+    - name: Show the fingerprint of the new SSH host key
+      ansible.builtin.debug:
+        msg: "Trusted {{ rpi_host_key_fingerprint.stdout }}"
+
+    - name: Forget the facts and Python interpreter of the previous installation
+      ansible.builtin.meta: clear_facts
+
+    - name: Wait for the node
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Check that k3s is not already installed on the flashed OS
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+        get_checksum: false
+      register: rpi_k3s_binary
+
+    - name: Fail if k3s is already installed
+      ansible.builtin.assert:
+        that: not rpi_k3s_binary.stat.exists
+        fail_msg: >-
+          /usr/local/bin/k3s already exists on {{ inventory_hostname }}. Flash a fresh image
+          before continuing, or run `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+
+    - name: Wait for NTP to synchronise the system clock
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: rpi_clock_sync
+      changed_when: false
+      until: rpi_clock_sync.rc == 0 and rpi_clock_sync.stdout == 'yes'
+      retries: 24
+      delay: 5
+
+- name: Rejoin the Raspberry Pi
+  ansible.builtin.import_playbook: ./site.yaml
+  when: not ansible_check_mode
+
+- name: Wait for the Raspberry Pi to rejoin the cluster
+  hosts: raspberry_pi
+  gather_facts: false
+  become: false
+  module_defaults: *kubernetes_defaults
+
+  tasks:
+
+    - name: Stop in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Wait for the rejoined node, Longhorn and workloads
+      block:
+
+        - name: Wait for the node to be Ready
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rpi_rejoined
+          until: >-
+            rpi_rejoined is not failed
+            and (rpi_rejoined.resources | default([]) | k8s_node_ready)
+          retries: 60
+          delay: 10
+
+        - name: Wait for Longhorn to add the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Node
+            namespace: longhorn-system
+            name: "{{ inventory_hostname }}"
+          register: rpi_longhorn_node_added
+          until: rpi_longhorn_node_added is not failed and rpi_longhorn_node_added.resources | default([]) | length > 0
+          retries: 60
+          delay: 10
+
+        - name: Disable Longhorn replica scheduling and evict any replicas on the node
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: patched
+            merge_type: merge
+            definition:
+              apiVersion: longhorn.io/v1beta2
+              kind: Node
+              metadata:
+                name: "{{ inventory_hostname }}"
+                namespace: longhorn-system
+              spec:
+                allowScheduling: false
+                evictionRequested: true
+          register: rpi_longhorn_evict
+          until: rpi_longhorn_evict is not failed
+          retries: 5
+          delay: 10
+
+        - name: Wait for any Longhorn replicas to leave the node
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Replica
+            namespace: longhorn-system
+          register: rpi_longhorn_replicas_after_rejoin
+          until: >-
+            rpi_longhorn_replicas_after_rejoin is not failed and rpi_longhorn_replicas_after_rejoin.api_found
+            and rpi_longhorn_replicas_after_rejoin.resources | default([])
+                | selectattr('spec.nodeID', 'defined')
+                | selectattr('spec.nodeID', 'eq', inventory_hostname)
+                | list | length == 0
+          retries: 30
+          delay: 10
+
+        # Longhorn does not auto-clear evictionRequested after eviction finishes.
+        - name: Clear Longhorn eviction request on the node
+          delegate_to: localhost
+          kubernetes.core.k8s:
+            state: patched
+            merge_type: merge
+            definition: *longhorn_unschedule
+          register: rpi_longhorn_clear_eviction
+          until: rpi_longhorn_clear_eviction is not failed
+          retries: 5
+          delay: 10
+
+        - name: Wait for Longhorn volumes to be healthy
+          ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
+
+        - name: Wait for workloads
+          ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
+
+      rescue:
+
+        - name: Stop without taking the node out again
+          ansible.builtin.fail:
+            msg: >-
+              {{ inventory_hostname }} has rejoined the cluster, but "{{ ansible_failed_task.name }}"
+              failed: {{ ansible_failed_result.msg | default('see the output above') }}
+              Do not rerun this playbook, which would take the node out again. Finish the
+              remaining waits by hand.
