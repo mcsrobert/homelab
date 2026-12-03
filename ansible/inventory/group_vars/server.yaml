@@ -27,6 +27,7 @@ server_config_yaml: |
   flannel-ipv6-masq: true
 
   embedded-registry: true
+  etcd-expose-metrics: true
 
   nonroot-devices: true
 
