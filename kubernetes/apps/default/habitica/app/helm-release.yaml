@@ -41,6 +41,8 @@ spec:
               ADMIN_EMAIL: noreply@mail.${CLUSTER_DOMAIN}
               EMAIL_SERVER_URL: maddy.default.svc.cluster.local
               EMAIL_SERVER_PORT: 2525
+              # Let Kubernetes restart the container and rerun the startup probe after a fatal worker error.
+              WEB_CONCURRENCY: "0"
             probes:
               # Mongoose needs a restart after a failed initial connection.
               # After connecting once, it reconnects itself, so liveness skips the DB check.
