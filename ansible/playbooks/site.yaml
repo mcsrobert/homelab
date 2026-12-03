@@ -14,6 +14,9 @@
 - name: Configure the RK1 fan curve
   import_playbook: ./rk1_fan.yaml
 
+- name: Configure RK1 NPU metrics
+  import_playbook: ./rk1_npu_metrics.yaml
+
 - name: Configure kube-vip
   import_playbook: ./kube-vip.yaml
 
