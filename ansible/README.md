@@ -78,7 +78,9 @@ Configure the image in Raspberry Pi Imager with hostname `raspberrypi`, user
 While the Pi is down, `zigbee2mqtt` stays pending (ConBee II dongle) and
 `blocky` runs with one replica on the Turing Pi nodes.
 
-If `site.yaml` fails after the node has left the cluster, fix the issue, rejoin
-it with `mise run ansible-site -- --limit raspberrypi`, and verify Longhorn
-replica scheduling is disabled on `raspberrypi`. Once rejoined, finish any
-remaining readiness checks by hand instead of rerunning `ansible-reimage-rpi`.
+If `site.yaml` fails after the node has left the cluster, fix the issue, verify
+Longhorn setting `create-default-disk-labeled-nodes` is still `true`, and
+rejoin it with `mise run ansible-site -- --limit raspberrypi`. Once rejoined,
+confirm `raspberrypi` has no `node.longhorn.io/create-default-disk` label and
+zero Longhorn disks, and finish any remaining readiness checks by hand instead
+of rerunning `ansible-reimage-rpi`.

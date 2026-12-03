@@ -86,6 +86,18 @@
       retries: 5
       delay: 10
 
+    - name: Read the Longhorn default-disk setting
+      delegate_to: localhost
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Setting
+        namespace: longhorn-system
+        name: create-default-disk-labeled-nodes
+      register: rpi_longhorn_disk_setting
+      until: rpi_longhorn_disk_setting is not failed and rpi_longhorn_disk_setting.api_found
+      retries: 5
+      delay: 10
+
     - name: Read the Longhorn replicas
       delegate_to: localhost
       kubernetes.core.k8s_info:
@@ -146,6 +158,14 @@
           {{ inventory_hostname }} is NotReady without the {{ rpi_drained_marker }} marker. Bring
           it back and rerun, or remove the node manually and run
           `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+
+    - name: Fail unless Longhorn limits default disks to labeled nodes
+      ansible.builtin.assert:
+        that:
+          - (rpi_longhorn_disk_setting.resources | default([]) | first | default({})).value | default('') == 'true'
+        fail_msg: >-
+          Longhorn setting create-default-disk-labeled-nodes is not true. Reconcile the Longhorn
+          HelmRelease first so {{ inventory_hostname }} rejoins without a default disk.
 
     - name: Fail if any Longhorn replicas live on the node
       ansible.builtin.assert:
@@ -458,6 +478,7 @@
   hosts: raspberry_pi
   gather_facts: false
   become: true
+  module_defaults: *kubernetes_defaults
 
   tasks:
 
@@ -552,6 +573,27 @@
       retries: 24
       delay: 5
 
+    - name: Recheck the Longhorn default-disk setting before rejoining
+      delegate_to: localhost
+      become: false
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Setting
+        namespace: longhorn-system
+        name: create-default-disk-labeled-nodes
+      register: rpi_longhorn_disk_setting_recheck
+      until: rpi_longhorn_disk_setting_recheck is not failed and rpi_longhorn_disk_setting_recheck.api_found
+      retries: 5
+      delay: 10
+
+    - name: Fail before rejoining if Longhorn no longer limits default disks to labeled nodes
+      ansible.builtin.assert:
+        that:
+          - (rpi_longhorn_disk_setting_recheck.resources | default([]) | first | default({})).value | default('') == 'true'
+        fail_msg: >-
+          Longhorn setting create-default-disk-labeled-nodes changed from true during the flash pause.
+          Restore it before running `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+
 - name: Rejoin the Raspberry Pi
   ansible.builtin.import_playbook: ./site.yaml
   when: not ansible_check_mode
@@ -596,7 +638,32 @@
           retries: 60
           delay: 10
 
-        - name: Disable Longhorn replica scheduling and evict any replicas on the node
+        - name: Read the rejoined Kubernetes node labels
+          delegate_to: localhost
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: rpi_rejoined_node
+          until: rpi_rejoined_node is not failed and rpi_rejoined_node.resources | default([]) | length > 0
+          retries: 5
+          delay: 10
+
+        - name: Inspect Longhorn disks and disk-creation labels on the rejoined node
+          vars:
+            rpi_rejoined_labels: >-
+              {{ ((rpi_rejoined_node.resources | first).metadata | default({}, true)).labels | default({}, true) }}
+          ansible.builtin.set_fact:
+            rpi_longhorn_disks: >-
+              {{ ((rpi_longhorn_node_added.resources | first).spec | default({}, true)).disks | default({}, true) }}
+            rpi_has_disk_creation_label: "{{ 'node.longhorn.io/create-default-disk' in rpi_rejoined_labels }}"
+            rpi_disk_creation_label: >-
+              {{ rpi_rejoined_labels['node.longhorn.io/create-default-disk'] | to_json
+                 if 'node.longhorn.io/create-default-disk' in rpi_rejoined_labels else 'absent' }}
+
+        # Longhorn adds label-driven disks asynchronously after creating the Node CR, so block scheduling on either.
+        - name: Disable Longhorn scheduling if an unexpected disk or opt-in label is present
+          when: rpi_longhorn_disks | length > 0 or rpi_has_disk_creation_label
           delegate_to: localhost
           kubernetes.core.k8s:
             state: patched
@@ -610,38 +677,25 @@
               spec:
                 allowScheduling: false
                 evictionRequested: true
-          register: rpi_longhorn_evict
-          until: rpi_longhorn_evict is not failed
+          register: rpi_longhorn_unschedule
+          until: rpi_longhorn_unschedule is not failed
           retries: 5
           delay: 10
 
-        - name: Wait for any Longhorn replicas to leave the node
-          delegate_to: localhost
-          kubernetes.core.k8s_info:
-            api_version: longhorn.io/v1beta2
-            kind: Replica
-            namespace: longhorn-system
-          register: rpi_longhorn_replicas_after_rejoin
-          until: >-
-            rpi_longhorn_replicas_after_rejoin is not failed and rpi_longhorn_replicas_after_rejoin.api_found
-            and rpi_longhorn_replicas_after_rejoin.resources | default([])
-                | selectattr('spec.nodeID', 'defined')
-                | selectattr('spec.nodeID', 'eq', inventory_hostname)
-                | list | length == 0
-          retries: 30
-          delay: 10
-
-        # Longhorn does not auto-clear evictionRequested after eviction finishes.
-        - name: Clear Longhorn eviction request on the node
-          delegate_to: localhost
-          kubernetes.core.k8s:
-            state: patched
-            merge_type: merge
-            definition: *longhorn_unschedule
-          register: rpi_longhorn_clear_eviction
-          until: rpi_longhorn_clear_eviction is not failed
-          retries: 5
-          delay: 10
+        - name: Verify Longhorn created no default disk and the node carries no opt-in label
+          ansible.builtin.assert:
+            that:
+              - rpi_longhorn_disks | length == 0
+              - not rpi_has_disk_creation_label
+            fail_msg: >-
+              Unexpected Longhorn storage state on {{ inventory_hostname }}
+              (disks: {{ rpi_longhorn_disks | length }},
+              node.longhorn.io/create-default-disk: {{ rpi_disk_creation_label }}).
+              Node scheduling has been disabled and eviction requested. Remove any
+              node.longhorn.io/create-default-disk label from the Kubernetes node so Longhorn does
+              not recreate a disk, disable scheduling on any unexpected disk in Longhorn, wait for
+              its scheduled storage to reach zero, remove the disk, and clear evictionRequested on
+              the Longhorn node.
 
         - name: Wait for Longhorn volumes to be healthy
           ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
