@@ -191,6 +191,9 @@
         state: absent
         timeout: 600
 
+    - name: Configure RK1 Ethernet DHCP before copying the root filesystem
+      ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
+
     - name: Wait for NTP to synchronise the system clock
       ansible.builtin.command: timedatectl show -p NTPSynchronized --value
       register: rk1_clock_sync
