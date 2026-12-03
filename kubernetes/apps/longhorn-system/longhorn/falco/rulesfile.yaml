@@ -98,6 +98,63 @@ spec:
               - longhorn-manage post-upgrade
               - tcp
               - 443
+        - name: longhorn_driver_deployer_api
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+            - proc.pname
+            - user.uid
+            - fd.l4proto
+            - fd.rport
+          comps: [=, startswith, =, =, =, =, startswith, =, =, =, =]
+          values:
+            - - longhorn-system
+              - longhorn-driver-deployer-
+              - docker.io/longhornio/longhorn-manager
+              - longhorn-driver-deployer
+              - longhorn-manage
+              - /usr/local/sbin/longhorn-manager
+              - "longhorn-manage -d deploy-driver "
+              - containerd-shim
+              - 0
+              - tcp
+              - 443
+      override:
+        exceptions: append
+    # instance-manager redirects tgtd output to /var/log/tgtd.log via tee.
+    - rule: Clear Log Activities
+      exceptions:
+        - name: longhorn_instance_manager_tgtd_log
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+            - proc.pname
+            - user.uid
+            - evt.type
+            - fd.name
+          comps: [=, startswith, =, =, =, =, =, in, =, =, =]
+          values:
+            - - longhorn-system
+              - instance-manager-
+              - docker.io/longhornio/longhorn-instance-manager
+              - instance-manager
+              - tee
+              - /usr/bin/tee
+              - tee /var/log/tgtd.log
+              - [longhorn-instan, instance-manage]
+              - 0
+              - openat
+              - /var/log/tgtd.log
       override:
         exceptions: append
     # iscsiadm loads kernel modules during target discovery for volume attachment.

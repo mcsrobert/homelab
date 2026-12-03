@@ -1,0 +1,46 @@
+---
+apiVersion: artifact.falcosecurity.dev/v1alpha1
+kind: Rulesfile
+metadata:
+  name: cert-manager-api-exceptions
+spec:
+  priority: 60
+  inlineRules:
+    - rule: Contact K8S API Server From Container
+      exceptions:
+        - name: cert_manager_api_clients
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.pname
+            - user.uid
+            - fd.l4proto
+            - fd.rport
+          comps: [=, startswith, =, =, =, =, =, =, =, =]
+          values:
+            - - cert-manager
+              - cert-manager-
+              - quay.io/jetstack/cert-manager-controller
+              - cert-manager-controller
+              - controller
+              - /app/cmd/controller/controller
+              - containerd-shim
+              - 65532
+              - tcp
+              - 443
+            - - cert-manager
+              - cert-manager-webhook-
+              - quay.io/jetstack/cert-manager-webhook
+              - cert-manager-webhook
+              - webhook
+              - /app/cmd/webhook/webhook
+              - containerd-shim
+              - 65532
+              - tcp
+              - 443
+      override:
+        exceptions: append
