@@ -13,6 +13,7 @@
       ansible.builtin.apt:
         name:
           # https://longhorn.io/docs/1.11.0/deploy/install/#installation-requirements
+          - cryptsetup
           - open-iscsi
           # https://longhorn.io/docs/1.11.0/deploy/install/#installing-nfsv4-client
           - nfs-common

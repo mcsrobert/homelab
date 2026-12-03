@@ -40,6 +40,7 @@ spec:
       replicas: 1
     defaultSettings:
       logLevel: Error
+      createDefaultDiskLabeledNodes: true
       orphanResourceAutoDeletion: replica-data;instance
       allowCollectingLonghornUsageMetrics: false
       disableRevisionCounter: '{"v1":"false"}'
