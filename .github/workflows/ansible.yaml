@@ -1,0 +1,62 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Ansible
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      ansible: ${{ steps.filter.outputs.ansible }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Filter Files
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            ansible:
+              - '.github/workflows/ansible.yaml'
+              - 'ansible/**'
+
+  ansible-lint:
+    needs: changes
+    if: ${{ needs.changes.outputs.ansible == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run ansible-lint
+        uses: ansible/ansible-lint@b5609548ec49df35aabb89b6cb71de8f398cd195 # v26.11.1
+        env:
+          # Syntax checks do not need decrypted cluster credentials.
+          ANSIBLE_VARS_ENABLED: host_group_vars
+        with:
+          working_directory: ansible
+
+  filter-tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.ansible == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test Ansible filter plugins
+        run: python3 -m unittest discover -s ansible/tests -p 'test_*.py'
