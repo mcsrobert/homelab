@@ -16,13 +16,26 @@ spec:
   values:
     fullnameOverride: victoria-metrics
 
-    # k3s exposes control-plane metrics through the apiserver scrape.
+    # k3s exposes scheduler and controller-manager metrics through the apiserver scrape.
     kubeScheduler:
       enabled: false
     kubeControllerManager:
       enabled: false
     kubeEtcd:
-      enabled: false
+      enabled: true
+      endpoints:
+        - ${RK1_1_IP}
+        - ${RK1_2_IP}
+        - ${RK1_3_IP}
+      service:
+        port: 2381
+        targetPort: 2381
+      vmScrape:
+        spec:
+          endpoints:
+            # k3s etcd-expose-metrics serves plain HTTP on port 2381 without TLS.
+            - port: http-metrics
+              scheme: http
     kubeDns:
       enabled: false
     coreDns:
@@ -299,6 +312,10 @@ spec:
       enabled: true
       annotations:
         grafana_folder: observability
+      sources:
+        # Vendored in resources/etcd-dashboard.json to fix the upstream Raft proposals panel query.
+        etcd:
+          enabled: false
 
     defaultRules:
       groups:
@@ -311,7 +328,34 @@ spec:
         kubernetes-system-controller-manager:
           enabled: false
         etcd:
-          enabled: false
+          enabled: true
+          rules:
+            # k3s runs embedded etcd with --metrics=basic, omitting grpc_server_handling_seconds_bucket.
+            etcdGRPCRequestsSlow:
+              enabled: false
+            # rate(...[15m]) returns failures per second, not a 15-minute count.
+            etcdHighNumberOfFailedProposals:
+              spec:
+                annotations:
+                  description: >-
+                    etcd cluster "{{ $labels.job }}": {{ $value | humanize }} proposal failures/s
+                    over the last 15 minutes on etcd instance {{ $labels.instance }}.
+            # Count leader changes per member before max() so taking the highest-counter member offline does not look like a reset.
+            etcdHighNumberOfLeaderChanges:
+              spec:
+                expr: max without (instance) (increase(etcd_server_leader_changes_seen_total{job=~".*etcd.*"}[15m])) >= 4
+            # Filter the left side with > 0 so 0 down targets does not mask peer-send failures across `or`.
+            etcdMembersDown:
+              spec:
+                expr: |
+                  max without (endpoint) (
+                    (sum without (instance) (up{job=~".*etcd.*"} == bool 0) > 0)
+                  or
+                    count without (To) (
+                      sum without (instance) (rate(etcd_network_peer_sent_failures_total{job=~".*etcd.*"}[120s])) > 0.01
+                    )
+                  )
+                  > 0
 
     extraRules:
       custom:
