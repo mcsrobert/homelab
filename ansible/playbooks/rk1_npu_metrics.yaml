@@ -1,0 +1,64 @@
+---
+- name: Configure RK1 NPU metrics collector
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: true
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Restart rknpu-metrics
+      ansible.builtin.systemd_service:
+        name: rknpu-metrics.service
+        state: restarted
+      when: not ansible_check_mode
+
+  tasks:
+    - name: Configure tmpfiles entry for node_exporter textfile collector directory
+      ansible.builtin.copy:
+        src: rknpu-metrics-tmpfiles.conf
+        dest: /etc/tmpfiles.d/rknpu-metrics.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Ensure node_exporter textfile collector directory exists
+      ansible.builtin.file:
+        path: /run/node_exporter/textfile_collector
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install RK3588 NPU metrics collector script
+      ansible.builtin.copy:
+        src: rknpu-metrics-collector.py
+        dest: /usr/local/bin/rknpu-metrics-collector
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart rknpu-metrics
+
+    - name: Install rknpu-metrics systemd unit
+      ansible.builtin.copy:
+        src: rknpu-metrics.service
+        dest: /etc/systemd/system/rknpu-metrics.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: rknpu_metrics_unit
+      notify:
+        - Reload systemd
+        - Restart rknpu-metrics
+
+    - name: Flush handlers before enabling the service
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start rknpu-metrics service
+      ansible.builtin.systemd_service:
+        name: rknpu-metrics.service
+        enabled: true
+        state: started
+      when: not (ansible_check_mode and rknpu_metrics_unit is changed)

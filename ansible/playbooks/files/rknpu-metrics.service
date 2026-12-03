@@ -1,0 +1,33 @@
+[Unit]
+Description=Export RK3588 NPU metrics for node_exporter textfile collector
+After=local-fs.target sys-kernel-debug.mount systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/rknpu-metrics-collector --interval 15 --output /run/node_exporter/textfile_collector/rknpu.prom
+ExecStopPost=-/usr/bin/rm -f /run/node_exporter/textfile_collector/rknpu.prom /run/node_exporter/textfile_collector/.rknpu.prom.tmp
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/run/node_exporter/textfile_collector
+MemoryMax=64M
+CPUQuota=10%
+
+[Install]
+WantedBy=multi-user.target
