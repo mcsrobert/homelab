@@ -31,6 +31,9 @@
 
   tasks:
 
+    - name: Configure RK1 Ethernet DHCP before applying the fan curve
+      ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
+
     - name: Check the fan curve
       vars:
         temps: "{{ rk1_fan_trips | map(attribute='temp') | list }}"

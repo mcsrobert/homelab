@@ -118,6 +118,10 @@
 
   pre_tasks:
 
+    - name: Configure RK1 Ethernet DHCP before the OS upgrade
+      when: "'turingpi_rk1' in group_names"
+      ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
+
     - name: Update apt repo and cache
       ansible.builtin.apt:
         update_cache: true

@@ -1,0 +1,10 @@
+---
+- name: Configure RK1 networking for the next boot
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: true
+
+  tasks:
+
+    - name: Configure RK1 Ethernet DHCP
+      ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml

@@ -1,0 +1,28 @@
+---
+- name: Match either RK1 Ethernet name for DHCP
+  ansible.builtin.copy:
+    dest: /etc/netplan/30-ethernets-dhcp.yaml
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      network:
+        version: 2
+        renderer: networkd
+        ethernets:
+          rk1:
+            match:
+              name: "end*"
+            dhcp4: true
+            dhcp6: true
+
+# Install the replacement before removing Armbian's overlapping default.
+- name: Remove the overlapping Armbian DHCP configuration
+  ansible.builtin.file:
+    path: /etc/netplan/10-dhcp-all-interfaces.yaml
+    state: absent
+
+# Parsing the merged YAML leaves the running network and VIP alone.
+- name: Validate the RK1 DHCP configuration for the next boot
+  ansible.builtin.command: netplan get ethernets.rk1
+  changed_when: false
