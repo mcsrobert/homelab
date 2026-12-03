@@ -277,6 +277,17 @@ spec:
           memory: 256Mi
 
     prometheus-node-exporter:
+      extraArgs:
+        # Helm replaces the default arg list, so include the chart defaults here.
+        - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
+        - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|erofs|sysfs|tracefs)$
+        - --collector.textfile.directory=/run/node_exporter/textfile_collector
+      extraHostVolumeMounts:
+        - name: textfile-collector
+          hostPath: /run/node_exporter/textfile_collector
+          type: DirectoryOrCreate
+          mountPath: /run/node_exporter/textfile_collector
+          readOnly: true
       resources:
         requests:
           cpu: 10m
