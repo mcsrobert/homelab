@@ -26,3 +26,42 @@
 - name: Validate the RK1 DHCP configuration for the next boot
   ansible.builtin.command: netplan get ethernets.rk1
   changed_when: false
+
+- name: Ensure systemd drop-in directories exist for RK1 network readiness
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/systemd/system/systemd-networkd-wait-online.service.d
+    - /etc/systemd/system/k3s.service.d
+
+# Sorts after armbian-any-interface.conf, which omits --ipv4 and lets IPv6 RA satisfy wait-online before DHCPv4.
+- name: Wait for routable IPv4 before network-online.target
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/systemd-networkd-wait-online.service.d/zz-rk1-online.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --any -o routable --ipv4 --timeout=60
+      ExecStart=-/usr/lib/systemd/systemd-networkd-wait-online --any -o routable --ipv4 --ipv6 --timeout=15
+
+# Guards k3s even if wait-online times out, so etcd never binds to IPv6 before DHCPv4 finishes.
+- name: Wait for routable IPv4 before starting k3s
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s.service.d/wait-ipv4.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStartPre=/usr/lib/systemd/systemd-networkd-wait-online --any -o routable --ipv4 --timeout=60
+
+- name: Reload systemd to pick up RK1 network drop-ins
+  ansible.builtin.systemd_service:
+    daemon_reload: true
