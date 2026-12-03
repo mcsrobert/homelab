@@ -12,7 +12,6 @@
   vars: &apt_cordon_vars
     apt_cordon_clear_annotations:
       ansible.home.arpa/apt-upgrade-cordon: null
-      homelab/apt-upgrade-cordon: null
 
   tasks:
 
@@ -44,14 +43,13 @@
       delegate_to: localhost
       vars:
         marked_nodes: >-
-          {%- set marked = namespace(names=[]) %}
-          {%- for node in marked_nodes_status.resources | default([]) %}
-          {%- set annotations = node.metadata.annotations | default({}) %}
-          {%- if annotations.get('ansible.home.arpa/apt-upgrade-cordon') == 'true'
-              or annotations.get('homelab/apt-upgrade-cordon') == 'true' %}
-          {%- set marked.names = marked.names + [node.metadata.name] %}
-          {%- endif %}
-          {%- endfor %}
+          {%- set marked = namespace(names=[]) -%}
+          {%- for node in marked_nodes_status.resources | default([]) -%}
+          {%- set annotations = node.metadata.annotations | default({}) -%}
+          {%- if annotations.get('ansible.home.arpa/apt-upgrade-cordon') == 'true' -%}
+          {%- set marked.names = marked.names + [node.metadata.name] -%}
+          {%- endif -%}
+          {%- endfor -%}
           {{- marked.names -}}
         marked_nodes_not_ready: >-
           {{ marked_nodes_status.resources | default([])
@@ -74,8 +72,7 @@
             fail_msg: >-
               Nodes left cordoned by an interrupted upgrade are not Ready:
               {{ marked_nodes_not_ready | join(', ') }}. Bring them back, or remove their
-              ansible.home.arpa/apt-upgrade-cordon and legacy homelab/apt-upgrade-cordon
-              annotations to keep them cordoned, then rerun.
+              ansible.home.arpa/apt-upgrade-cordon annotation to keep them cordoned, then rerun.
               {{ marked_nodes_status.msg | default('') }}
 
         - name: Uncordon nodes left cordoned by an interrupted run
@@ -150,8 +147,6 @@
           not (current_node.resources | first).spec.unschedulable | default(false)
           or ((current_node.resources | first).metadata.annotations | default({}))
              .get('ansible.home.arpa/apt-upgrade-cordon') == 'true'
-          or ((current_node.resources | first).metadata.annotations | default({}))
-             .get('homelab/apt-upgrade-cordon') == 'true'
         fail_msg: >-
           {{ inventory_hostname }} needs a reboot but was cordoned by the operator, so it
           would stay cordoned after the drain and its Longhorn replicas and pinned pods
