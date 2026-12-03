@@ -251,6 +251,8 @@ spec:
             regex: p2p_k3s_cattle_io_enabled
           - action: labeldrop
             regex: kubernetes_io_(arch|hostname|os)
+          - action: labeldrop
+            regex: topology_home_arpa_power
         resources:
           requests:
             cpu: 500m
