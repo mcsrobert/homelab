@@ -6,6 +6,33 @@ metadata:
   name: longhorn-volume-usage
 spec:
   groups:
+    - name: longhorn.volumes
+      rules:
+        - alert: LonghornVolumeDegraded
+          expr: >-
+            max by (volume, pvc, pvc_namespace) (longhorn_volume_robustness{state="degraded"}) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn volume {{ $labels.volume }} is degraded
+            description: >-
+              Volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}) has
+              been degraded for over an hour. Check Longhorn replicas and node health.
+        - alert: LonghornVolumeFaulted
+          expr: >-
+            max by (volume, pvc, pvc_namespace) (longhorn_volume_robustness{state="faulted"}) == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Longhorn volume {{ $labels.volume }} is faulted
+            description: >-
+              Volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}) is
+              faulted with no usable replicas and has been detached by Longhorn. Check the Longhorn
+              UI and salvage or restore from backup.
     - name: longhorn.backups
       rules:
         - alert: LonghornBackupFailed
