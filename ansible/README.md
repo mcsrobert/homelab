@@ -66,3 +66,19 @@ the node manually. Follow [Flash an RK1](#flash-an-rk1), then run
 
 Once `site.yaml` has rejoined the node, finish the Longhorn and workload
 readiness checks by hand. A rerun would remove the node again.
+
+## Reimage the Raspberry Pi
+
+Use `mise run ansible-reimage-rpi` to drain, shut down and remove `raspberrypi`,
+pause while you flash 64-bit Raspberry Pi OS Lite (`trixie`) onto its USB drive,
+and rejoin it with `site.yaml`. Use `-- --check` for preflight checks.
+
+Configure the image in Raspberry Pi Imager with hostname `raspberrypi`, user
+`maurice`, SSH public-key authentication and password authentication disabled.
+While the Pi is down, `zigbee2mqtt` stays pending (ConBee II dongle) and
+`blocky` runs with one replica on the Turing Pi nodes.
+
+If `site.yaml` fails after the node has left the cluster, fix the issue, rejoin
+it with `mise run ansible-site -- --limit raspberrypi`, and verify Longhorn
+replica scheduling is disabled on `raspberrypi`. Once rejoined, finish any
+remaining readiness checks by hand instead of rerunning `ansible-reimage-rpi`.

@@ -66,6 +66,25 @@
       ansible.builtin.debug:
         msg: "{{ package_refresh.stderr_lines }}"
 
+    - name: Check if python3-apt is installed
+      ansible.builtin.command: python3 -c "import apt"
+      register: python3_apt_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Install python3-apt for Ansible apt tasks # noqa: command-instead-of-module
+      when: python3_apt_check.rc != 0
+      ansible.builtin.command: apt-get install --yes --no-install-recommends python3-apt
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: python3_apt_install
+      until: "'Could not get lock' not in python3_apt_install.stderr"
+      retries: 30
+      delay: 10
+      changed_when: true
+
     - name: Ensure dependencies are installed
       ansible.builtin.apt:
         name:
@@ -176,6 +195,80 @@
         line: 'SIZE=100M'
       when: armbian_ramlog.stat.exists
       notify: Restart armbian-ramlog
+
+    - name: Check Raspberry Pi boot and swap configuration
+      when: "'raspberry_pi' in group_names"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - /etc/rpi/swap.conf
+        - /boot/firmware/cmdline.txt
+      register: rpi_boot_files
+
+    - name: Disable rpi-swap on Raspberry Pi OS
+      when:
+        - "'raspberry_pi' in group_names"
+        - rpi_boot_files.results[0].stat.exists | default(false)
+      block:
+
+        - name: Ensure rpi-swap drop-in directory exists
+          ansible.builtin.file:
+            path: /etc/rpi/swap.conf.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Disable swap via rpi-swap drop-in
+          ansible.builtin.copy:
+            dest: /etc/rpi/swap.conf.d/99-disable-swap.conf
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Main]
+              Mechanism=none
+
+    - name: Enable memory and cpuset cgroups in Raspberry Pi boot cmdline
+      when:
+        - "'raspberry_pi' in group_names"
+        - rpi_boot_files.results[1].stat.exists | default(false)
+      ansible.builtin.replace:
+        path: /boot/firmware/cmdline.txt
+        regexp: '^([\w](?!.*\b{{ item }}\b).*)$'
+        replace: '\1 {{ item }}'
+      loop:
+        - cgroup_enable=cpuset
+        - cgroup_memory=1
+        - cgroup_enable=memory
+      register: rpi_cmdline
+
+    - name: Check whether swap is active on the Raspberry Pi
+      when: "'raspberry_pi' in group_names"
+      ansible.builtin.command: swapon --noheadings
+      register: rpi_swap_active
+      changed_when: false
+      check_mode: false
+
+    - name: Check whether k3s is installed on the Raspberry Pi
+      when:
+        - "'raspberry_pi' in group_names"
+        - not ansible_check_mode
+        - rpi_swap_active.stdout | trim | length > 0 or rpi_cmdline is changed
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+        get_checksum: false
+      register: rpi_k3s_bin
+
+    # rpi-swap applies Mechanism=none and cmdline.txt applies cgroups on boot.
+    - name: Reboot Raspberry Pi before k3s is installed to apply boot changes
+      when:
+        - rpi_k3s_bin is not skipped
+        - not rpi_k3s_bin.stat.exists
+      ansible.builtin.reboot:
+        msg: Reboot initiated by Ansible to disable swap and enable cgroups
+        reboot_timeout: 600
 
   handlers:
 
