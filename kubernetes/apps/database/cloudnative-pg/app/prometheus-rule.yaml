@@ -47,3 +47,101 @@ spec:
             description: >-
               The last WAL archive attempt of {{ $labels.job }} failed and no segment has been
               archived since. WAL accumulates on the primary volume until archiving recovers.
+    - name: cnpg.health
+      rules:
+        - alert: CNPGCollectorDown
+          expr: |
+            max by (namespace, cluster, pod) (cnpg_collector_up) == 0
+            or
+            (
+              (max by (namespace, pod) (up{container="postgres", endpoint="metrics"}) == 0)
+              + on(namespace, pod) group_left(cluster)
+                (
+                  0 * label_replace(
+                    max by (namespace, created_by_name, pod) (kube_pod_info{created_by_kind="Cluster"}),
+                    "cluster", "$1", "created_by_name", "(.+)"
+                  )
+                )
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG collector on {{ $labels.namespace }}/{{ $labels.pod }} is down
+            description: >-
+              The CloudNativePG metrics collector on {{ $labels.namespace }}/{{ $labels.pod }}
+              (cluster {{ $labels.cluster }}) has been unreachable or unable to query PostgreSQL
+              for 15 minutes.
+        # Attach cluster from cnpg_collector_up since cnpg_pg_replication_* omits it.
+        # Check both Cluster-owned pods minus the primary and inactive CNPG HA physical
+        # slots so a disappeared standby pod still alerts while single-instance clusters stay silent.
+        - alert: CNPGReplicationDegraded
+          expr: |
+            (
+              max by (namespace, cluster) (
+                (
+                  max by (namespace, job, pod) (cnpg_pg_replication_streaming_replicas)
+                  and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 0)
+                )
+                + on(namespace, job, pod) group_left(cluster)
+                  (0 * max by (namespace, job, pod, cluster) (cnpg_collector_up))
+              )
+              < on(namespace, cluster)
+              (
+                label_replace(
+                  count by (namespace, created_by_name) (
+                    max by (namespace, created_by_name, pod) (kube_pod_info{created_by_kind="Cluster"})
+                  ),
+                  "cluster", "$1", "created_by_name", "(.+)"
+                ) - 1
+              )
+            )
+            or
+            (
+              max by (namespace, cluster) (
+                (
+                  max by (namespace, job, pod) (cnpg_pg_replication_streaming_replicas)
+                  and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 0)
+                )
+                + on(namespace, job, pod) group_left(cluster)
+                  (0 * max by (namespace, job, pod, cluster) (cnpg_collector_up))
+              )
+              and on(namespace, cluster)
+              (
+                min by (namespace, cluster) (
+                  (
+                    max by (namespace, job, pod, slot_name) (
+                      cnpg_pg_replication_slots_active{slot_name=~"_cnpg_.*", slot_type="physical"}
+                    )
+                    and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 0)
+                  )
+                  + on(namespace, job, pod) group_left(cluster)
+                    (0 * max by (namespace, job, pod, cluster) (cnpg_collector_up))
+                ) == 0
+              )
+            )
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG cluster {{ $labels.namespace }}/{{ $labels.cluster }} has degraded streaming replication
+            description: >-
+              The primary of {{ $labels.namespace }}/{{ $labels.cluster }} has {{ $value }} streaming
+              replica(s), fewer than expected for its cluster instances or with an inactive CNPG HA
+              replication slot. Check pod status and PostgreSQL replication logs.
+        - alert: CNPGWalReceiverDown
+          expr: |
+            max by (namespace, job, pod) (cnpg_pg_replication_is_wal_receiver_up) == 0
+            and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 1)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG standby {{ $labels.namespace }}/{{ $labels.pod }} WAL receiver is down
+            description: >-
+              Standby {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.job }}) is in recovery
+              but its WAL receiver has been down for 15 minutes. Check connectivity to the primary
+              and PostgreSQL logs.
