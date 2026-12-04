@@ -57,5 +57,64 @@ spec:
               - manager
               - /manager
               - 26
+        - name: cnpg_instance_api_client
+          fields:
+            - container.name
+            - proc.name
+            - proc.exepath
+            - user.uid
+            - fd.l4proto
+            - fd.rport
+          comps: [=, =, =, =, =, =]
+          values:
+            - - postgres
+              - manager
+              - /controller/manager
+              - 26
+              - tcp
+              - 443
+        - name: cnpg_replica_join_api
+          fields:
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+            - user.uid
+            - fd.l4proto
+            - fd.rport
+          comps: [=, =, =, regex, =, =, =]
+          values:
+            - - join
+              - manager
+              - /controller/manager
+              - '^manager instance join --parent-node [a-z0-9-]+-rw --log-level=(error|warning|info|debug|trace)$'
+              - 26
+              - tcp
+              - 443
+      override:
+        exceptions: append
+    # Standby recovery runs PostgreSQL's restore_command through a shell.
+    - rule: Run shell untrusted
+      exceptions:
+        - name: cnpg_wal_restore
+          fields:
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+            - proc.tty
+            - proc.pexepath
+            - proc.pcmdline
+            - user.uid
+          comps: [=, =, =, regex, =, regex, in, =]
+          values:
+            - - postgres
+              - sh
+              - /usr/bin/dash
+              - '^sh -c /controller/manager wal-restore --log-destination /controller/log/postgres[.]json ([0-9A-F]{24} pg_wal/RECOVERYXLOG|[0-9A-F]{8}[.]history pg_wal/RECOVERYHISTORY)$'
+              - 0
+              - '^/usr/lib/postgresql/[0-9]+/bin/postgres$'
+              - [postgres, "postgres -D /var/lib/postgresql/data/pgdata"]
+              - 26
       override:
         exceptions: append

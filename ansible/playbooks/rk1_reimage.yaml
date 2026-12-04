@@ -67,7 +67,9 @@
           {%- set found = namespace(names=[]) %}
           {%- for other in rk1_cluster_nodes.resources if other.metadata.name != inventory_hostname %}
           {%- for key in (other.metadata.annotations | default({}, true)).keys()
-                if key in [rk1_cordon_marker, rk1_drained_marker, 'ansible.home.arpa/apt-upgrade-cordon', 'homelab/apt-upgrade-cordon'] %}
+                if key in [rk1_cordon_marker, rk1_drained_marker,
+                           'ansible.home.arpa/rpi-reimage-cordon', 'ansible.home.arpa/rpi-reimage-drained',
+                           'ansible.home.arpa/apt-upgrade-cordon'] %}
           {%- set found.names = found.names + [other.metadata.name ~ ' (' ~ key ~ ')'] %}
           {%- endfor %}
           {%- endfor %}

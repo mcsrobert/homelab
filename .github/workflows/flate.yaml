@@ -83,6 +83,7 @@ jobs:
 
       - name: Run flate diff
         id: diff
+        continue-on-error: ${{ matrix.resources == 'hr' }}
         run: |
           bash scripts/flate.sh diff ${{ matrix.resources }} \
             --path kubernetes \
@@ -100,6 +101,10 @@ jobs:
           else
             echo "has_diff=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Warn when Helm diff is unavailable
+        if: ${{ matrix.resources == 'hr' && steps.diff.outcome == 'failure' }}
+        run: echo "::warning::Could not generate the Helm diff. See the Flate output for details."
 
       - name: Add Comment
         if: ${{ steps.diff.outputs.has_diff == 'true' }}

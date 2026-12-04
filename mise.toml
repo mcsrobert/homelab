@@ -184,6 +184,33 @@ eval "set -- ${usage_ansible_args:-}"
 exec scripts/rk1-playbook.sh reimage "$usage_node" "$usage_image" "$@"
 '''
 
+[tasks.ansible-reimage-rpi]
+description = "Take the Raspberry Pi agent out of the cluster, pause to flash its USB drive and rejoin it"
+confirm = "Take raspberrypi out of the cluster and wait for a fresh OS image?"
+raw = true
+dir = "{{ config_root }}/ansible"
+usage = '''
+arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+# mise passes the variadic arguments as one shell-quoted string.
+eval "set -- ${usage_ansible_args:-}"
+for arg in "$@"; do
+  case $arg in
+    -C | --check | -D | --diff | -v | -vv | -vvv | -vvvv | --list-tasks | --list-hosts | --syntax-check) ;;
+    *)
+      echo "Only --check, --diff, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
+      exit 1
+      ;;
+  esac
+done
+
+ansible-playbook playbooks/rpi_reimage.yaml "$@" --limit raspberrypi
+'''
+
 [tasks.armbian-build]
 description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
 run = "armbian/build.sh"
