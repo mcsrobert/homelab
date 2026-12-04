@@ -46,25 +46,11 @@ spec:
         reloader.stakater.com/auto: "true"
       auth:
         enabled: true
-        usersExistingSecret: &valkeySecret renovate-operator-valkey
+        usersExistingSecret: renovate-operator-valkey
         aclUsers:
           default:
             passwordKey: password
             permissions: "~* &* +@all"
-      extraValkeySecrets:
-        - name: *valkeySecret
-          mountPath: /valkey-auth
-      # The chart's probes ping without credentials and pass on NOAUTH.
-      # https://github.com/valkey-io/valkey-helm/issues/259
-      startupProbe:
-        customProbe: &valkeyProbe
-          exec:
-            command:
-              - sh
-              - -c
-              - VALKEYCLI_AUTH="$(cat /valkey-auth/password)" valkey-cli -e ping
-      livenessProbe:
-        customProbe: *valkeyProbe
       metrics:
         enabled: false
         serviceMonitor:
