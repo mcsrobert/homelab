@@ -17,6 +17,7 @@ spec:
             )
           for: 1h
           labels:
+            instance: "{{ $labels.exported_namespace }}/{{ $labels.name }}"
             severity: warning
           annotations:
             summary: >-
