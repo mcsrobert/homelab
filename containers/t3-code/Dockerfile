@@ -1,7 +1,7 @@
 # The exporter uses this epoch with rewrite-timestamp to keep unchanged layer digests stable.
 ARG SOURCE_DATE_EPOCH=0
 
-FROM docker.io/library/node:26.13.1@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 AS build
+FROM docker.io/library/node:26.14.0@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c AS build
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
@@ -9,11 +9,11 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG T3CODE_VERSION=v0.1.13
 ARG T3CODE_SHA256=c553c17db07030d032808989427db5022bf04027ebcec2218c69fb1a5fa1377f
 # renovate: datasource=github-release-attachments depName=jdx/mise
-ARG MISE_VERSION=v2026.11.14
-ARG MISE_SHA256=7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+ARG MISE_VERSION=v2026.12.2
+ARG MISE_SHA256=66c361edebb8c9d348db2772b6d585fbe1d8aaf28bf35786773a5fbe012420f7
 # renovate: datasource=github-release-attachments depName=cli/cli
-ARG GH_VERSION=v2.106.0
-ARG GH_SHA256=5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67
+ARG GH_VERSION=v2.106.1
+ARG GH_SHA256=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
 ARG MISE_TOOLS="kubectl flux2 helm kustomize jq yq kubeconform github:home-operations/flate"
 
 WORKDIR /download
@@ -57,7 +57,7 @@ RUN stray=$(find node_modules -mindepth 1 -maxdepth 1 ! -name @openai ! -name @a
 
 RUN chmod -R a+rX,go-w /opt/t3-code /etc/mise
 
-FROM docker.io/library/node:26.13.1@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996
+FROM docker.io/library/node:26.14.0@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
 
 # Keep frequently updated tools in later layers to reduce unpacking after an update.
 COPY --from=build /opt/t3-code/bin/gh /opt/t3-code/bin/gh
