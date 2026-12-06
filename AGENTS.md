@@ -153,8 +153,12 @@ structure. Good references:
 
 - Pull secrets from OpenBao with an `ExternalSecret` that uses the
   `ClusterSecretStore` `openbao`. Never commit a plain `Secret`.
-- SOPS is only for what has to exist before External Secrets runs:
-  `cluster-secrets` and the OpenBao bootstrap secret.
+- SOPS is only for what has to exist before External Secrets runs or
+  outside the cluster: `cluster-secrets`, the OpenBao bootstrap secrets and
+  the Ansible inventory. Do not add other SOPS files. The repository is public
+  and Git history keeps every encrypted value, so a new age key means new
+  values for every credential, not re-encryption. See
+  `kubernetes/bootstrap/README.md`.
 - You cannot write to OpenBao. When a change needs a new secret, list the
   OpenBao path and keys under "Manual steps" in the PR.
 
