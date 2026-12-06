@@ -13,7 +13,7 @@ spec:
     labels:
       grafana.home.arpa/instance: grafana
     admin:
-      existingSecret: grafana-admin
+      existingSecret: grafana-admin-credentials
     envFromSecret: grafana-env
     grafana.ini:
       analytics:
