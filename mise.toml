@@ -224,8 +224,16 @@ depends = ["helm-install-diff-plugin"]
 run = """
 kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply --server-side --filename -
 
-kubectl get secret sops-age --namespace flux-system >/dev/null 2>&1 ||
-  kubectl create secret generic sops-age --namespace flux-system --from-file=age.agekey="$SOPS_AGE_KEY_FILE"
+# Only the identity for the .sops.yaml recipient goes into the cluster.
+if ! kubectl get secret sops-age --namespace flux-system >/dev/null 2>&1; then
+  recipient=$(grep -oE 'age1[0-9a-z]+' .sops.yaml | sort -u)
+  [ "$(printf '%s' "$recipient" | grep -c .)" -eq 1 ] || { echo "Expected one age recipient in .sops.yaml" >&2; exit 1; }
+  key=$(grep -E '^AGE-SECRET-KEY-' "$SOPS_AGE_KEY_FILE" | while IFS= read -r identity; do
+    if [ "$(echo "$identity" | age-keygen -y)" = "$recipient" ]; then echo "$identity"; break; fi
+  done)
+  [ -n "$key" ] || { echo "No identity in $SOPS_AGE_KEY_FILE matches $recipient" >&2; exit 1; }
+  echo "$key" | kubectl create secret generic sops-age --namespace flux-system --from-file=age.agekey=/dev/stdin
+fi
 
 kubectl apply --server-side --filename kubernetes/meta/settings/cluster-settings.yaml
 sops exec-file kubernetes/meta/settings/cluster-secrets.sops.yaml "kubectl apply --server-side --filename {}"
