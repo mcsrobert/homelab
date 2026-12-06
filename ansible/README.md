@@ -21,8 +21,18 @@ Use the full existing k3s server token from
 `mise exec -- sops ansible/inventory/group_vars/k3s_cluster.sops.yaml` and
 commit the encrypted file. Use the mise tasks for token validation.
 
-After `mise run ansible-rotate-token`, commit the updated SOPS file.
+## Rotate the cluster token
+
+Run `mise run ansible-rotate-token` with the new SOPS age identity in
+`SOPS_AGE_KEY_FILE` and a committed inventory file. It rotates the token on the
+servers, then restarts every node one at a time. Commit the updated SOPS file
+afterwards.
+
 Etcd snapshots taken before rotation need the old token from Git history.
+Commits from before the post-quantum age rollover are encrypted to the legacy
+identity, so decrypt them with it. Keep a copy of the old token next to any
+snapshot that still needs it.
+
 Before restoring a snapshot with `k3s server --cluster-reset`, remove
 `server:` from `/etc/rancher/k3s/config.yaml` on the restore server.
 
