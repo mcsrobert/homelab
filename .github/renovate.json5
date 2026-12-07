@@ -18,7 +18,9 @@
     ':enablePreCommit',
   ],
   timezone: 'Europe/Amsterdam',
-  dependencyDashboardTitle: 'Renovate Dashboard 🤖',
+  dependencyDashboard: {
+    title: 'Renovate Dashboard 🤖',
+  },
   prConcurrentLimit: 0,
   commitBodyTable: true,
   rebaseWhen: 'auto',
