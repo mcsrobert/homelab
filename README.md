@@ -32,6 +32,8 @@ This repository currently consists of 4 main directories:
 
 My homelab consists of a small k3s cluster and a NAS.
 
+### Nodes
+
 | Device | Role | SoC | CPU | RAM | Storage | OS |
 | ------ | ---- | --- | --- | --- | ------- | -- |
 | [Turing Pi RK1](https://turingpi.com/product/turing-rk1/) | k3s server | RK3588 | 4x Cortex-A76 + 4x Cortex-A55 | 32GB LPDDR4 | 512GB NVMe | Armbian |
@@ -39,6 +41,13 @@ My homelab consists of a small k3s cluster and a NAS.
 | [Turing Pi RK1](https://turingpi.com/product/turing-rk1/) | k3s server | RK3588 | 4x Cortex-A76 + 4x Cortex-A55 | 16GB LPDDR4 | 512GB NVMe | Armbian |
 | [Raspberry Pi 4B](https://www.raspberrypi.com/products/raspberry-pi-4-model-b/) | k3s agent | BCM2711 | 4x Cortex A72 | 8GB LPDDR4 | 128GB USB | Raspberry Pi OS |
 | Synology DS923+ | NAS | n/a | 2x AMD Ryzen 1600 | 4GB DDR4 ECC | 4x 4TB HDD (RAID5) | DSM |
+
+### Peripherals
+
+- [Turing Pi 2.5](https://turingpi.com/product/turing-pi-2-5/): carrier board
+  for the three RK1s, with the BMC, power and network switch.
+- [ConBee II](https://phoscon.de/en/conbee2): USB Zigbee coordinator, plugged
+  into the Raspberry Pi 4B.
 
 ## Software
 
@@ -120,16 +129,82 @@ for the critical ones, and I use a bunch of free services that are nice to
 have. In the future I might self-host some of these. I have recently started to
 prefer EU-based cloud services.
 
-| Service | Use | Cost | Notes |
-| ------- | --- | ---- | ----- |
-| [Cloudflare](https://www.cloudflare.com/products/registrar/) | Domain | ~€17/yr | |
-| [Hetzner Storage Box](https://www.hetzner.com/storage/storage-box/bx21/) | Remote backup (10TB) | ~€25/mo | |
-| [Let's Encrypt](https://letsencrypt.org/) | Certificates | Free | |
-| [Tailscale](https://tailscale.com/) | VPN without port forwarding | Free | |
-| [GitHub](https://github.com/) | Hosting of this repository + CI | Free | |
-| [Simple Mail Service](https://simplemailservice.eu) | SMTP | Free | |
-| [ntfy.sh](https://ntfy.sh) | Notifications | Free | |
-| [healthchecks.io](https://healthchecks.io) | Heartbeat monitor | Free | |
+| Service | Use | Cost |
+| ------- | --- | ---- |
+| [Cloudflare](https://www.cloudflare.com/products/registrar/) | Domain | ~€17/yr |
+| [Hetzner Storage Box](https://www.hetzner.com/storage/storage-box/bx21/) | Remote backup (10TB) | ~€25/mo |
+| [Let's Encrypt](https://letsencrypt.org/) | Certificates | Free |
+| [Tailscale](https://tailscale.com/) | VPN for remote access | Free |
+| [GitHub](https://github.com/) | Hosting of this repository + CI | Free |
+| [Simple Mail Service](https://simplemailservice.eu) | SMTP | Free |
+| [ntfy.sh](https://ntfy.sh) | Notifications | Free |
+| [healthchecks.io](https://healthchecks.io) | Heartbeat monitor | Free |
+
+## Operations
+
+### Change pipeline
+
+Every change reaches `main` through a pull request, opened by me, a coding
+agent or Renovate. Renovate updates soak for six days first. Minor, patch and
+digest updates then merge themselves during a merge window, weekdays between
+09:00 and 18:00, when I'm around to notice breakage. Major updates and k3s,
+Kubernetes and Longhorn upgrades wait for review. Updates of my own images skip
+the soak and the merge window. Most CI checks also run locally as git hooks.
+Host changes under `ansible/` pass the same checks but are applied by hand
+through mise, which runs `ansible-playbook`.
+
+```mermaid
+flowchart TD
+  pr["Pull Request"]
+  diff["Rendered diff<br/>posted on the PR"]
+  ci["CI: lint, render, schema validation,<br/>workflow and secret scanning"]
+  soak["Soak 6 days<br/>(my own images skip it)"]
+  review["Review and merge"]
+  merge["main"]
+  flux["Flux reconciles Kustomizations<br/>and HelmReleases"]
+  kyverno["Kyverno admission"]
+  workloads["Workloads rolled out"]
+  falco["Falco runtime detection"]
+  alert["Alert"]
+  image["Custom image<br/>pushed to registry"]
+
+  pr -.-> diff
+  pr --> ci
+  ci -- "Renovate PR" --> soak
+  soak -- "minor/patch: auto-merge<br/>in merge window" --> merge
+  soak -- "major" --> review
+  ci -- "everything else" --> review --> merge
+  merge --> flux --> kyverno --> workloads
+  flux -. "failed reconcile" .-> alert
+  workloads -. "unhealthy" .-> alert
+  workloads -. "syscalls" .-> falco -. "detections" .-> alert
+  alert -. "fix or exception" .-> pr
+  merge -- "containers/ changed" --> image
+  image -. "Renovate scan" .-> pr
+```
+
+### Failure domains
+
+| Failure | Impact | Recovery |
+| ------- | ------ | -------- |
+| Raspberry Pi 4 | Zigbee, as the ConBee II stick is plugged in there | Move the stick to an RK1 |
+| One RK1 node | Single-replica apps restart elsewhere | Automatic |
+| Two RK1 nodes | etcd quorum lost; running pods keep running | Bring a node back, or `k3s server --cluster-reset` |
+| Turing Pi board | Control plane and nearly all workloads | Replace the board |
+| NAS | NFS apps, Garage and backups | Repair, or restore from Hetzner, RAID5 covers one disk |
+| Internet | Remote access, Flux syncs and alerts; healthchecks.io notices | Wait; the LAN keeps working |
+| Power cut | Everything | UPS [planned](https://github.com/mcsrobert/homelab/issues/1404) |
+| Losing the house | Everything | Rebuild from GitHub and Hetzner; keys in Vaultwarden, with a copy on my phone; [planned](https://github.com/mcsrobert/homelab/issues/1693) fix for printed copies |
+
+### Backups
+
+| Data | Method | Every | Kept | Last restore |
+| ---- | ------ | ----- | ---- | ------------ |
+| Longhorn volumes | Snapshots | 15 minutes | 24 | |
+| Longhorn volumes | Backup to the NAS | 24 hours | 14 | November 2026 |
+| Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | January 2026 |
+| NAS | rclone to Hetzner, encrypted | 24 hours | 30 days | November 2026 |
+| etcd | k3s snapshots, local | 12 hours | 5 | Never; rebuilt from Git |
 
 ## Acknowledgements
 
