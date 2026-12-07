@@ -1,7 +1,7 @@
 ---
 providers:
   longhorn:
-    url: http://longhorn-frontend.longhorn-system.svc.cluster.local
+    url: http://longhorn-frontend.longhorn-system.svc
 layout:
   Media:
     style: row

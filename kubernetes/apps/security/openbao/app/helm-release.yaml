@@ -101,7 +101,7 @@ spec:
             request "configure-k8s-auth" {
               operation = "update"
               path      = "auth/kubernetes/config"
-              data = { kubernetes_host = "https://kubernetes.default.svc.cluster.local" }
+              data = { kubernetes_host = "https://kubernetes.default.svc" }
             }
 
             request "write-eso-policy" {
@@ -163,7 +163,7 @@ spec:
               operation = "update"
               path      = "auth/ldap/config"
               data = {
-                url         = "ldap://lldap.auth.svc.cluster.local"
+                url         = "ldap://lldap.auth.svc"
                 binddn      = "uid=openbao,ou=people,${LDAP_BASE_DN}"
                 bindpass    = { eval_type = "string", eval_source = "env", env_var = "LLDAP_BIND_PASSWORD" }
                 userdn      = "ou=people,${LDAP_BASE_DN}"

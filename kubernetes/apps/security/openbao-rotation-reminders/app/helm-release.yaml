@@ -13,7 +13,7 @@ spec:
   values:
     timeZone: ${TIME_ZONE}
     openbao:
-      address: https://openbao.security.svc.cluster.local:8200
+      address: https://openbao:8200
       uiUrl: https://bao.${CLUSTER_DOMAIN}
       tls:
         caSecretName: openbao-internal-tls

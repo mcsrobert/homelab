@@ -24,7 +24,7 @@ server:
 authentication_backend:
   ldap:
     implementation: lldap
-    address: ldap://lldap.auth.svc.cluster.local
+    address: ldap://lldap
     base_dn: ${LDAP_BASE_DN}
     user: uid=authelia,ou=people,${LDAP_BASE_DN}
     users_filter: '(&(objectClass=person)(firstname=*)({username_attribute}={input}))'
@@ -238,7 +238,7 @@ identity_providers:
 
 notifier:
   smtp:
-    address: smtp://maddy.default.svc.cluster.local:2525
+    address: smtp://maddy.default.svc:2525
     sender: Authelia <noreply@mail.${CLUSTER_DOMAIN}>
     disable_require_tls: true
     disable_starttls: true

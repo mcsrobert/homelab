@@ -44,7 +44,7 @@ spec:
               OIDC_AUTO_REDIRECT: true
               OIDC_REMEMBER_ME: true
               SMTP_AUTH_STRATEGY: NONE
-              SMTP_HOST: maddy.default.svc.cluster.local
+              SMTP_HOST: maddy
               SMTP_PORT: 2525
               SMTP_FROM_NAME: Mealie
               SMTP_FROM_EMAIL: noreply@mail.${CLUSTER_DOMAIN}

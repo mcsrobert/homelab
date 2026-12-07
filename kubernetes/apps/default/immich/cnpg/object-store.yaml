@@ -14,7 +14,7 @@ spec:
         memory: 1Gi
   configuration:
     destinationPath: s3://immich-cnpg-backups/
-    endpointURL: http://garage.default.svc.cluster.local:3900
+    endpointURL: http://garage:3900
     s3Credentials:
       region:
         name: &name immich-garage-key

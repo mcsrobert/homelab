@@ -31,7 +31,7 @@ spec:
             },
             "spec": {
               "type": "alertmanager",
-              "address": "http://vmalertmanager-victoria-metrics.observability.svc.cluster.local:9093/api/v2/alerts/"
+              "address": "http://vmalertmanager-victoria-metrics.observability.svc:9093/api/v2/alerts/"
             }
           },
           {
