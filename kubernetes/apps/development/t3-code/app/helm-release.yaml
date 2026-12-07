@@ -63,6 +63,7 @@ spec:
                   secretKeyRef:
                     name: t3-code-github
                     key: GH_TOKEN
+              HASS_URL: http://home-assistant.home-automation.svc:8123
               MISE_GITHUB_TOKEN:
                 valueFrom:
                   secretKeyRef:
@@ -73,6 +74,12 @@ spec:
               GIT_CONFIG_VALUE_0: Maurice Robert
               GIT_CONFIG_KEY_1: user.email
               GIT_CONFIG_VALUE_1: 42997116+mcsrobert@users.noreply.github.com
+            # HASS_TOKEN: a non-admin Home Assistant user's token, for reading.
+            # Optional, so the pod still starts before the secret exists.
+            envFrom:
+              - secretRef:
+                  name: t3-code-home-assistant
+                  optional: true
             probes:
               startup:
                 enabled: true
@@ -568,6 +575,17 @@ spec:
                       app.kubernetes.io/instance: readonly
               ports:
                 - port: 8427
+                  protocol: TCP
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: home-automation
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: home-assistant
+                      app.kubernetes.io/controller: home-assistant
+              ports:
+                - port: 8123
                   protocol: TCP
             - to:
                 - ipBlock:
