@@ -18,7 +18,9 @@
     ':enablePreCommit',
   ],
   timezone: 'Europe/Amsterdam',
-  dependencyDashboardTitle: 'Renovate Dashboard 🤖',
+  dependencyDashboard: {
+    title: 'Renovate Dashboard 🤖',
+  },
   prConcurrentLimit: 0,
   commitBodyTable: true,
   rebaseWhen: 'auto',
@@ -31,16 +33,24 @@
     'prIgnoreNotification',
   ],
   flux: {
-    managerFilePatterns: ['/\\.ya?ml$/'],
+    managerFilePatterns: [
+      '/\\.ya?ml$/',
+    ],
   },
   'helm-values': {
-    managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/'],
+    managerFilePatterns: [
+      '/\\.ya?ml(\\.j2)?$/',
+    ],
   },
   packageRules: [
     {
       description: 'Pin docker images from helm-values',
-      matchManagers: ['helm-values'],
-      matchDatasources: ['docker'],
+      matchManagers: [
+        'helm-values',
+      ],
+      matchDatasources: [
+        'docker',
+      ],
       pinDigests: true,
     },
     {
@@ -52,10 +62,13 @@
         '.github/workflows/**',
         'scripts/**',
       ],
-      // These groups also update deployed components.
-      matchJsonata: ['$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao", "Renovate"])'],
+      matchJsonata: [
+        '$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao", "Renovate"])',
+      ],
       semanticCommitType: 'chore',
-      addLabels: ['kind/chore'],
+      addLabels: [
+        'kind/chore',
+      ],
     },
   ],
 }
