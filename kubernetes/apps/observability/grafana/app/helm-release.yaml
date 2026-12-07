@@ -149,7 +149,7 @@ spec:
             - name: DS_PROMETHEUS
               value: Prometheus
             - name: VAR_BLOCKY_URL
-              value: http:\/\/blocky-app.network.svc.cluster.local:4000
+              value: https:\/\/blocky.${CLUSTER_DOMAIN}
         metallb:
           # renovate: datasource=grafana-dashboards
           gnetId: 20162
