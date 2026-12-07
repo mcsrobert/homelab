@@ -33,7 +33,7 @@ spec:
               DOMAIN: https://vault.${CLUSTER_DOMAIN}
               TZ: ${TIME_ZONE}
               SIGNUPS_ALLOWED: false
-              SMTP_HOST: maddy.default.svc.cluster.local
+              SMTP_HOST: maddy
               SMTP_PORT: 2525
               SMTP_SECURITY: "off"
               SMTP_FROM_NAME: Vaultwarden

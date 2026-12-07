@@ -11,7 +11,7 @@ spec:
   interval: 30m
   values:
     remoteWrite:
-      - url: http://victoria-logs-server.{{ .Release.Namespace }}.svc.cluster.local:9428
+      - url: http://victoria-logs-server:9428
     resources:
       requests:
         cpu: 10m
