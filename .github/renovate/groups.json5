@@ -7,6 +7,11 @@
       matchDepNames: ['/fluxcd/', 'flux2'],
     },
     {
+      groupName: 'Blackbox Exporter',
+      group: {commitMessageTopic: '{{{groupName}}} group'},
+      matchDepNames: ['/blackbox-exporter/'],
+    },
+    {
       groupName: 'Plugin Barman Cloud',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/plugin-barman-cloud/'],
