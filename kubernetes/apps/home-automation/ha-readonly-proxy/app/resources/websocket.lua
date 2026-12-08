@@ -190,7 +190,11 @@ end
 local _M = {}
 
 function _M.run()
-  local downstream, err = server:new({ timeout = SOCKET_TIMEOUT, max_payload_len = CLIENT_MAX_PAYLOAD })
+  local downstream, err = server:new({
+    timeout = SOCKET_TIMEOUT,
+    max_recv_len = CLIENT_MAX_PAYLOAD,
+    max_send_len = UPSTREAM_MAX_PAYLOAD,
+  })
   if not downstream then
     ngx.log(ngx.WARN, "websocket upgrade failed: ", err)
     return ngx.exit(ngx.HTTP_BAD_REQUEST)
