@@ -180,6 +180,7 @@ flowchart TD
   ci["CI: lint, render, schema validation,<br/>workflow and secret scanning"]
   soak["Soak 6 days<br/>(my own images skip it)"]
   review["Review and merge"]
+  autoMerge["Auto-merge<br/>in merge window"]
   merge["main"]
   flux["Flux reconciles"]
   kyverno["Kyverno admission"]
@@ -191,9 +192,9 @@ flowchart TD
   pr -.-> diff
   pr --> ci
   ci -- "Renovate PR" --> soak
-  soak -- "other: auto-merge<br/>in merge window" --> merge
+  soak --> autoMerge --> merge
   soak -- "major or high-risk" --> review
-  ci -- "other" --> review --> merge
+  ci --> review --> merge
   merge --> flux --> kyverno --> workloads
   flux -. "failed reconcile" .-> alert
   workloads -. "unhealthy" .-> alert
