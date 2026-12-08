@@ -45,7 +45,7 @@ spec:
               - apply --server-side --force-conflicts -f /crd
       override:
         exceptions: append
-    # Containerbase installs Node and npm into versioned paths for lockfile regeneration.
+    # Containerbase installs Node/npm and Python/uv into versioned paths for lockfile regeneration.
     - rule: Drop and execute new binary in container
       exceptions:
         - name: renovate_homelab_npm
@@ -112,5 +112,170 @@ spec:
               - >-
                 node /opt/containerbase/tools/npm/*/*/bin/npm install
                 --package-lock-only --no-audit --ignore-scripts
+        - name: renovate_home_assistant_uv_install
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - proc.pname
+            - proc.sname
+            - proc.aname[2]
+            - user.uid
+            - proc.cwd
+            - proc.cmdline
+          comps: [=, startswith, =, =, glob, =, =, =, =, =, glob]
+          values:
+            - - *renovate_ns
+              - &renovate_ha_pod renovate-github-mcsrobert-home-assistant-config-
+              - *renovate_image
+              - *renovate_container
+              - &renovate_python /opt/containerbase/tools/python/*/bin/python*
+              - install-tool
+              - install-tool
+              - node
+              - *renovate_uid
+              - /tmp/
+              - >-
+                python -W ignore -m pip install --compile --no-warn-script-location
+                --no-cache-dir --quiet --upgrade pip virtualenv
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /tmp/
+              - >-
+                python -W ignore -m pip install --compile --no-warn-script-location
+                --no-cache-dir --quiet --upgrade pip virtualenv
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /tmp/
+              - python --version
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - pip
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /tmp/
+              - pip /opt/containerbase/tools/python/*/bin/pip --version
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /opt/containerbase/
+              - python -m virtualenv --no-periodic-update /opt/containerbase/tools/uv/*/*
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - install-tool
+              - install-tool
+              - node
+              - *renovate_uid
+              - /opt/containerbase/
+              - >-
+                python -W ignore -m pip install --compile --use-pep517
+                --no-warn-script-location --no-cache-dir uv==*
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /opt/containerbase/
+              - >-
+                python -W ignore -m pip install --compile --use-pep517
+                --no-warn-script-location --no-cache-dir uv==*
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - &renovate_uv /opt/containerbase/tools/uv/*/*/bin/uv
+              - uv
+              - install-tool
+              - install-tool
+              - *renovate_uid
+              - /tmp/
+              - uv --version
+        - name: renovate_home_assistant_uv_lock
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - proc.exe
+            - proc.pname
+            - proc.sname
+            - proc.aname[2]
+            - user.uid
+            - proc.cwd
+            - proc.cmdline
+          comps: [=, startswith, =, =, glob, glob, =, =, =, =, glob, startswith]
+          values:
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_uv
+              - *renovate_uv
+              - uv
+              - uv
+              - node
+              - *renovate_uid
+              - /tmp/repos/github/mcsrobert/home-assistant-config/
+              - uv lock
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - *renovate_python
+              - python3
+              - uv
+              - uv
+              - *renovate_uid
+              - /tmp/repos/github/mcsrobert/home-assistant-config/
+              - >-
+                python3 -I -B -c import sys; sys.path =
+                [__import__("os").fsdecode(b"/home/ubuntu/.cache/uv/.tmp
+            - - *renovate_ns
+              - *renovate_ha_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - /home/ubuntu/.cache/uv/builds-v*/.tmp*/bin/python
+              - uv
+              - uv
+              - uv
+              - *renovate_uid
+              - /home/ubuntu/.cache/uv/sdists-v*/*
+              - python -c import sys
       override:
         exceptions: append
