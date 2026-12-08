@@ -1,0 +1,119 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.3.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ha-readonly-proxy
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  interval: 30m
+  values:
+    controllers:
+      ha-readonly-proxy:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 12005
+            runAsGroup: 12005
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          ha-readonly-proxy:
+            image:
+              repository: docker.io/openresty/openresty
+              tag: 1.31.9.1-2-alpine@sha256:604c8c67ac5531f564c4ad282a8c3bb137c5a5ecb6caefb6e4354fae9d96b637
+            command:
+              - /usr/local/openresty/bin/openresty
+            args:
+              - -c
+              - /etc/ha-readonly-proxy/nginx.conf
+              - -e
+              - stderr
+            env:
+              HA_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: ha-readonly-proxy
+                    key: HA_TOKEN
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: &port 8123
+              readiness: *probe
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    persistence:
+      config:
+        type: configMap
+        name: ha-readonly-proxy-config
+        globalMounts:
+          - path: /etc/ha-readonly-proxy
+            readOnly: true
+      tmp:
+        type: emptyDir
+        sizeLimit: 64Mi
+    service:
+      ha-readonly-proxy:
+        controller: ha-readonly-proxy
+        ports:
+          http:
+            port: *port
+            protocol: HTTP
+    networkpolicies:
+      ha-readonly-proxy:
+        controller: ha-readonly-proxy
+        policyTypes:
+          - Ingress
+          - Egress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: development
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: t3-code
+              ports:
+                - port: *port
+                  protocol: TCP
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: home-assistant
+                      app.kubernetes.io/controller: home-assistant
+              ports:
+                - port: 8123
+                  protocol: TCP

@@ -141,7 +141,7 @@ spec:
         primary: true
         ports:
           http:
-            port: 8123
+            port: &port 8123
             protocol: HTTP
     route:
       home-assistant:
@@ -161,3 +161,23 @@ spec:
           - name: traefik-gateway
             namespace: network
             sectionName: websecure
+    networkpolicies:
+      home-assistant:
+        controller: home-assistant
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: network
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ha-readonly-proxy
+              ports:
+                - port: *port
+                  protocol: TCP
