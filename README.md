@@ -181,7 +181,7 @@ flowchart TD
   soak["Soak 6 days<br/>(my own images skip it)"]
   review["Review and merge"]
   merge["main"]
-  flux["Flux reconciles Kustomizations<br/>and HelmReleases"]
+  flux["Flux reconciles"]
   kyverno["Kyverno admission"]
   workloads["Workloads rolled out"]
   falco["Falco runtime detection"]
