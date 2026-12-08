@@ -262,9 +262,7 @@ spec:
               - uv
               - *renovate_uid
               - /tmp/repos/github/mcsrobert/home-assistant-config/
-              - >-
-                python3 -I -B -c import sys; sys.path =
-                [__import__("os").fsdecode(b"/home/ubuntu/.cache/uv/.tmp
+              - python3 -I -B -c import sys; sys.path =
             - - *renovate_ns
               - *renovate_ha_pod
               - *renovate_image
