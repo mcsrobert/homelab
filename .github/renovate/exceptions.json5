@@ -28,5 +28,10 @@
       matchNewValue: '/^\\d{4}\\.\\d+\\.0$/',
       enabled: false,
     },
+    {
+      description: 'Hold flate at v0.8.0 until home-operations/flate#1781 is fixed (#1716)',
+      matchDepNames: ['/home-operations/flate/'],
+      enabled: false,
+    },
   ]
 }
