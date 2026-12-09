@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-INSPECT_IMAGE = "docker.io/library/python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
+INSPECT_IMAGE = "docker.io/library/python:3.15.2-alpine@sha256:5958ff510401d845cd39ae2c4a56503425026b4a9b344d86df5454918adbee79"
 INSPECT_SCRIPT = Path(__file__).resolve().with_name("longhorn_restore_inspect.py")
 
 PLAN_VERSION = 1
