@@ -66,14 +66,6 @@ printf '%s' "$token" | bao login -
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
 
-[tasks.longhorn-restore-volumes]
-description = "Plan or execute a reviewed Longhorn restore (options after --)"
-run = "uv run scripts/longhorn_restore.py"
-
-[tasks.longhorn-test-restore]
-description = "Test Longhorn restore safety checks without a cluster"
-run = "python3 -m unittest discover -s scripts -p test_longhorn_restore.py"
-
 [tasks.ansible-install-collections]
 description = "Install Ansible dependencies and collections"
 dir = "{{ config_root }}/ansible"
