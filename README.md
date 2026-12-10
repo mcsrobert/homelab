@@ -5,7 +5,7 @@ Kubernetes cluster. Infrastructure and application configuration are fully
 declarative and managed through [FluxCD](https://fluxcd.io),
 [Ansible](https://docs.ansible.com), [GitHub
 Actions](https://docs.github.com/en/actions) and
-[Renovate](https://docs.renovatebot.com); covering everything from initial
+[Renovate](https://docs.renovatebot.com), covering everything from initial
 OS image builds to automated dependency updates.
 
 ## Repository
@@ -23,7 +23,7 @@ This repository currently consists of 4 main directories:
   pull requests and published to GHCR from `main` by GitHub Actions.
 
 - [Kubernetes](./kubernetes/): cluster bootstrap and manifests for FluxCD.
-  Manifests are structured following:
+  Manifests follow this structure:
   `apps/<namespace>/<app>/<kustomization>/<name>.yaml`, where each
   app has one or more FluxCD Kustomizations, which can depend on each other.
   For example: `apps/default/immich/cnpg/database.yaml`.
@@ -165,7 +165,7 @@ services.
 ### Change pipeline
 
 Every change reaches `main` through a pull request, opened by me, a coding
-agent or Renovate. Renovate updates soak for six days first. Minor, patch and
+agent or Renovate. Renovate PRs go through a six-day soak first. Minor, patch and
 digest updates then merge themselves during a merge window, weekdays between
 09:00 and 18:00, when I'm around to notice breakage. Major and high-risk updates
 (such as k3s, Kubernetes and Longhorn) wait for review. Updates of my own images
@@ -178,11 +178,11 @@ flowchart TD
   pr["Pull Request"]
   diff["Rendered diff<br/>posted on the PR"]
   ci["CI: lint, render, schema validation,<br/>workflow and secret scanning"]
-  soak["Soak 6 days<br/>(my own images skip it)"]
+  soak["Soak: 6 days<br/>(my own images skip it)"]
   review["Review and merge"]
   autoMerge["Auto-merge<br/>in merge window"]
   merge["main"]
-  flux["Flux reconciles"]
+  flux["Flux reconcile"]
   kyverno["Kyverno admission"]
   workloads["Workloads rolled out"]
   falco["Falco runtime detection"]
