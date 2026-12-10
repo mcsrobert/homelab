@@ -52,7 +52,7 @@
   ignore_unreachable: true
   retries: "{{ etcd_members_retries | default(0) }}"
   delay: 10
-  loop: "{{ etcd_members | difference([inventory_hostname]) }}"
+  loop: "{{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) }}"
   check_mode: false
 
 - name: Fail unless the other etcd members have a leader and no alarms
@@ -75,14 +75,14 @@
   register: etcd_member_metrics
   failed_when: false
   ignore_unreachable: true
-  loop: "{{ etcd_members | difference([inventory_hostname]) }}"
+  loop: "{{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) }}"
   check_mode: false
 
 - name: Fail unless the other etcd members are connected to each other
   vars:
     etcd_local_peer_url: "https://{{ hostvars[item.item].ansible_host }}:2380"
     etcd_remote_peer_urls: >-
-      {{ etcd_members | difference([inventory_hostname, item.item])
+      {{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) | difference([item.item])
          | map('extract', hostvars, 'ansible_host')
          | map('regex_replace', '^(.*)$', 'https://\1:2380') | list }}
     etcd_missing_peers: >-
