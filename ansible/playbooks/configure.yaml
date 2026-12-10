@@ -50,7 +50,24 @@
         name: "{{ inventory_hostname }}"
       notify: Update /etc/hosts entry with hostname
 
-    - name: Refresh package lists with apt-get even when python3-apt is missing # noqa: command-instead-of-module
+    - name: Check if python3-apt is installed
+      ansible.builtin.command: python3 -c "import apt"
+      register: python3_apt_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Check apt cache freshness
+      ansible.builtin.stat:
+        path: /var/cache/apt/pkgcache.bin
+        get_checksum: false
+      register: apt_cache
+
+    - name: Refresh package lists when stale or python3-apt is missing # noqa: command-instead-of-module
+      when: >-
+        python3_apt_check.rc != 0
+        or not apt_cache.stat.exists
+        or (now(utc=true).timestamp() - apt_cache.stat.mtime) > 86400
       ansible.builtin.command: apt-get update
       environment:
         LC_ALL: C
@@ -65,13 +82,6 @@
       when: package_refresh.stderr | default('') | length > 0
       ansible.builtin.debug:
         msg: "{{ package_refresh.stderr_lines }}"
-
-    - name: Check if python3-apt is installed
-      ansible.builtin.command: python3 -c "import apt"
-      register: python3_apt_check
-      changed_when: false
-      failed_when: false
-      check_mode: false
 
     - name: Install python3-apt for Ansible apt tasks # noqa: command-instead-of-module
       when: python3_apt_check.rc != 0
@@ -91,6 +101,7 @@
           - apparmor
         state: present
         update_cache: false
+        lock_timeout: 300
 
     - name: Harden SSH Configuration
       block:
