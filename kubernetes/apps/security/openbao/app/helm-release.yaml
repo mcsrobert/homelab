@@ -71,9 +71,11 @@ spec:
           }
 
           seal "static" {
-            disabled       = false
-            current_key_id = "20261210-1"
-            current_key    = "file:///openbao/secrets/unseal-20261210-1.key"
+            disabled        = false
+            current_key_id  = "20261210-1"
+            current_key     = "file:///openbao/secrets/unseal-20261210-1.key"
+            previous_key_id = "20260606-1"
+            previous_key    = "file:///openbao/secrets/unseal-20260606-1.key"
           }
 
           plugin_directory         = "/openbao/plugins"
