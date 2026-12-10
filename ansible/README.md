@@ -1,8 +1,8 @@
 # Ansible
 
-From the repository root, run `mise install` and
-`mise run ansible-install-collections`. Run both again after changing the
-Ansible version or its Python runtime.
+From the repository root, run `mise install`. It runs
+`mise run ansible-install-collections` when Ansible or Python is installed. Run
+that task yourself after changing `requirements.*` or if it warned.
 
 Run `mise tasks ls | grep '^ansible-'` to find the cluster tasks in
 [mise.toml](../mise.toml). The [inventory](./inventory/hosts.yaml) and

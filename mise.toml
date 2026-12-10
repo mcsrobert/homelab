@@ -28,6 +28,12 @@ uv = "0.13.10"
 yq = "4.54.3"
 zizmor = "1.33.1"
 
+[hooks]
+postinstall = """
+echo "${MISE_INSTALLED_TOOLS:-[]}" | jq -e 'any(.[]; .name == "ansible" or .name == "python")' >/dev/null || exit 0
+mise run ansible-install-collections || echo "warning: ansible-install-collections failed; rerun it manually" >&2
+"""
+
 [tasks.workspace-setup]
 description = "Setup workspace"
 depends = ["helm-install-diff-plugin", "ansible-install-collections"]
