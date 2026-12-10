@@ -1,0 +1,39 @@
+---
+- name: Checksum what k3s starts with
+  vars:
+    k3s_unit: "{{ 'k3s' if 'server' in group_names else 'k3s-agent' }}"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - /usr/local/bin/k3s
+    - /etc/rancher/k3s/audit-policy.yaml
+    - /etc/rancher/k3s/config.yaml
+    - /etc/rancher/k3s/registries.yaml
+    - /etc/systemd/system/{{ k3s_unit }}.service
+    - /etc/systemd/system/{{ k3s_unit }}.service.d/wait-ipv4.conf
+    - /etc/systemd/system/{{ k3s_unit }}.service.env
+  register: k3s_state_files
+  check_mode: false
+  tags: always
+
+- name: Fingerprint what k3s starts with
+  vars:
+    requirements: "{{ lookup('ansible.builtin.file', playbook_dir | dirname ~ '/requirements.yml') | from_yaml }}"
+    inputs:
+      - "{{ requirements.collections | selectattr('name', 'search', 'k3s-ansible') | map(attribute='version') | first }}"
+      - "{{ k3s_version }}"
+      - "{{ token }}"
+      - "{{ api_endpoint }}"
+      - "{{ api_port }}"
+      - "{{ server_config_yaml | default('') }}"
+      - "{{ agent_config_yaml | default('') }}"
+      - "{{ extra_server_args | default('') }}"
+      - "{{ extra_agent_args | default('') }}"
+      - "{{ extra_service_envs | default([]) }}"
+      - "{{ extra_install_envs | default({}) }}"
+    checksums: "{{ k3s_state_files.results | map(attribute='stat') | map(attribute='checksum', default='') | list }}"
+  no_log: true
+  ansible.builtin.set_fact:
+    k3s_state: "{{ [inputs, checksums] | to_json(sort_keys=true) | hash('sha256') }}"
+  tags: always

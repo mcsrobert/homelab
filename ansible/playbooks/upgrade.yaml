@@ -33,3 +33,27 @@
   become: true
   roles:
     - role: k3s.orchestration.k3s_upgrade
+
+- name: Record the upgraded k3s state
+  hosts: k3s_cluster
+  gather_facts: false
+  become: true
+
+  tasks:
+
+    - name: Record the state k3s was upgraded with
+      when:
+        - k3s_upgrade_current_version is defined
+        - k3s_upgrade_current_version is version(k3s_version, '<=')
+      block:
+
+        - name: Read the new k3s state
+          ansible.builtin.import_tasks: tasks/read_k3s_state.yaml
+
+        - name: Save the new k3s state
+          ansible.builtin.copy:
+            dest: /etc/rancher/k3s/ansible-state
+            content: "{{ k3s_state }}\n"
+            owner: root
+            group: root
+            mode: "0600"

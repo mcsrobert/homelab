@@ -36,8 +36,11 @@ snapshot that still needs it.
 Before restoring a snapshot with `k3s server --cluster-reset`, remove
 `server:` from `/etc/rancher/k3s/config.yaml` on the restore server.
 
-After all servers were down at once, run `mise run ansible-site` to restore
-embedded registry peering. k3s checks for peers only at startup.
+`ansible-site` restarts k3s only on nodes where its version, configuration or
+service files changed. Force a restart with
+`mise run ansible-site -- -e k3s_force_restart=true`, for example after all
+servers were down at once: that restores embedded registry peering, because k3s
+checks for peers only at startup.
 
 ## Flash an RK1
 
