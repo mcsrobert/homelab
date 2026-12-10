@@ -50,7 +50,7 @@ spec:
           t3-code:
             image:
               repository: ghcr.io/mcsrobert/t3-code
-              tag: 0.1.13.40@sha256:2111201901e95a6ac4f22f7bfba41ae92fc488f0d950e23cc4c7829b7c9f41c4
+              tag: 0.1.13.42@sha256:d50ca74219f371192c9b2b9515575c3b506203aca0dbe16426e4d44faa4635fd
             env:
               TZ: ${TIME_ZONE}
               CLAUDE_CODE_OAUTH_TOKEN:
