@@ -2,5 +2,34 @@
 - name: Validate fixed k3s token
   ansible.builtin.import_playbook: ./validate-token.yaml
 
-- name: Upgrade k3s
-  ansible.builtin.import_playbook: k3s.orchestration.upgrade
+- name: Upgrade K3s servers
+  hosts: server
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  pre_tasks:
+
+    - name: Require healthy etcd on the other servers before restarting this one
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_members_retries: 30
+
+  roles:
+    - role: k3s.orchestration.k3s_upgrade
+
+  post_tasks:
+
+    - name: Wait for etcd to be healthy on all servers before the next one
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_excluded: []
+        etcd_members_retries: 30
+
+- name: Upgrade K3s agents
+  hosts: agent
+  become: true
+  roles:
+    - role: k3s.orchestration.k3s_upgrade
