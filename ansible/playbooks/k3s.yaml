@@ -8,19 +8,68 @@
     - role: k3s.orchestration.airgap
     - role: k3s.orchestration.raspberrypi
 
+# The k3s roles always restart k3s, so they only run on nodes where something changed.
 - name: Setup K3S server
   hosts: server
   gather_facts: false
   become: true
+  pre_tasks: &check_k3s_state
+
+    - name: Read the current k3s state
+      ansible.builtin.import_tasks: tasks/read_k3s_state.yaml
+
+    - name: Read the state k3s was last started with
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/ansible-state
+      register: k3s_started_state
+      failed_when: false
+      tags: always
+
+    - name: Check whether k3s is running
+      ansible.builtin.systemd_service:
+        name: "{{ 'k3s' if 'server' in group_names else 'k3s-agent' }}"
+      register: k3s_unit_state
+      check_mode: false
+      tags: always
+
+    - name: Decide whether k3s needs to be restarted
+      ansible.builtin.set_fact:
+        k3s_needs_restart: >-
+          {{ k3s_force_restart | default(false) | bool
+             or k3s_unit_state.status.ActiveState | default('') != 'active'
+             or k3s_started_state.content | default('') | b64decode | trim != k3s_state }}
+      tags: always
+
   roles:
     # Restarting servers together would lose etcd quorum. Do not use serial instead:
     # on a new cluster each server waits for all of them to join.
     - role: k3s.orchestration.k3s_server
       throttle: 1
+      when: k3s_needs_restart or 'kubeconfig' in ansible_run_tags
+
+  post_tasks: &record_k3s_state
+
+    - name: Record the state k3s was started with
+      when: k3s_needs_restart
+      block:
+
+        - name: Read the new k3s state
+          ansible.builtin.import_tasks: tasks/read_k3s_state.yaml
+
+        - name: Save the new k3s state
+          ansible.builtin.copy:
+            dest: /etc/rancher/k3s/ansible-state
+            content: "{{ k3s_state }}\n"
+            owner: root
+            group: root
+            mode: "0600"
 
 - name: Setup K3S agent
   hosts: agent
   gather_facts: false
   become: true
+  pre_tasks: *check_k3s_state
   roles:
     - role: k3s.orchestration.k3s_agent
+      when: k3s_needs_restart
+  post_tasks: *record_k3s_state
