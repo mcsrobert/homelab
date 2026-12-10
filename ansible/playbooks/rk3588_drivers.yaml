@@ -14,10 +14,82 @@
 
     # Needed for Jellyfin HDR tone-mapping
     # See: https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/rockchip/#configure-on-linux-host
+    # apt downloads a deb URL even when already installed, and upstream releases
+    # reuse the same 1.9-1 deb version across tags, so track mali_deb_url too.
+    - name: Check whether the Mali G610 driver package is installed
+      vars:
+        package: "{{ (mali_deb_url | basename).split('_')[0] }}"
+      ansible.builtin.command:
+        argv: [dpkg-query, --show, "--showformat=${db:Status-Status}", "{{ package }}"]
+      register: mali_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Read the last installed Mali G610 driver URL
+      ansible.builtin.slurp:
+        src: /etc/libmali-rockchip.url
+      register: mali_installed_url
+      failed_when: false
+
     - name: Install Mali G610 driver
-      ansible.builtin.apt:
-        deb: "{{ mali_deb_url }}"
-      notify: Refresh library cache
+      when: >-
+        mali_installed.stdout != 'installed'
+        or mali_installed_url.content | default('') | b64decode | trim != mali_deb_url
+      block:
+
+        - name: Create a temporary directory for the Mali G610 package
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: .libmali
+          register: mali_deb_dir
+          changed_when: false
+          check_mode: false
+
+        - name: Download Mali G610 driver package
+          ansible.builtin.get_url:
+            url: "{{ mali_deb_url }}"
+            dest: "{{ mali_deb_dir.path }}/{{ mali_deb_url | basename }}"
+            mode: "0644"
+
+        # apt: deb: skips reinstalling when upstream reuses the 1.9-1 package version.
+        - name: Install Mali G610 driver package # noqa: command-instead-of-module
+          ansible.builtin.command:
+            argv:
+              - apt-get
+              - -o
+              - DPkg::Lock::Timeout=60
+              - install
+              - --yes
+              - --reinstall
+              - "{{ mali_deb_dir.path }}/{{ mali_deb_url | basename }}"
+          environment:
+            DEBIAN_FRONTEND: noninteractive
+            LC_ALL: C
+          register: mali_apt_install
+          until: "'Could not get lock' not in mali_apt_install.stderr"
+          retries: 30
+          delay: 10
+          changed_when: true
+          notify: Refresh library cache
+
+        - name: Record the installed Mali G610 driver URL
+          ansible.builtin.copy:
+            dest: /etc/libmali-rockchip.url
+            content: "{{ mali_deb_url }}\n"
+            owner: root
+            group: root
+            mode: "0644"
+
+      always:
+
+        - name: Remove the temporary directory for the Mali G610 package
+          when: mali_deb_dir.path is defined
+          ansible.builtin.file:
+            path: "{{ mali_deb_dir.path }}"
+            state: absent
+          changed_when: false
+          check_mode: false
 
     - name: Change the group of the driver to video
       ansible.builtin.file:
