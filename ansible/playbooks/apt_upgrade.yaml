@@ -81,6 +81,22 @@
             uncordon_nodes: "{{ marked_nodes }}"
             uncordon_clear_annotations: "{{ apt_cordon_clear_annotations }}"
 
+- name: Download the upgrades before upgrading any host
+  hosts: k3s_cluster
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Update apt repo and cache
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Download all upgrades # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get dist-upgrade --yes --download-only
+      changed_when: false
+
 - name: Upgrade remote host
   hosts: k3s_cluster
   become: true
@@ -93,10 +109,6 @@
     - name: Configure RK1 Ethernet DHCP before the OS upgrade
       when: "'turingpi_rk1' in group_names"
       ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
-
-    - name: Update apt repo and cache
-      ansible.builtin.apt:
-        update_cache: true
 
   tasks:
 
