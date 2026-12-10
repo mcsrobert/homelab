@@ -46,7 +46,7 @@ spec:
         memory: 256Mi
     service:
       annotations:
-        metallb.io/loadBalancerIPs: "${PROXY_IP},${PROXY_IPv6}"
+        metallb.io/loadBalancerIPs: ${PROXY_IP},${PROXY_IPv6}
       spec:
         type: LoadBalancer
         ipFamilyPolicy: RequireDualStack

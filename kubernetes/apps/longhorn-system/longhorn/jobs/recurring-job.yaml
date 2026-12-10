@@ -6,7 +6,7 @@ metadata:
   name: snapshot
 spec:
   cron: "*/15 * * * *"
-  task: "snapshot"
+  task: snapshot
   groups:
     - backup
   retain: 24
@@ -18,8 +18,8 @@ kind: RecurringJob
 metadata:
   name: backup
 spec:
-  cron: "37 0 * * *"
-  task: "backup"
+  cron: 37 0 * * *
+  task: backup
   groups:
     - backup
   retain: 14

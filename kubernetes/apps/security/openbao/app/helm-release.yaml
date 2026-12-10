@@ -18,7 +18,7 @@ spec:
       image:
         registry: quay.io
         repository: openbao/openbao
-        tag: "2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9"
+        tag: 2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
       statefulSet:
         annotations:
           reloader.stakater.com/auto: "true"
@@ -266,7 +266,7 @@ spec:
     ui:
       enabled: true
       annotations:
-        metallb.io/loadBalancerIPs: "${OPENBAO_IP},${OPENBAO_IPv6}"
+        metallb.io/loadBalancerIPs: ${OPENBAO_IP},${OPENBAO_IPv6}
       serviceType: LoadBalancer
       serviceIPFamilyPolicy: RequireDualStack
       externalTrafficPolicy: Local

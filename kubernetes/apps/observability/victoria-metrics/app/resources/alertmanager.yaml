@@ -66,11 +66,11 @@ receivers:
   # https://ntfy.sh/docs/publish/#pre-defined-templates
   - name: ntfy
     webhook_configs:
-      - url: "https://ntfy.sh/{{ .NTFY_TOPIC }}?template=alertmanager"
+      - url: https://ntfy.sh/{{ .NTFY_TOPIC }}?template=alertmanager
         max_alerts: 2
   - name: ntfy-urgent
     webhook_configs:
-      - url: "https://ntfy.sh/{{ .NTFY_TOPIC }}?template=alertmanager&priority=urgent"
+      - url: https://ntfy.sh/{{ .NTFY_TOPIC }}?template=alertmanager&priority=urgent
         max_alerts: 2
   # Falco alerts lack the Prometheus labels ntfy's alertmanager template
   # expects, so they use an inline template instead. External Secrets renders
@@ -121,7 +121,7 @@ receivers:
         require_tls: true
   - name: heartbeat
     webhook_configs:
-      - url: "https://hc-ping.com/{{ .HEALTHCHECKSIO_UUID }}"
+      - url: https://hc-ping.com/{{ .HEALTHCHECKSIO_UUID }}
         send_resolved: false
         max_alerts: 1
   - name: blackhole

@@ -27,8 +27,8 @@ authentication_backend:
     address: ldap://lldap
     base_dn: ${LDAP_BASE_DN}
     user: uid=authelia,ou=people,${LDAP_BASE_DN}
-    users_filter: '(&(objectClass=person)(firstname=*)({username_attribute}={input}))'
-    groups_filter: '(&(objectClass=groupOfUniqueNames)(member={dn}))'
+    users_filter: (&(objectClass=person)(firstname=*)({username_attribute}={input}))
+    groups_filter: (&(objectClass=groupOfUniqueNames)(member={dn}))
     attributes:
       # NOTE: picture would be great, but it doesn't work;
       # Authelia wants a URL which LDAP doesn't offer, see:

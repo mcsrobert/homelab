@@ -202,8 +202,8 @@
     - name: Configure Armbian ramlog size
       ansible.builtin.lineinfile:
         path: /etc/default/armbian-ramlog
-        regexp: '^SIZE='
-        line: 'SIZE=100M'
+        regexp: ^SIZE=
+        line: SIZE=100M
       when: armbian_ramlog.stat.exists
       notify: Restart armbian-ramlog
 
@@ -247,8 +247,8 @@
         - rpi_boot_files.results[1].stat.exists | default(false)
       ansible.builtin.replace:
         path: /boot/firmware/cmdline.txt
-        regexp: '^([\w](?!.*\b{{ item }}\b).*)$'
-        replace: '\1 {{ item }}'
+        regexp: ^([\w](?!.*\b{{ item }}\b).*)$
+        replace: \1 {{ item }}
       loop:
         - cgroup_enable=cpuset
         - cgroup_memory=1

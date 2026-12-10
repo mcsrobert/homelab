@@ -80,7 +80,7 @@
 
 - name: Fail unless the other etcd members are connected to each other
   vars:
-    etcd_local_peer_url: "https://{{ hostvars[item.item].ansible_host }}:2380"
+    etcd_local_peer_url: https://{{ hostvars[item.item].ansible_host }}:2380
     etcd_remote_peer_urls: >-
       {{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) | difference([item.item])
          | map('extract', hostvars, 'ansible_host')

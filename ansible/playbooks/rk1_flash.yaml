@@ -152,7 +152,7 @@
 
     - name: Show the fingerprint of the new SSH host key
       ansible.builtin.debug:
-        msg: "Trusted {{ rk1_host_key_fingerprint.stdout }}"
+        msg: Trusted {{ rk1_host_key_fingerprint.stdout }}
 
     - name: Forget the facts and Python interpreter of the previous installation
       ansible.builtin.meta: clear_facts
@@ -289,7 +289,7 @@
     - name: Boot the root filesystem from NVMe
       ansible.builtin.lineinfile:
         path: /boot/armbianEnv.txt
-        regexp: "^{{ item.key }}="
+        regexp: ^{{ item.key }}=
         line: "{{ item.key }}={{ item.value }}"
       loop: "{{ {'rootdev': 'UUID=' ~ rk1_nvme_uuid.stdout, 'rootfstype': 'ext4'} | dict2items }}"
 
