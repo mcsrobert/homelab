@@ -22,6 +22,11 @@
       {{ {'cooling_levels': rk1_fan_levels, 'temp_trips': rk1_fan_temp_trips,
           'boot_id': rk1_fan_boot_id, 'attempt': rk1_fan_attempt | int} | to_json }}
     rk1_fan_compile: "{{ not (ansible_check_mode and rk1_fan_dtc is changed) }}"
+    rk1_fan_overlay_current: >-
+      {{ rk1_fan_applied | bool
+         and rk1_fan_installed_dtbo.stat.exists | default(false)
+         and (rk1_fan_installed_dts.content | default('') | b64decode | trim)
+             == (lookup('ansible.builtin.template', 'rk1-fan.dts.j2') | trim) }}
 
   tasks:
 
@@ -97,13 +102,27 @@
           log for "rk1-fan.dtbo" and "Error applying DT overlays". After fixing the cause,
           delete /boot/overlay-user/rk1-fan.pending to try again.
 
+    - name: Read the installed fan overlay source
+      ansible.builtin.slurp:
+        src: /boot/overlay-user/rk1-fan.dts
+      register: rk1_fan_installed_dts
+      failed_when: false
+
+    - name: Check whether the compiled fan overlay exists
+      ansible.builtin.stat:
+        path: /boot/overlay-user/rk1-fan.dtbo
+        get_checksum: false
+      register: rk1_fan_installed_dtbo
+
     - name: Install the device tree compiler
+      when: not rk1_fan_overlay_current | bool
       ansible.builtin.apt:
         name: device-tree-compiler
         state: present
       register: rk1_fan_dtc
 
     - name: Build and install the fan overlay
+      when: not rk1_fan_overlay_current | bool
       block:
 
         - name: Create a build directory
@@ -166,8 +185,8 @@
             group: root
             mode: "0644"
           loop:
-            - rk1-fan.dts
             - rk1-fan.dtbo
+            - rk1-fan.dts
 
       always:
 
