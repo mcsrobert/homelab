@@ -76,9 +76,9 @@ ansible-galaxy collection install --requirements-file requirements.yml
 """
 
 [tasks.ansible-site]
-description = "Configure the nodes and install k3s, one server at a time"
+description = "Configure the nodes and install k3s, restarting one server at a time"
 dir = "{{ config_root }}/ansible"
-run = "ansible-playbook playbooks/site.yaml --forks=1"
+run = "ansible-playbook playbooks/site.yaml"
 
 [tasks.ansible-upgrade-os]
 description = "Upgrade OS packages one node at a time, rebooting for a new kernel"
@@ -130,7 +130,7 @@ if ! K3S_OLD_TOKEN=$old_token ansible-playbook playbooks/rotate-token.yaml; then
   exit 1
 fi
 
-if ! ansible-playbook k3s.orchestration.site --forks=1; then
+if ! ansible-playbook playbooks/k3s.yaml; then
   echo "The servers use the new token now. Commit ansible/$file," >&2
   echo "fix the failure and run mise run ansible-site." >&2
   exit 1
