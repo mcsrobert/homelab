@@ -21,4 +21,4 @@
   ansible.builtin.import_playbook: ./kube-vip.yaml
 
 - name: Install k3s
-  ansible.builtin.import_playbook: k3s.orchestration.site
+  ansible.builtin.import_playbook: ./k3s.yaml
