@@ -14,7 +14,7 @@ collections:
 
   - name: kubernetes.core
     type: galaxy
-    version: 6.6.0
+    version: 7.0.0
 
   - name: community.sops
     type: galaxy
