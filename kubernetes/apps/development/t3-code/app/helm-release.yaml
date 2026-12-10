@@ -53,6 +53,8 @@ spec:
               tag: 0.1.13.42@sha256:d50ca74219f371192c9b2b9515575c3b506203aca0dbe16426e4d44faa4635fd
             env:
               TZ: ${TIME_ZONE}
+              # Pod drops all capabilities and uses RuntimeDefault seccomp, blocking Chrome's user-namespace sandbox.
+              T3CODE_SERVER_BROWSER_SANDBOX: "0"
               CLAUDE_CODE_OAUTH_TOKEN:
                 valueFrom:
                   secretKeyRef:

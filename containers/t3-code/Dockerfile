@@ -59,6 +59,32 @@ RUN chmod -R a+rX,go-w /opt/t3-code /etc/mise
 
 FROM docker.io/library/node:26.14.0@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
 
+# Chromium runtime libraries and fonts for T3 Code preview browser and screenshots.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fonts-liberation \
+      fonts-noto-color-emoji \
+      libasound2t64 \
+      libatk-bridge2.0-0t64 \
+      libatk1.0-0t64 \
+      libatspi2.0-0t64 \
+      libdbus-1-3 \
+      libgbm1 \
+      libnspr4 \
+      libnss3 \
+      libxcomposite1 \
+      libxdamage1 \
+      libxfixes3 \
+      libxkbcommon0 \
+      libxrandr2 \
+    && rm -rf \
+      /var/lib/apt/lists/* \
+      /var/log/apt \
+      /var/log/dpkg.log \
+      /var/log/alternatives.log \
+      /var/cache/ldconfig/aux-cache \
+      /var/cache/debconf/*-old
+
 # Keep frequently updated tools in later layers to reduce unpacking after an update.
 COPY --from=build /opt/t3-code/bin/gh /opt/t3-code/bin/gh
 COPY --from=build /etc/mise /etc/mise
