@@ -22,6 +22,8 @@ spec:
       statefulSet:
         annotations:
           reloader.stakater.com/auto: "true"
+          # tls_auto_reload picks up renewed certificates without a restart.
+          secrets.exclude.reloader.stakater.com/reload: openbao-internal-tls,openbao-tls
 
       standalone:
         enabled: true

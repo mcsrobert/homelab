@@ -24,6 +24,7 @@ metadata:
 spec:
   # External Secrets needs this private CA certificate to fetch the Cloudflare token for Let's Encrypt.
   secretName: openbao-internal-tls
+  duration: 168h
   dnsNames:
     - localhost
     - openbao
@@ -51,12 +52,11 @@ metadata:
     cert-manager.io/issue-temporary-certificate: "true"
 spec:
   secretName: openbao-tls
-  commonName: &domain bao.${CLUSTER_DOMAIN}
   dnsNames:
-    - *domain
+    - bao.${CLUSTER_DOMAIN}
   privateKey:
     algorithm: ECDSA
     size: 384
   issuerRef:
     kind: ClusterIssuer
-    name: letsencrypt-production
+    name: letsencrypt-production-shortlived
