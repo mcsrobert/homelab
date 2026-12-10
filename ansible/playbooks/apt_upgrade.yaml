@@ -81,8 +81,32 @@
             uncordon_nodes: "{{ marked_nodes }}"
             uncordon_clear_annotations: "{{ apt_cordon_clear_annotations }}"
 
+- name: Download the upgrades before upgrading any host
+  hosts: k3s_cluster
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Update apt repo and cache
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Download all upgrades # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get -o DPkg::Lock::Timeout=60 dist-upgrade --yes --download-only
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: apt_download
+      until: "'Could not get lock' not in apt_download.stderr"
+      retries: 30
+      delay: 10
+      changed_when: false
+
 - name: Upgrade remote host
   hosts: k3s_cluster
+  gather_facts: false
   become: true
   serial: 1
   module_defaults: *kubernetes_defaults
@@ -94,10 +118,6 @@
       when: "'turingpi_rk1' in group_names"
       ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
 
-    - name: Update apt repo and cache
-      ansible.builtin.apt:
-        update_cache: true
-
   tasks:
 
     - name: Upgrade all packages
@@ -105,6 +125,7 @@
         upgrade: dist
         autoremove: true
         autoclean: true
+      register: apt_upgrade
 
     # Armbian can rebuild the kernel without changing uname -r.
     - name: Find kernel packages installed since the last boot
@@ -272,6 +293,10 @@
               {{ ansible_failed_result.msg | default('see the output above') }}
 
     - name: Wait for Longhorn before the next node
+      when: &node_touched >-
+        apt_upgrade is changed
+        or new_kernel_packages.stdout | length > 0
+        or reboot_required.results | selectattr('stat.exists') | list | length > 0
       ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
 
     # Evicted pods can pass readiness once and then fail under load on their new node.
@@ -283,4 +308,5 @@
         seconds: 120
 
     - name: Wait for workloads before the next node
+      when: *node_touched
       ansible.builtin.include_tasks: tasks/wait_for_workloads.yaml
