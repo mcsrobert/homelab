@@ -7,9 +7,6 @@
 
   tasks:
 
-    - name: Gather service facts
-      ansible.builtin.service_facts:
-
     - name: Ensure k3s static pod directory exists
       ansible.builtin.file:
         path: /var/lib/rancher/k3s/agent/pod-manifests
@@ -28,6 +25,13 @@
   handlers:
 
     # On fresh nodes, site.yaml installs kube-vip before the API server exists.
+    - name: Check whether k3s is running
+      listen: Wait for the API server VIP
+      ansible.builtin.systemd_service:
+        name: k3s
+      register: k3s_service
+      check_mode: false
+
     - name: Wait for the API server VIP
       ansible.builtin.wait_for:
         host: "{{ api_endpoint }}"
@@ -36,4 +40,4 @@
         # Let kubelet pick up the new static pod manifest before probing the VIP.
         delay: 30
         timeout: 300
-      when: ansible_facts.services['k3s.service'].state | default('') == 'running'
+      when: k3s_service.status.ActiveState | default('') == 'active'
