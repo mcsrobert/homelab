@@ -31,6 +31,27 @@ spec:
               - /var/log
       override:
         exceptions: append
+    # armbian-zram-config queries mkfs --version before checking stop or ENABLED=false.
+    - rule: Remove Bulk Data from Disk
+      exceptions:
+        - name: armbian_zram_config_mkfs_version
+          fields:
+            - container.id
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+            - proc.pname
+            - user.uid
+          comps: [=, =, =, =, =, =]
+          values:
+            - - host
+              - mkfs
+              - /usr/sbin/mkfs
+              - mkfs --version
+              - armbian-zram-co
+              - 0
+      override:
+        exceptions: append
     # kube-vip sends gratuitous ARP for the control-plane VIP during failover.
     - rule: Packet socket created in container
       exceptions:
