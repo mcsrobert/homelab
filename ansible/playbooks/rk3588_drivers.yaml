@@ -14,7 +14,19 @@
 
     # Needed for Jellyfin HDR tone-mapping
     # See: https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/rockchip/#configure-on-linux-host
+    # apt downloads a deb URL even when that version is installed.
+    - name: Read the installed Mali G610 driver version
+      vars:
+        package: "{{ (mali_deb_url | basename).split('_')[0] }}"
+      ansible.builtin.command:
+        argv: [dpkg-query, --show, "--showformat=${db:Status-Status} ${Version}", "{{ package }}"]
+      register: mali_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
     - name: Install Mali G610 driver
+      when: mali_installed.stdout != 'installed ' ~ (mali_deb_url | basename).split('_')[1]
       ansible.builtin.apt:
         deb: "{{ mali_deb_url }}"
       notify: Refresh library cache
