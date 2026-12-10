@@ -473,7 +473,7 @@ spec:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
         storageClass: longhorn-no-backup
-        size: 40Gi
+        size: 64Gi
         advancedMounts:
           t3-code:
             t3-code:
