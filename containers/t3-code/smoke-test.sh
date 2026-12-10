@@ -51,6 +51,13 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
   [[ $login_path == "$PATH" ]] || fail "login shell PATH is $login_path, not $PATH"
   [[ -r ${KUBECONFIG##*:} ]] || fail "default kubeconfig ${KUBECONFIG##*:} is missing"
 
+  ldcache=$(/sbin/ldconfig -p)
+  for lib in libnspr4.so libnss3.so libnssutil3.so libatk-1.0.so.0 libdbus-1.so.3 \
+    libXcomposite.so.1 libXdamage.so.1 libXfixes.so.3 libXrandr.so.2 \
+    libgbm.so.1 libxkbcommon.so.0 libasound.so.2 libatspi.so.0; do
+    grep -qF "$lib " <<< "$ldcache" || fail "missing browser shared library: $lib"
+  done
+
   for project in "$HOME/homelab" "$HOME/.t3/worktrees/smoke"; do
     mkdir -p "$project"
     printf "[env]\nT3_CODE_SMOKE_TRUST = \"trusted\"\n" > "$project/mise.toml"

@@ -18,9 +18,11 @@ shells. The entrypoint starts the server by its absolute path.
 | `codex` | [`@openai/codex`][codex] | npm lockfile |
 
 The digest-pinned Node base supplies Node.js, git, curl and build tools.
-`npm ci` verifies lockfile integrity without lifecycle scripts, and
-`npm audit signatures` checks registry signatures. Claude's self-updates are
-disabled; server tool updates arrive through a new image.
+The final stage also installs Chromium runtime shared libraries and fonts for
+T3 Code's preview browser. `npm ci` verifies lockfile integrity without
+lifecycle scripts, and `npm audit signatures` checks registry signatures.
+Claude's self-updates are disabled; server tool updates arrive through a new
+image.
 
 ## Baseline tools
 
@@ -91,8 +93,9 @@ context, and a read-only GitHub token is supplied as a build secret.
 
 [`smoke-test.sh`](./smoke-test.sh) runs as uid 1000 with an empty home, a
 read-only root filesystem and no capabilities. It checks tool resolution and
-versions, login-shell PATH, layer timestamps, project version overrides, mise
-trust boundaries, GitHub credentials and URL rewrites, and server health.
+versions, login-shell PATH, browser shared libraries, layer timestamps, project
+version overrides, mise trust boundaries, GitHub credentials and URL rewrites,
+and server health.
 
 Tools have separate image layers to keep updates small. `SOURCE_DATE_EPOCH=0`
 and the exporters' `rewrite-timestamp=true` preserve unchanged layer digests;
