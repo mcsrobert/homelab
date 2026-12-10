@@ -42,6 +42,7 @@ RUN --mount=type=secret,id=github_token \
     && mkdir -p /etc/mise \
     && { echo '[tools]'; cat /tmp/tools.toml; } > /etc/mise/config.toml \
     && MISE_GITHUB_TOKEN=$(cat /run/secrets/github_token 2> /dev/null || true) \
+    MISE_USE_VERSIONS_HOST=0 \
     MISE_DATA_DIR=/opt/t3-code/mise MISE_CACHE_DIR=/tmp/mise/cache MISE_STATE_DIR=/tmp/mise/state \
     /opt/t3-code/bin/mise install \
     && rm -rf /opt/t3-code/mise/downloads /tmp/mise /tmp/tools.toml
