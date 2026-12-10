@@ -33,6 +33,9 @@ spec:
   ipAddresses:
     - 127.0.0.1
     - ::1
+  privateKey:
+    algorithm: ECDSA
+    size: 384
   issuerRef:
     kind: Issuer
     name: openbao-ca
@@ -51,6 +54,9 @@ spec:
   commonName: &domain bao.${CLUSTER_DOMAIN}
   dnsNames:
     - *domain
+  privateKey:
+    algorithm: ECDSA
+    size: 384
   issuerRef:
     kind: ClusterIssuer
     name: letsencrypt-production
