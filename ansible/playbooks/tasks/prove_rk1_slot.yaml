@@ -13,7 +13,7 @@
     - name: Write a nonce to the node's serial console
       become: true
       vars:
-        rk1_slot_nonce: "rk1-slot-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_lowercase', 'digits']) }}"
+        rk1_slot_nonce: rk1-slot-{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_lowercase', 'digits']) }}
       ansible.builtin.command:
         argv:
           - sh

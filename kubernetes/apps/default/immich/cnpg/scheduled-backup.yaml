@@ -7,7 +7,7 @@ metadata:
 spec:
   # Starts 37 minutes before Longhorn backs up Garage's index at 00:37 UTC,
   # so that backup should list this base backup and its WAL.
-  schedule: "0 0 0 * * *"
+  schedule: 0 0 0 * * *
   backupOwnerReference: self
   cluster:
     name: immich-cnpg

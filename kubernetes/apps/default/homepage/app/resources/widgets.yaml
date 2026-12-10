@@ -5,7 +5,7 @@
       cpu: true
       memory: true
       showLabel: true
-      label: "total"
+      label: total
     nodes:
       show: true
       cpu: true

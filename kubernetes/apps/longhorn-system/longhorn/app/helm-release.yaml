@@ -47,7 +47,7 @@ spec:
       nodeDrainPolicy: allow-if-replica-is-stopped
       nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
     defaultBackupStore:
-      backupTarget: "nfs://${NAS_IP}:/volume1/longhorn"
+      backupTarget: nfs://${NAS_IP}:/volume1/longhorn
     persistence:
       disableRevisionCounter: "false"
       recurringJobSelector:

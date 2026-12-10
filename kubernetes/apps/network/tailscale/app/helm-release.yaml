@@ -32,7 +32,7 @@ spec:
               PORT: &peerPort 41641
               TS_HOSTNAME: home-lan-router
               TS_USERSPACE: false
-              TS_ROUTES: "${LAN_CIDR},${LAN_CIDRv6}"
+              TS_ROUTES: ${LAN_CIDR},${LAN_CIDRv6}
               TS_ENABLE_HEALTH_CHECK: true
               TS_ENABLE_METRICS: true
               TS_KUBE_SECRET: &stateSecret tailscale-state
@@ -102,7 +102,7 @@ spec:
       peer:
         type: LoadBalancer
         annotations:
-          metallb.io/loadBalancerIPs: "${TAILSCALE_IP},${TAILSCALE_IPv6}"
+          metallb.io/loadBalancerIPs: ${TAILSCALE_IP},${TAILSCALE_IPv6}
         ipFamilyPolicy: RequireDualStack
         externalTrafficPolicy: Local
         ports:

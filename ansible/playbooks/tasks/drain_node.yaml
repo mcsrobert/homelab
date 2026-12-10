@@ -43,7 +43,7 @@
         api_version: v1
         kind: Pod
         field_selectors:
-          - "spec.nodeName={{ inventory_hostname }}"
+          - spec.nodeName={{ inventory_hostname }}
         label_selectors: "{{ node_drain_pod_selectors }}"
       register: node_drain_pods
 

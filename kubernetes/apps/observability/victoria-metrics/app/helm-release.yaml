@@ -238,7 +238,7 @@ spec:
       enabled: true
       spec:
         extraArgs:
-          promscrape.maxScrapeSize: "32MB"
+          promscrape.maxScrapeSize: 32MB
           promscrape.streamParse: "true"
         scrapeInterval: 30s
         inlineRelabelConfig:

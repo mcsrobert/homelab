@@ -98,7 +98,7 @@ spec:
       dns:
         type: LoadBalancer
         annotations:
-          metallb.io/loadBalancerIPs: "${BLOCKY_IP},${BLOCKY_IPv6}"
+          metallb.io/loadBalancerIPs: ${BLOCKY_IP},${BLOCKY_IPv6}
         ipFamilyPolicy: RequireDualStack
         externalTrafficPolicy: Local
         ports:

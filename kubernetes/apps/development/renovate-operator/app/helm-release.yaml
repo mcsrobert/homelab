@@ -50,7 +50,7 @@ spec:
         aclUsers:
           default:
             passwordKey: password
-            permissions: "~* &* +@all"
+            permissions: ~* &* +@all
       metrics:
         enabled: false
         serviceMonitor:
