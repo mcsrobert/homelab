@@ -9,6 +9,9 @@ spec:
   commonName: &domain "*.${CLUSTER_DOMAIN}"
   dnsNames:
     - *domain
+  privateKey:
+    algorithm: ECDSA
+    size: 384
   issuerRef:
     kind: ClusterIssuer
     name: letsencrypt-production
