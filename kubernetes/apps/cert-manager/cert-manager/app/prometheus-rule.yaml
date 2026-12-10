@@ -34,11 +34,11 @@ spec:
             description: >-
               Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} has not been Ready for
               15 minutes. Check its CertificateRequest, Order and Challenge resources.
-        # Use the per-Certificate renewal time and allow for retry backoff.
+        # Shortlived certificates have about two days left at renewal time.
         - alert: CertManagerCertificateRenewalOverdue
           expr: |
             time() - max by (exported_namespace, name) (certmanager_certificate_renewal_timestamp_seconds > 0)
-            > 3 * 24 * 3600
+            > 12 * 3600
           for: 1h
           labels:
             severity: warning
@@ -52,13 +52,13 @@ spec:
         - alert: CertManagerCertificateExpiringSoon
           expr: |
             max by (exported_namespace, name) (certmanager_certificate_expiration_timestamp_seconds > 0)
-            - time() < 7 * 24 * 3600
+            - time() < 24 * 3600
           for: 15m
           labels:
             severity: critical
           annotations:
             summary: >-
-              Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in less than 7 days
+              Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in less than a day
             description: >-
               Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in
               {{ $value | humanizeDuration }} and has not been renewed. Clients will start to fail
