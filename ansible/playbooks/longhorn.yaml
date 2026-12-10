@@ -6,9 +6,6 @@
 
   tasks:
 
-    - name: Populate service facts
-      ansible.builtin.service_facts:
-
     - name: Install dependencies
       ansible.builtin.apt:
         name:
@@ -39,10 +36,16 @@
         mode: "0644"
 
     # See: https://longhorn.io/kb/troubleshooting-volume-with-multipath/
+    - name: Check whether multipathd is installed
+      ansible.builtin.systemd_service:
+        name: multipathd
+      register: multipathd_service
+      check_mode: false
+
     - name: Disable and mask multipathd
       ansible.builtin.systemd:
         name: multipathd
         state: stopped
         enabled: false
         masked: true
-      when: "'multipathd.service' in ansible_facts.services"
+      when: multipathd_service.status.LoadState | default('not-found') != 'not-found'
