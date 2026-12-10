@@ -47,6 +47,7 @@ kubectl exec -n development deployment/t3-code -c t3-code -- /opt/t3-code/bin/t3
 
 [tasks.openbao-login]
 description = "Sign in to OpenBao with LDAP"
+quiet = true
 raw = true
 shell = "bash -euo pipefail -c"
 usage = 'arg "<username>"'
