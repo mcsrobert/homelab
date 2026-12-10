@@ -71,11 +71,9 @@ spec:
           }
 
           seal "static" {
-            disabled        = false
-            current_key_id  = "20261210-1"
-            current_key     = "file:///openbao/secrets/unseal-20261210-1.key"
-            previous_key_id = "20260606-1"
-            previous_key    = "file:///openbao/secrets/unseal-20260606-1.key"
+            disabled       = false
+            current_key_id = "20261210-1"
+            current_key    = "file:///openbao/secrets/unseal-20261210-1.key"
           }
 
           plugin_directory         = "/openbao/plugins"
@@ -86,6 +84,10 @@ spec:
             image = "ghcr.io/openbao/openbao-plugin-auth-ldap:v0.2.0@sha256:5558107754c107961267e62ca6c64d27faf8b7f2c3db36195393d5397a83fbb8"
           }
 
+          # Declarative self-init creates 0 recovery shares. After a fresh init,
+          # provision a recovery key (`bao write sys/rotate/recovery/init
+          # secret_shares=1 secret_threshold=1`) and store it offline; without
+          # one, static seal key rotation cannot re-wrap stored keys on startup.
           initialize "bootstrap" {
 
             request "enable-kv-v2" {
