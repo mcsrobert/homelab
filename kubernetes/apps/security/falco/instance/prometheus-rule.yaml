@@ -1,0 +1,40 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: falco
+spec:
+  groups:
+    - name: falco
+      rules:
+        - alert: FalcoContainerEngineUnavailable
+          expr: |
+            max by (namespace, node, pod) (
+              falcosecurity_plugins_container_n_containers_total{namespace="security", job="security/falco"}
+            ) == 0
+            or
+            (
+              max by (namespace, node, pod) (
+                up{namespace="security", job="security/falco"}
+              ) == 1
+              unless
+              max by (namespace, node, pod) (
+                falcosecurity_plugins_container_n_containers_total{namespace="security", job="security/falco"}
+              )
+            )
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Falco on {{ $labels.node }} has no container metadata
+            description: >-
+              The Falco container plugin in {{ $labels.pod }} is tracking 0 containers or
+              not exporting its container count metric, so container.* and k8s.* fields may
+              be <NA> and exceptions keyed on them will not match. A CRI connection failure
+              at startup or reload is not retried in plugin <=0.7.6. Before deleting the pod,
+              save its falco and artifact-operator logs from VictoriaLogs:
+              `kubernetes.pod_name:{{ $labels.pod }} ("container-engine" or SIGHUP or
+              "Falco version")`, and compare with the k3s restart time in
+              `process_start_time_seconds{job="kubelet", metrics_path="/metrics", node="{{ $labels.node }}"}`.

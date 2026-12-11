@@ -10,5 +10,7 @@ resources:
   - ./http-route.yaml
   - ./network-policy.yaml
   - ./plugins.yaml
+  - ./pod-monitor.yaml
+  - ./prometheus-rule.yaml
   - ./rulesfile-exceptions.yaml
   - ./rulesfile.yaml
