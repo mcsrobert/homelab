@@ -32,6 +32,7 @@ local ALLOWED = {
   ["search/related"] = true,
   ["supported_features"] = true,
   ["unsubscribe_events"] = true,
+  ["weather/subscribe_forecast"] = true,
 }
 
 cjson.decode_array_with_array_mt(true)
