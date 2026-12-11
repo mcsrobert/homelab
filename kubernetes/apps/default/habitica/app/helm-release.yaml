@@ -28,7 +28,7 @@ spec:
           habitica:
             image:
               repository: docker.io/awinterstein/habitica-server
-              tag: 5.53.1@sha256:1eab479bb14fa7298c0c843684b7560286060894bb24f6f9029a27358080107e
+              tag: 5.53.3@sha256:6e4028b042b8f5bdcc0103c4f87945fb5ae3a9cbb7f77f278bbfd85e0c590452
             env:
               TZ: ${TIME_ZONE}
               BASE_URL: https://habitica.${CLUSTER_DOMAIN}
