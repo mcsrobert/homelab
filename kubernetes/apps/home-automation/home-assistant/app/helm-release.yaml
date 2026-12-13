@@ -28,7 +28,7 @@ spec:
           git-sync:
             image:
               repository: ghcr.io/mcsrobert/ha-git-sync
-              tag: 0.5.0@sha256:a1173075c299ccca458eabe178ba1a2989e83b632edda96561967724117c9423
+              tag: 0.5.1@sha256:cebd4341cb0f47fb0429984b0c02a58880d06299be47c201efc48546f938d802
             restartPolicy: Always
             env:
               GITSYNC_REPO: https://github.com/mcsrobert/home-assistant-config.git
