@@ -32,7 +32,9 @@ spec:
               PORT: &peerPort 41641
               TS_HOSTNAME: home-lan-router
               TS_USERSPACE: false
+              TS_AUTH_ONCE: true
               TS_ROUTES: ${LAN_CIDR},${LAN_CIDRv6}
+              TS_EXTRA_ARGS: --advertise-tags=tag:home-lan-router
               TS_ENABLE_HEALTH_CHECK: true
               TS_ENABLE_METRICS: true
               TS_KUBE_SECRET: &stateSecret tailscale-state
