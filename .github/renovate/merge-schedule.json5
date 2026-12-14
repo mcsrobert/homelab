@@ -30,9 +30,29 @@
       addLabels: ['renovate/skip-soak'],
     },
     {
-      description: 'Keep separate minor release streams for selected fast-moving packages',
-      matchPackageNames: ['ghcr.io/grafana-community/helm-charts/grafana'],
+      description: 'Frequent minors: one PR per minor, so each soaks separately',
+      matchPackageNames: [
+        'ghcr.io/grafana-community/helm-charts/grafana',
+        'ghcr.io/traefik/helm/traefik',
+      ],
       separateMultipleMinor: true,
+    },
+    {
+      description: 'Frequent patches: update weekly, so the soak can finish',
+      matchDepNames: [
+        'helmfile',
+        'renovate/renovate',
+        'renovatebot/pre-commit-hooks',
+        'uv',
+      ],
+      schedule: ['on friday after 02:00 and before 04:00'],
+      updateNotScheduled: false,
+    },
+    {
+      description: 'T3 Code tools: update weekly, so the soak can finish',
+      matchFileNames: ['containers/t3-code/**'],
+      schedule: ['on friday after 02:00 and before 04:00'],
+      updateNotScheduled: false,
     },
   ],
 }
