@@ -63,7 +63,6 @@
       - /tmp/*
       - /ddbr/*
       - /var/log/journal
-      - /root/.not_logged_in_yet
 
   tasks:
 
@@ -110,9 +109,8 @@
       changed_when: true
       failed_when: rk1_power_on.rc != 0 or rk1_power_on.stdout != 'ok'
 
-    # Armbian replaces the image's host keys after sshd has started, before
-    # first login creates the user, so only trust a key that accepted the login.
-    - name: Wait for first login and read the new SSH host key
+    # The image has no host keys. The node creates them before sshd starts.
+    - name: Wait for SSH and read the new SSH host key
       delegate_to: localhost
       become: false
       ansible.builtin.shell:
@@ -183,12 +181,6 @@
         fail_msg: >-
           Expected / on an eMMC partition and /boot on the same filesystem, found / on
           {{ rk1_emmc_root.stdout }} and /boot on {{ rk1_boot_source.stdout }}.
-
-    - name: Wait for first login to remove the presets with the passwords
-      ansible.builtin.wait_for:
-        path: /root/.not_logged_in_yet
-        state: absent
-        timeout: 600
 
     - name: Configure RK1 Ethernet DHCP before copying the root filesystem
       ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml

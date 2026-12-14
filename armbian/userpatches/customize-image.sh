@@ -8,36 +8,21 @@ install -D -o root -g root -m 0644 /tmp/overlay/etc/ssh/sshd_config.d/00-hardeni
 install -D -o root -g root -m 0440 /tmp/overlay/etc/sudoers.d/armbian /etc/sudoers.d/armbian
 visudo -cf /etc/sudoers.d/armbian
 
-install -d -o root -g root -m 0700 /root/.ssh
-install -o root -g root -m 0644 /tmp/overlay/root/.ssh/maurice.pub /root/.ssh/maurice.pub
-
-if [[ -f /tmp/overlay/root/.not_logged_in_yet ]]; then
-    install -o root -g root -m 0600 /tmp/overlay/root/.not_logged_in_yet /root/.not_logged_in_yet
-elif [[ -f /root/.not_logged_in_yet ]]; then
-    chown root:root /root/.not_logged_in_yet
-    chmod 0600 /root/.not_logged_in_yet
-fi
-
-preset() {
-    local key=$1 pattern=$2 line
-    line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$key=" /root/.not_logged_in_yet || true)
-    if [[ $line == *$'\n'* || $line != "$key=\""*\" ]]; then
-        echo "/root/.not_logged_in_yet must set $key exactly once, in double quotes" >&2
-        exit 1
-    fi
-    line=${line#"$key=\""}
-    line=${line%\"}
-    if [[ ! $line =~ $pattern || $line =~ ^-[neE]+$ ]]; then
-        echo "/root/.not_logged_in_yet has no usable $key" >&2
-        exit 1
-    fi
-}
-
-password='^[^[:cntrl:]"$`\\]+$'
-preset PRESET_ROOT_PASSWORD "$password"
-preset PRESET_USER_NAME '^armbian$'
-preset PRESET_USER_PASSWORD "$password"
+# Armbian's first login needs passwords, so create the SSH-only user here and skip it.
+rm -f /root/.not_logged_in_yet
+useradd --create-home --shell /bin/bash --comment Armbian --user-group --groups sudo,systemd-journal armbian
+install -d -o armbian -g armbian -m 0700 /home/armbian/.ssh
+install -o armbian -g armbian -m 0600 /tmp/overlay/home/armbian/.ssh/authorized_keys /home/armbian/.ssh/authorized_keys
+# "*" matches no password and replaces Armbian's 1234. A "!" lock would also refuse SSH keys if sshd ran without PAM.
+usermod --password '*' root
+usermod --password '*' armbian
+systemctl enable systemd-networkd-wait-online.service
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends python3 python3-apt
+
+# The published image must not carry host keys, so each node creates its own before sshd starts.
+rm -f /etc/ssh/ssh_host_*
+install -o root -g root -m 0644 /tmp/overlay/etc/systemd/system/ssh-host-keys.service /etc/systemd/system/ssh-host-keys.service
+systemctl enable ssh-host-keys.service
