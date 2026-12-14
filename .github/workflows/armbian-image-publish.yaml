@@ -1,0 +1,139 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Armbian Image Publish
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - armbian/**
+      - "!armbian/README.md"
+      - "!armbian/pull.sh"
+      - .github/workflows/armbian-image-publish.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/armbian-turing-rk1
+  ARCHIVE: turing-rk1.img.tar.xz
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read versions
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          ref=$(sed -n 's/^armbian_build_ref=v//p' armbian/build.sh)
+          commit=$(sed -n 's/^armbian_build_commit=//p' armbian/build.sh)
+          [[ $ref =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected armbian/build ref '${ref}'"; exit 1; }
+          {
+            echo "version=${ref}.${RUN_NUMBER}"
+            echo "description=Armbian ${ref} for the Turing RK1, built with armbian/build ${commit}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install oras
+        run: |
+          version=$(sed -n 's/^oras = "\(.*\)"/\1/p' mise.toml)
+          file=oras_${version}_linux_arm64.tar.gz
+          url=https://github.com/oras-project/oras/releases/download/v${version}
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "${url}/${file}"
+          curl -fsSL "${url}/oras_${version}_checksums.txt" | grep -E "  ${file}\$" | sha256sum -c -
+          tar -xzf "$file" oras
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: armbian/build.sh
+
+      - name: Smoke test
+        run: sudo armbian/smoke-test.sh armbian/.build/turing-rk1.img
+
+      - name: Compress
+        run: |
+          image=$(readlink -f armbian/.build/turing-rk1.img)
+          XZ_OPT=-T0 tar -cJf "$ARCHIVE" -C "$(dirname "$image")" "$(basename "$image")"
+          ls -l "$ARCHIVE"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Defer tagging until the pushed digest is attested.
+      - name: Push
+        id: push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DESCRIPTION: ${{ steps.version.outputs.description }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          digest=$(oras push "$IMAGE" "${ARCHIVE}:application/vnd.home.arpa.armbian.image.tar+xz" \
+            --artifact-type application/vnd.home.arpa.armbian.image \
+            --annotation "org.opencontainers.image.title=Armbian Turing RK1" \
+            --annotation "org.opencontainers.image.version=${VERSION}" \
+            --annotation "org.opencontainers.image.description=${DESCRIPTION}" \
+            --annotation "org.opencontainers.image.source=${SOURCE}" \
+            --annotation "org.opencontainers.image.revision=${REVISION}" \
+            --format go-template='{{.digest}}')
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Unexpected digest '${digest}'"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      # Reruns reuse the run number. Only an explicit not-found permits the tag.
+      # GHCR denies lookups in a repository that does not exist yet, so this runs after the push.
+      - name: Tag
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if output=$(oras resolve "${IMAGE}:${VERSION}" 2>&1); then
+            echo "::error::${IMAGE}:${VERSION} already exists. Start a new run instead of re-running this one."
+            exit 1
+          elif [[ $output != *": not found"* ]]; then
+            echo "::error::Could not check whether ${IMAGE}:${VERSION} exists: ${output}"
+            exit 1
+          fi
+          oras tag "${IMAGE}@${DIGEST}" "$VERSION"
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+          DESCRIPTION: ${{ steps.version.outputs.description }}
+        run: |
+          {
+            echo "Published \`${IMAGE}:${VERSION}@${DIGEST}\`"
+            echo
+            echo "${DESCRIPTION}"
+          } >> "$GITHUB_STEP_SUMMARY"

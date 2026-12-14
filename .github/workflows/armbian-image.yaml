@@ -1,0 +1,52 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Armbian Image
+on: workflow_call
+
+permissions: {}
+
+jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      any_changed: ${{ steps.changes.outputs.changed }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The checkout is the PR's merge commit, whose first parent is the base.
+      - name: Check for image changes
+        id: changes
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- armbian ':!armbian/README.md' ':!armbian/pull.sh' \
+            .github/workflows/armbian-image.yaml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: changes
+    if: ${{ needs.changes.outputs.any_changed == 'true' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: armbian/build.sh
+
+      - name: Smoke test
+        run: sudo armbian/smoke-test.sh armbian/.build/turing-rk1.img

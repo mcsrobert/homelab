@@ -44,8 +44,9 @@ checks for peers only at startup.
 
 ## Flash an RK1
 
-Both RK1 tasks erase eMMC and NVMe. Use the `*_Turing-rk1_*.img` from
-`mise run armbian-build` and run Ansible on a Mac with `tpi` on PATH. Add the
+Both RK1 tasks erase eMMC and NVMe. Pass the published image as
+`ghcr.io/mcsrobert/armbian-turing-rk1:<tag>`, or the `*_Turing-rk1_*.img` from
+`mise run armbian-build`, and run Ansible on a Mac with `tpi` on PATH. Add the
 BMC password to Keychain with
 `security add-generic-password -s turingpi-bmc -a root -w`.
 Get the certificate fingerprint over a trusted connection and set

@@ -40,9 +40,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/t3-code-image.yaml
 
+  armbian-image:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/armbian-image.yaml
+
   ci:
     if: ${{ always() }}
-    needs: ["lint", "ansible", "flate", "security", "t3-code-image"]
+    needs: ["lint", "ansible", "flate", "security", "t3-code-image", "armbian-image"]
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
