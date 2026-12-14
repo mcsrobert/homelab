@@ -44,8 +44,18 @@
       semanticCommitScope: 'github-action',
     },
     {
+      description: 'Classify image build inputs as builds',
+      matchFileNames: ['armbian/**', 'containers/**'],
+      semanticCommitType: 'build',
+      addLabels: ['kind/chore'],
+    },
+    {
+      matchFileNames: ['armbian/**'],
+      semanticCommitScope: 'armbian',
+    },
+    {
       matchFileNames: ['containers/t3-code/**'],
       semanticCommitScope: 't3-code-image',
-    }
+    },
   ]
 }
