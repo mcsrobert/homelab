@@ -1,5 +1,6 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# Soaks PRs instead of using Renovate's minimumReleaseAge, which blocks GHCR images that lack release timestamps.
 # A rebase preserves the soak start when the added lines match.
 # A completed soak turns green during the merge window so GitHub can auto-merge it.
 name: Renovate Soak
