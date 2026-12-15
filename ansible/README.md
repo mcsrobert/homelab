@@ -67,10 +67,11 @@ checks without flashing.
 Use `mise run ansible:reimage-rk1 <node> <image>` to remove, flash and rejoin
 one RK1 server in a healthy cluster. Use `-- --check` for preflight checks.
 
-If Longhorn reports a strict-local volume, annotate the node with
-`ansible.home.arpa/rk1-reimage-cordon=true`, cordon it and move the workload
-before rerunning. For CloudNativePG, switch over if the instance is primary,
-then use `kubectl cnpg destroy -n <namespace> <cluster> <instance>`.
+If the preflight reports a strict-local Longhorn volume or a `local-path`
+volume, annotate the node with `ansible.home.arpa/rk1-reimage-cordon=true`,
+cordon it and move the workload before rerunning. For CloudNativePG, switch
+over if the instance is primary, then use
+`kubectl cnpg destroy -n <namespace> <cluster> <instance>`.
 
 If the node is NotReady without the `ansible.home.arpa/rk1-reimage-drained`
 marker, bring it back before rerunning. If it cannot come back, verify etcd
