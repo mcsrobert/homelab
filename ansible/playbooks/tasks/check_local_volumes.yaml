@@ -1,0 +1,34 @@
+---
+- name: List the persistent volumes
+  delegate_to: localhost
+  become: false
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: PersistentVolume
+  register: local_volumes
+  until: local_volumes is not failed and local_volumes.resources is defined
+  retries: 5
+  delay: 10
+
+- name: Fail if a local-path volume lives on the node
+  vars:
+    local_volumes_on_node: >-
+      {%- set found = namespace(names=[]) %}
+      {%- for pv in local_volumes.resources | default([])
+            if pv.spec.storageClassName | default('') == 'local-path' %}
+      {%- for term in ((pv.spec.nodeAffinity | default({}, true)).required | default({}, true)).nodeSelectorTerms | default([], true) %}
+      {%- for expression in term.matchExpressions | default([], true)
+            if expression.key == 'kubernetes.io/hostname'
+            and expression.operator | default('') == 'In'
+            and inventory_hostname in (expression.get('values') or []) %}
+      {%- set claim = pv.spec.claimRef | default({}, true) %}
+      {%- set found.names = found.names + [pv.metadata.name ~ ' (' ~ claim.namespace | default('') ~ '/' ~ claim.name | default('') ~ ')'] %}
+      {%- endfor %}
+      {%- endfor %}
+      {%- endfor %}
+      {{- found.names | unique -}}
+  ansible.builtin.assert:
+    that: local_volumes_on_node | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }} holds local-path volumes, which it would lose:
+      {{ local_volumes_on_node | join(', ') }}. See "Rebuild a node" in ansible/README.md.

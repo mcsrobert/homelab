@@ -32,6 +32,11 @@
       matchDepNames: ['/markdownlint-cli2/'],
     },
     {
+      groupName: 'Local Path Provisioner',
+      group: {commitMessageTopic: '{{{groupName}}} group'},
+      matchDepNames: ['/local-path-provisioner/'],
+    },
+    {
       groupName: 'OpenBao',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/openbao/'],
