@@ -16,10 +16,10 @@ spec:
   instances: 2
   storage:
     size: 10Gi
-    storageClass: longhorn-cnpg
+    storageClass: local-path
   affinity:
     podAntiAffinityType: required
-    # Longhorn cannot place strict-local replicas on the Raspberry Pi.
+    # local-path provisions no volumes on the Raspberry Pi.
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
         nodeSelectorTerms:
