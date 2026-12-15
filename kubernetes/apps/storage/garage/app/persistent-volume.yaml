@@ -9,7 +9,7 @@ metadata:
 spec:
   claimRef:
     name: *name
-    namespace: default
+    namespace: storage
   capacity:
     storage: 1Gi
   accessModes:
