@@ -126,6 +126,9 @@
       vars:
         longhorn_replicas_off_node: false
 
+    - name: Refuse local-path volumes on the node
+      ansible.builtin.include_tasks: tasks/check_local_volumes.yaml
+
     - name: Wait for Longhorn volumes to be healthy
       when: rk1_node_ready
       ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
@@ -237,6 +240,9 @@
               ansible.builtin.include_tasks: tasks/check_longhorn_replicas.yaml
               vars:
                 longhorn_node_drained: true
+
+            - name: Check that no local-path volume lives on the drained node
+              ansible.builtin.include_tasks: tasks/check_local_volumes.yaml
 
             - name: Mark the node as drained
               when: rk1_node_ready
