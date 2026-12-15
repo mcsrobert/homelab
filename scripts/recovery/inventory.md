@@ -33,7 +33,7 @@ metadata.
 
 ```sh
 mise run recovery:inventory garage-meta
-mise run recovery:inventory default/garage-meta
+mise run recovery:inventory storage/garage-meta
 ```
 
 The task reads `status.labels.KubernetesStatus` on each Longhorn Backup,

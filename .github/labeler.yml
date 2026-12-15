@@ -27,7 +27,6 @@ area/storage:
       - any-glob-to-any-file:
           - kubernetes/apps/longhorn-system/**
           - kubernetes/apps/storage/**
-          - kubernetes/apps/default/garage/**
           - kubernetes/apps/**/scheduled-backup.yaml
 
 kind/documentation:
