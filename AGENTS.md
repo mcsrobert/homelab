@@ -176,10 +176,11 @@ structure. Good references:
   `network`, section `websecure`, on `<app>.${CLUSTER_DOMAIN}`.
 - Add `gethomepage.dev/*` annotations on the route so the app shows up on the
   homepage dashboard.
-- Postgres databases use a CloudNativePG `Cluster` per app in `cnpg/`, with
-  Barman Cloud backups to Garage. Redis-compatible caches use Dragonfly in
-  `dragonfly/`. Follow `default/immich/`.
-- Persistent volumes use Longhorn. Large data sets mount over NFS from
+- Postgres databases use a CloudNativePG `Cluster` per app in `cnpg/`, on
+  the node-local `local-path` StorageClass, with Barman Cloud backups to
+  Garage. CNPG replicates between instances itself. Redis-compatible caches
+  use Dragonfly in `dragonfly/`. Follow `default/immich/`.
+- Other persistent volumes use Longhorn. Large data sets mount over NFS from
   `${NAS_IP}`.
 
 ### Recovery
