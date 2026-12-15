@@ -16,18 +16,9 @@ spec:
   instances: 2
   storage:
     size: 10Gi
-    storageClass: longhorn-cnpg
+    storageClass: local-path
   affinity:
     podAntiAffinityType: required
-    # Longhorn cannot place strict-local replicas on the Raspberry Pi.
-    nodeAffinity:
-      requiredDuringSchedulingIgnoredDuringExecution:
-        nodeSelectorTerms:
-          - matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: NotIn
-                values:
-                  - raspberrypi
   # To restore from Garage, first prune this Cluster through Git, then
   # uncomment bootstrap and externalClusters and set the plugin serverName to
   # an unused name; CNPG only archives into an empty one. Pin backupID to the
