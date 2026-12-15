@@ -185,7 +185,7 @@ spec:
               path      = "sys/policies/acl/admin"
               data = {
                 policy = <<EOT
-                  path "*" { capabilities = ["create", "read", "update", "delete", "list", "sudo"] }
+                  path "*" { capabilities = ["create", "read", "update", "patch", "delete", "list", "sudo"] }
                 EOT
               }
             }
