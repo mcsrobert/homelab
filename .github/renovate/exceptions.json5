@@ -29,6 +29,11 @@
       enabled: false,
     },
     {
+      description: 'Keep patches of the current minor in their own PR while the next .0 is skipped',
+      matchPackageNames: ['longhorn', 'ghcr.io/home-operations/home-assistant'],
+      separateMultipleMinor: true,
+    },
+    {
       description: 'Hold flate at v0.8.0 until home-operations/flate#1781 is fixed (#1716)',
       matchDepNames: ['/home-operations/flate/'],
       enabled: false,
