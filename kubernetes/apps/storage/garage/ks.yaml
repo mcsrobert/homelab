@@ -12,11 +12,11 @@ spec:
     - name: keda-add-ons-http
     - name: longhorn
     - name: prometheus-operator-crds
-  path: /kubernetes/apps/default/garage/app
+  path: /kubernetes/apps/storage/garage/app
   sourceRef:
     kind: GitRepository
     name: flux-system
-  targetNamespace: default
+  targetNamespace: storage
   interval: 30m
   timeout: 5m
   wait: true

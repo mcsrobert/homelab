@@ -8,10 +8,10 @@ spec:
   from:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
-      namespace: default
+      namespace: flux-system
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
-      namespace: flux-system
+      namespace: storage
   to:
     - group: ""
       kind: Service
