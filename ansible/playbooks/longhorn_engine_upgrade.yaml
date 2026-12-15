@@ -1,0 +1,122 @@
+---
+# Longhorn cannot live-upgrade the engine of an attached strict-local volume, so each
+# CloudNativePG instance is detached in turn while the other one keeps serving.
+- name: Upgrade the engine of strict-local Longhorn volumes
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    engine_marker: ansible.home.arpa/longhorn-engine-upgrade
+  vars_files:
+    - ../inventory/group_vars/k3s_cluster.yaml
+  module_defaults:
+    group/kubernetes.core.k8s:
+      context: "{{ cluster_context }}"
+      kubeconfig: "{{ cluster_kubeconfig }}"
+
+  tasks:
+
+    - name: Read the default Longhorn engine image
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Setting
+        namespace: longhorn-system
+        name: default-engine-image
+      register: engine_setting
+
+    - name: List the Longhorn engine images and volumes
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: "{{ item }}"
+        namespace: longhorn-system
+      loop:
+        - EngineImage
+        - Volume
+      register: engine_resources
+
+    - name: List the CloudNativePG clusters
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+      register: engine_cnpg_clusters
+
+    # Volumes of an interrupted run go first, primaries last, so each cluster
+    # switches over at most once.
+    - name: Select the strict-local volumes on another engine image
+      vars:
+        target_image: "{{ (engine_setting.resources | first).value }}"
+        primary_pods: >-
+          {{ engine_cnpg_clusters.resources
+             | map(attribute='metadata.namespace')
+             | zip(engine_cnpg_clusters.resources | map(attribute='status.currentPrimary', default=''))
+             | map('join', '/')
+             | list }}
+        interrupted_volumes: >-
+          {{ engine_cnpg_clusters.resources
+             | map(attribute='metadata.annotations', default={})
+             | map('dict2items') | flatten
+             | selectattr('key', 'eq', engine_marker)
+             | map(attribute='value')
+             | list }}
+        ordered_volumes: >-
+          {%- set order = namespace(replicas=[], primaries=[], unsupported=[]) %}
+          {%- for volume in engine_resources.results[1].resources
+                if volume.spec.dataLocality == 'strict-local'
+                and volume.spec.dataEngine | default('v1') == 'v1'
+                and volume.status.currentImage != target_image
+                and volume.metadata.name not in interrupted_volumes %}
+          {%- set status = volume.status.kubernetesStatus | default({}, true) %}
+          {#- Longhorn keeps the last workloads as history, marked by lastPodRefAt. #}
+          {%- set workloads = [] if status.lastPodRefAt | default('', true)
+                              else status.workloadsStatus | default([], true) %}
+          {%- if volume.status.state != 'detached'
+                and (workloads | length == 0 or workloads | rejectattr('workloadType', 'eq', 'Cluster') | list | length > 0) %}
+          {%- set order.unsupported = order.unsupported + [volume.metadata.name] %}
+          {%- endif %}
+          {%- set pods = workloads
+                         | map(attribute='podName')
+                         | map('regex_replace', '^', (status.namespace | default('')) ~ '/')
+                         | list %}
+          {%- if pods | intersect(primary_pods) | length > 0 %}
+          {%- set order.primaries = order.primaries + [volume.metadata.name] %}
+          {%- else %}
+          {%- set order.replicas = order.replicas + [volume.metadata.name] %}
+          {%- endif %}
+          {%- endfor %}
+          {{- {'volumes': interrupted_volumes + order.replicas + order.primaries, 'unsupported': order.unsupported} -}}
+      ansible.builtin.set_fact:
+        engine_target_image: "{{ target_image }}"
+        engine_target_deployed: >-
+          {{ engine_resources.results[0].resources
+             | selectattr('spec.image', 'eq', target_image)
+             | selectattr('status.state', 'eq', 'deployed')
+             | list | length > 0 }}
+        engine_outdated_volumes: "{{ ordered_volumes.volumes }}"
+        engine_unsupported_volumes: "{{ ordered_volumes.unsupported }}"
+        engine_missing_volumes: >-
+          {{ ordered_volumes.volumes
+             | difference(engine_resources.results[1].resources | map(attribute='metadata.name')) }}
+
+    - name: Fail unless every volume can be upgraded
+      ansible.builtin.assert:
+        that:
+          - engine_target_deployed
+          - engine_unsupported_volumes | length == 0
+          - engine_missing_volumes | length == 0
+        fail_msg: >-
+          {% if not engine_target_deployed %}{{ engine_target_image }} is not deployed on every node yet.
+          {% elif engine_unsupported_volumes %}Only CloudNativePG may use these attached volumes; detach
+          their workloads and rerun: {{ engine_unsupported_volumes | join(', ') }}
+          {% else %}The {{ engine_marker }} annotation of a paused Cluster names volumes that no longer
+          exist: {{ engine_missing_volumes | join(', ') }}. Check the cluster, then remove that
+          annotation and cnpg.io/reconciliationLoop from it by hand.{% endif %}
+
+    - name: Show the volumes to upgrade
+      ansible.builtin.debug:
+        msg: "{{ engine_outdated_volumes or 'Every strict-local volume uses ' ~ engine_target_image }}"
+
+    - name: Upgrade each volume
+      ansible.builtin.include_tasks: tasks/upgrade_strict_local_engine.yaml
+      loop: "{{ engine_outdated_volumes }}"
+      loop_control:
+        loop_var: engine_volume_name

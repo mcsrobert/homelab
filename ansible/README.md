@@ -42,6 +42,18 @@ service files changed. Force a restart with
 servers were down at once: that restores embedded registry peering, because k3s
 checks for peers only at startup.
 
+## Upgrade the Longhorn engine of strict-local volumes
+
+Longhorn cannot live-upgrade an attached strict-local volume. After a Longhorn
+upgrade, run `mise run ansible-upgrade-longhorn-engine` to upgrade them to the
+default engine image. The playbook handles replicas before primaries. For each
+CloudNativePG instance, it switches over if the instance is primary, pauses
+reconciliation, deletes the pod, upgrades the detached volume and waits for the
+instance to rejoin. Rerun it after an interruption: the
+`ansible.home.arpa/longhorn-engine-upgrade` annotation on the Cluster tells it
+which volume to resume. Use `-- --check` to list the volumes without changing
+anything.
+
 ## Flash an RK1
 
 Both RK1 tasks erase eMMC and NVMe. Pass the published image as

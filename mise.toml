@@ -97,6 +97,11 @@ description = "Upgrade k3s, one server at a time"
 dir = "{{ config_root }}/ansible"
 run = "ansible-playbook playbooks/upgrade.yaml"
 
+[tasks.ansible-upgrade-longhorn-engine]
+description = "Upgrade strict-local Longhorn volumes offline, one CloudNativePG instance at a time"
+dir = "{{ config_root }}/ansible"
+run = "ansible-playbook playbooks/longhorn_engine_upgrade.yaml"
+
 [tasks.ansible-rotate-token]
 description = "Rotate the k3s token, then restart the nodes with it one server at a time"
 confirm = "Rotate the k3s token and restart every node?"

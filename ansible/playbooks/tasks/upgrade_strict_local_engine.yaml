@@ -1,0 +1,336 @@
+---
+- name: Read volume {{ engine_volume_name }}
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: Volume
+    namespace: longhorn-system
+    name: "{{ engine_volume_name }}"
+  register: engine_volume
+
+# Longhorn keeps the last PVC as history once it is unbound, marked by lastPVCRefAt.
+- name: Look up the PVC of volume {{ engine_volume_name }}
+  vars:
+    kubernetes_status: "{{ (engine_volume.resources | first).status.kubernetesStatus | default({}, true) }}"
+    current: "{{ kubernetes_status.lastPVCRefAt | default('', true) | length == 0 }}"
+  ansible.builtin.set_fact:
+    engine_volume_attached: "{{ (engine_volume.resources | first).status.state != 'detached' }}"
+    engine_namespace: "{{ kubernetes_status.namespace | default('') if current else '' }}"
+    engine_pvc_name: "{{ kubernetes_status.pvcName | default('') if current else '' }}"
+
+- name: Read PVC {{ engine_pvc_name }}
+  when:
+    - engine_namespace | length > 0
+    - engine_pvc_name | length > 0
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: PersistentVolumeClaim
+    namespace: "{{ engine_namespace }}"
+    name: "{{ engine_pvc_name }}"
+  register: engine_pvc
+
+- name: Identify the CloudNativePG instance of volume {{ engine_volume_name }}
+  vars:
+    pvc: "{{ (engine_pvc.resources | default([])) | first | default({}) }}"
+    bound: "{{ (pvc.spec | default({})).volumeName | default('') == engine_volume_name }}"
+    labels: "{{ ((pvc.metadata | default({})).labels | default({}, true)) if bound else {} }}"
+  ansible.builtin.set_fact:
+    engine_cluster: "{{ labels.get('cnpg.io/cluster', '') }}"
+    engine_instance: "{{ labels.get('cnpg.io/instanceName', '') }}"
+
+- name: Read the CloudNativePG cluster {{ engine_cluster }}
+  when: engine_cluster | length > 0
+  kubernetes.core.k8s_info: &engine_cluster_info
+    api_version: postgresql.cnpg.io/v1
+    kind: Cluster
+    namespace: "{{ engine_namespace }}"
+    name: "{{ engine_cluster }}"
+  register: engine_cnpg
+
+# An interrupted run leaves the marker and paused reconciliation behind; the pod
+# may already be gone, so it has to be recreated and reconciliation resumed.
+- name: Check for an interrupted upgrade of volume {{ engine_volume_name }}
+  vars:
+    cluster: "{{ (engine_cnpg.resources | default([])) | first | default({}) }}"
+    annotations: "{{ (cluster.metadata | default({})).annotations | default({}, true) }}"
+    resuming: >-
+      {{ annotations.get(engine_marker, '') == engine_volume_name
+         and annotations.get('cnpg.io/reconciliationLoop', '') == 'disabled' }}
+  ansible.builtin.set_fact:
+    engine_cnpg_annotations: "{{ annotations }}"
+    engine_resuming: "{{ resuming }}"
+    # Pausing every CloudNativePG volume keeps a pod that is being recreated from
+    # attaching it during the upgrade; hibernated clusters have no pods to pause.
+    engine_cnpg_flow: >-
+      {{ resuming
+         or (engine_cluster | length > 0 and annotations.get('cnpg.io/hibernation', '') != 'on') }}
+
+- name: Fail unless a running CloudNativePG instance owns volume {{ engine_volume_name }}
+  when: engine_volume_attached or engine_cnpg_flow
+  ansible.builtin.assert:
+    that:
+      - engine_cnpg.resources | default([]) | length == 1
+      - engine_instance | length > 0
+      - engine_cnpg_flow
+    fail_msg: >-
+      Volume {{ engine_volume_name }} is attached but no running CloudNativePG instance
+      uses it. Detach it and rerun.
+
+- name: Detach the CloudNativePG instance {{ engine_instance }}
+  when: engine_cnpg_flow
+  block:
+
+    # Paused reconciliation also freezes synchronous_standby_names, so synchronous
+    # replication would block writes while the instance is gone.
+    - name: Fail unless another instance can serve for {{ engine_cluster }}
+      vars:
+        spec: "{{ engine_cnpg.resources[0].spec }}"
+        synchronous: "{{ (spec.postgresql | default({}, true)).synchronous | default({}, true) }}"
+      ansible.builtin.assert:
+        that:
+          - engine_resuming or spec.instances >= 2
+          - engine_resuming or synchronous | length == 0
+          - engine_resuming or spec.minSyncReplicas | default(0) == 0
+          - engine_resuming or spec.maxSyncReplicas | default(0) == 0
+          - engine_resuming or engine_cnpg_annotations.get('cnpg.io/reconciliationLoop', '') != 'disabled'
+          - engine_cnpg_annotations.get(engine_marker, engine_volume_name) == engine_volume_name
+        fail_msg: >-
+          Cluster {{ engine_cluster }} needs at least two instances and asynchronous
+          replication, and nothing else may have paused its reconciliation.
+          If an earlier run stopped while upgrading volume
+          {{ engine_cnpg_annotations.get(engine_marker, '') or 'another volume' }}, rerun the
+          playbook; it resumes that volume first. Otherwise remove the annotation with
+          `kubectl -n {{ engine_namespace }} annotate cluster {{ engine_cluster }}
+          cnpg.io/reconciliationLoop- {{ engine_marker }}-`.
+
+    - name: Wait for a healthy cluster {{ engine_cluster }}
+      when: not engine_resuming
+      kubernetes.core.k8s_info: *engine_cluster_info
+      register: engine_cnpg
+      until: &engine_cnpg_healthy >-
+        engine_cnpg is not failed
+        and engine_cnpg.resources | length == 1
+        and engine_cnpg.resources[0].status.phase | default('') == 'Cluster in healthy state'
+        and engine_cnpg.resources[0].status.readyInstances | default(0) == engine_cnpg.resources[0].spec.instances
+      retries: "{{ 0 if ansible_check_mode else 60 }}"
+      delay: 10
+
+    - name: Switch over away from {{ engine_instance }}
+      when:
+        - not engine_resuming
+        - engine_cnpg.resources[0].status.currentPrimary == engine_instance
+        - not ansible_check_mode
+      block:
+
+        - name: Choose the instance to promote
+          ansible.builtin.set_fact:
+            engine_switchover_target: >-
+              {{ engine_cnpg.resources[0].status.instancesStatus.healthy | reject('eq', engine_instance) | first }}
+
+        - name: Promote {{ engine_switchover_target }}
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - cnpg
+              - promote
+              - --kubeconfig
+              - "{{ cluster_kubeconfig }}"
+              - --context
+              - "{{ cluster_context }}"
+              - --namespace
+              - "{{ engine_namespace }}"
+              - "{{ engine_cluster }}"
+              - "{{ engine_switchover_target }}"
+          changed_when: true
+
+        - name: Wait for the switchover to {{ engine_switchover_target }}
+          kubernetes.core.k8s_info: *engine_cluster_info
+          register: engine_cnpg
+          until: >-
+            engine_cnpg is not failed
+            and engine_cnpg.resources | length == 1
+            and engine_cnpg.resources[0].status.currentPrimary | default('') == engine_switchover_target
+            and engine_cnpg.resources[0].status.phase | default('') == 'Cluster in healthy state'
+            and engine_cnpg.resources[0].status.readyInstances | default(0) == engine_cnpg.resources[0].spec.instances
+          retries: 60
+          delay: 10
+
+    - name: Upgrade the engine with a detached {{ engine_instance }}
+      when: not ansible_check_mode
+      block:
+
+        # The operator would otherwise recreate the pod and reattach the volume at once.
+        - name: Pause the reconciliation of {{ engine_cluster }}
+          kubernetes.core.k8s:
+            api_version: postgresql.cnpg.io/v1
+            kind: Cluster
+            namespace: "{{ engine_namespace }}"
+            name: "{{ engine_cluster }}"
+            state: patched
+            definition:
+              metadata:
+                annotations: "{{ {'cnpg.io/reconciliationLoop': 'disabled', engine_marker: engine_volume_name} }}"
+
+        # A failover just before the pause could have promoted this instance.
+        - name: Read the paused cluster {{ engine_cluster }}
+          kubernetes.core.k8s_info: *engine_cluster_info
+          register: engine_cnpg
+          until: engine_cnpg is not failed
+          retries: 5
+          delay: 10
+
+        - name: Read the primary pod of {{ engine_cluster }}
+          when: engine_cnpg.resources[0].status.currentPrimary | default('') | length > 0
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Pod
+            namespace: "{{ engine_namespace }}"
+            name: "{{ engine_cnpg.resources[0].status.currentPrimary }}"
+          register: engine_primary_pod
+          until: engine_primary_pod is not failed
+          retries: 5
+          delay: 10
+
+        - name: Fail unless another ready instance is primary in {{ engine_cluster }}
+          vars:
+            status: "{{ engine_cnpg.resources[0].status }}"
+            conditions: >-
+              {{ (((engine_primary_pod.resources | default([]) | first | default({})).status
+                   | default({})).conditions | default([], true)) }}
+          ansible.builtin.assert:
+            that:
+              - status.currentPrimary | default('') not in ['', engine_instance]
+              - status.targetPrimary | default('') != engine_instance
+              - conditions | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list | length == 1
+            fail_msg: >-
+              {{ engine_instance }} is not a replica of a ready primary, so it stays up.
+              Check cluster {{ engine_cluster }} and rerun.
+
+        - name: Delete pod {{ engine_instance }}
+          kubernetes.core.k8s:
+            api_version: v1
+            kind: Pod
+            namespace: "{{ engine_namespace }}"
+            name: "{{ engine_instance }}"
+            state: absent
+            wait: true
+            wait_timeout: 300
+
+        - name: Wait for the detachment of volume {{ engine_volume_name }}
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Volume
+            namespace: longhorn-system
+            name: "{{ engine_volume_name }}"
+          register: engine_volume
+          until: engine_volume is not failed and engine_volume.resources[0].status.state == 'detached'
+          retries: 30
+          delay: 10
+
+        - &engine_upgrade
+          name: Upgrade the engine of volume {{ engine_volume_name }}
+          kubernetes.core.k8s:
+            api_version: longhorn.io/v1beta2
+            kind: Volume
+            namespace: longhorn-system
+            name: "{{ engine_volume_name }}"
+            state: patched
+            definition:
+              spec:
+                image: "{{ engine_target_image }}"
+
+        - &engine_upgrade_wait
+          name: Wait for the new engine on volume {{ engine_volume_name }}
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Volume
+            namespace: longhorn-system
+            name: "{{ engine_volume_name }}"
+          register: engine_volume
+          until: engine_volume is not failed and engine_volume.resources[0].status.currentImage == engine_target_image
+          retries: 30
+          delay: 10
+
+      # If Longhorn has not finished the offline upgrade, roll it back before the pod
+      # reattaches the volume: Longhorn would otherwise try a live upgrade of it. If
+      # that fails, reconciliation stays paused and a rerun resumes the volume.
+      always:
+
+        - name: Read the engine images of volume {{ engine_volume_name }}
+          kubernetes.core.k8s_info:
+            api_version: longhorn.io/v1beta2
+            kind: Volume
+            namespace: longhorn-system
+            name: "{{ engine_volume_name }}"
+          register: engine_volume_final
+          until: engine_volume_final is not failed
+          retries: 5
+          delay: 10
+
+        - name: Roll back the unfinished engine upgrade of volume {{ engine_volume_name }}
+          vars:
+            volume: "{{ engine_volume_final.resources[0] }}"
+          when:
+            - volume.status.currentImage | default('') | length > 0
+            - volume.spec.image != volume.status.currentImage
+          kubernetes.core.k8s:
+            api_version: longhorn.io/v1beta2
+            kind: Volume
+            namespace: longhorn-system
+            name: "{{ engine_volume_name }}"
+            state: patched
+            definition:
+              spec:
+                image: "{{ volume.status.currentImage }}"
+          register: engine_rollback
+          until: engine_rollback is not failed
+          retries: 5
+          delay: 10
+
+        - name: Resume the reconciliation of {{ engine_cluster }}
+          kubernetes.core.k8s:
+            api_version: postgresql.cnpg.io/v1
+            kind: Cluster
+            namespace: "{{ engine_namespace }}"
+            name: "{{ engine_cluster }}"
+            state: patched
+            definition:
+              metadata:
+                annotations: "{{ {'cnpg.io/reconciliationLoop': none, engine_marker: none} }}"
+          register: engine_resume
+          until: engine_resume is not failed
+          retries: 5
+          delay: 10
+
+    - name: Wait for the recreated pod {{ engine_instance }}
+      when: not ansible_check_mode
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ engine_namespace }}"
+        name: "{{ engine_instance }}"
+        wait: true
+        wait_condition:
+          type: Ready
+          status: "True"
+        wait_timeout: 600
+      register: engine_pod
+      failed_when: engine_pod is failed or engine_pod.resources | length == 0
+
+    - name: Wait for the instance to rejoin {{ engine_cluster }}
+      when: not ansible_check_mode
+      kubernetes.core.k8s_info: *engine_cluster_info
+      register: engine_cnpg
+      until: *engine_cnpg_healthy
+      retries: 60
+      delay: 10
+
+- name: Upgrade the detached volume {{ engine_volume_name }}
+  when:
+    - not engine_volume_attached
+    - not engine_cnpg_flow
+    - not ansible_check_mode
+  block:
+
+    - *engine_upgrade
+
+    - *engine_upgrade_wait
