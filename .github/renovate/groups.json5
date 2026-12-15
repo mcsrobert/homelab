@@ -32,6 +32,11 @@
       matchDepNames: ['/home-operations/flate/'],
     },
     {
+      groupName: 'Local Path Provisioner',
+      group: {commitMessageTopic: '{{{groupName}}} group'},
+      matchFileNames: ['kubernetes/apps/storage/local-path-provisioner/**'],
+    },
+    {
       groupName: 'OpenBao',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/openbao/'],
