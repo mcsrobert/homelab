@@ -17,25 +17,29 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
-  postRenderers:
-    - kustomize:
-        patches:
-          # Keep recurring-job API calls on the local node so kube-router's
-          # per-node NetworkPolicy ipset sync race cannot reject follow-up calls.
-          - target:
-              version: v1
-              kind: Service
-              name: longhorn-backend
-            patch: |
-              - op: add
-                path: /spec/internalTrafficPolicy
-                value: Local
   values:
+    networkPolicies:
+      metricsScrapeSources:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmagent
+              app.kubernetes.io/instance: victoria-metrics
+    service:
+      manager:
+        # Prefer the local node for recurring-job API calls to avoid kube-router's
+        # per-node NetworkPolicy ipset sync race while falling back during restarts.
+        trafficDistribution: PreferSameNode
     csi:
       attacherReplicaCount: 1
       provisionerReplicaCount: 1
       resizerReplicaCount: 1
       snapshotterReplicaCount: 1
+      allowControllerSecretAccess: false
+    longhornGlobalManager:
+      replicas: 2
     longhornUI:
       replicas: 1
     defaultSettings:
@@ -132,28 +136,6 @@ spec:
                     group: traefik.io
                     kind: Middleware
                     name: auth-chain
-      - apiVersion: networking.k8s.io/v1
-        kind: NetworkPolicy
-        metadata:
-          name: longhorn-vmagent-ingress
-        spec:
-          podSelector:
-            matchLabels:
-              app: longhorn-manager
-          policyTypes:
-            - Ingress
-          ingress:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: observability
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: vmagent
-                      app.kubernetes.io/instance: victoria-metrics
-              ports:
-                - protocol: TCP
-                  port: 9500
       - apiVersion: networking.k8s.io/v1
         kind: NetworkPolicy
         metadata:
