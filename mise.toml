@@ -6,7 +6,7 @@ SOPS_AGE_KEY_FILE = "{{ env.HOME }}/.config/sops/age/keys.txt"
 [tools]
 age = "1.4.0"
 ansible = { version = "15.1.0", python = "3.14" }
-"aqua:cloudnative-pg/cloudnative-pg/kubectl-cnpg" = "1.30.2"
+"aqua:cloudnative-pg/cloudnative-pg/kubectl-cnpg" = "1.31.0"
 "aqua:openbao/openbao/bao" = "2.7.3"
 flux2 = "2.10.1"
 gitleaks = "8.30.1"
