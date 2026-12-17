@@ -195,6 +195,7 @@ the tools, the Helm diff plugin and the Ansible collections.
 bash scripts/flate.sh test all --path kubernetes  # build every Flux Kustomization
 kustomize build kubernetes/apps/<ns>/<app>/app
 ansible-lint ansible/
+actionlint
 zizmor --offline .
 ```
 
@@ -202,9 +203,11 @@ zizmor --offline .
 the HTTPRoute API capability for offline validation. Use it for local builds
 and diffs too; it never decrypts SOPS files or reads OpenBao.
 
-CI on pull requests runs yamllint, markdownlint, ansible-lint, `flate test`,
-kubeconform against the rendered manifests, zizmor and gitleaks, and posts a
-`flate diff` of the affected HelmReleases and Kustomizations as a comment.
+CI on pull requests runs yamllint, markdownlint, actionlint, Renovate config
+validation, conventional commit and whitespace checks, ansible-lint,
+`flate test`, kubeconform against the rendered manifests, zizmor, gitleaks and
+unencrypted-secret checks, and posts a `flate diff` of the affected
+HelmReleases and Kustomizations as a comment.
 
 ## Git and pull requests
 
