@@ -15,9 +15,11 @@ jobs:
   changes:
     runs-on: ubuntu-26.04
     outputs:
+      actionlint: ${{ steps.filter.outputs.actionlint }}
       markdown: ${{ steps.filter.outputs.markdown }}
       markdown_config: ${{ steps.filter.outputs.markdown_config }}
       markdown_files: ${{ steps.filter.outputs.markdown_files }}
+      renovate: ${{ steps.filter.outputs.renovate }}
       yaml: ${{ steps.filter.outputs.yaml }}
       yaml_config: ${{ steps.filter.outputs.yaml_config }}
       yaml_files: ${{ steps.filter.outputs.yaml_files }}
@@ -36,17 +38,146 @@ jobs:
           filters: |
             workflow: &workflow
               - '.github/workflows/lint.yaml'
+            actionlint:
+              - *workflow
+              - '.github/workflows/**'
+              - '.github/actionlint.yaml'
+              - 'mise.toml'
             markdown:
               - added|modified: '**/*.md'
             markdown_config:
               - *workflow
               - '.markdownlint.json'
+            renovate:
+              - *workflow
+              - '.github/renovate.json5'
+              - '.github/renovate/**'
+              - 'kubernetes/apps/development/renovate-operator/jobs/renovate-job.yaml'
             yaml:
               - added|modified: '**/*.yaml'
               - added|modified: '**/*.yml'
             yaml_config:
               - *workflow
               - '.yamllint.yaml'
+
+  actionlint:
+    needs: changes
+    if: ${{ needs.changes.outputs.actionlint == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        run: |
+          version=$(sed -n 's/^actionlint = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run actionlint
+        run: actionlint
+
+  renovate-config:
+    needs: changes
+    if: ${{ needs.changes.outputs.renovate == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Renovate config
+        run: |
+          image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(renovate\/renovate:[^[:space:]]*\)/\1/p' \
+            kubernetes/apps/development/renovate-operator/jobs/renovate-job.yaml)
+          test -n "$image"
+          docker run --rm -v "$PWD:/work:ro" -w /work "$image" \
+            renovate-config-validator --strict .github/renovate.json5 .github/renovate/*.json5
+
+  commit-messages:
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check conventional commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='^(Merge |Revert "|(feat|fix|docs|style|refactor|perf|test|build|ci|chore)(!?\([A-Za-z0-9._/-]+\)!?): \S)'
+          failed=0
+          while IFS= read -r line; do
+            sha=${line%% *}
+            subject=${line#* }
+            if [[ ! "$subject" =~ $pattern ]]; then
+              echo "::error::Commit $sha does not follow conventional commits with scope: $subject"
+              failed=1
+            fi
+          done < <(git log --format='%h %s' "${BASE_SHA}..${HEAD_SHA}")
+          exit "$failed"
+
+  text-hygiene:
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check whitespace and line endings
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import subprocess
+          import sys
+
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+          out = subprocess.check_output(
+              ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", f"{base}...{head}"]
+          )
+          files = [f.decode() for f in out.split(b"\x00") if f]
+          failed = False
+
+          for path in files:
+              if os.path.islink(path) or not os.path.isfile(path):
+                  continue
+              with open(path, "rb") as fh:
+                  data = fh.read()
+              if not data or b"\x00" in data:
+                  continue
+              if b"\r" in data:
+                  print(f"::error file={path}::Contains CR/CRLF line endings")
+                  failed = True
+              if not data.endswith(b"\n"):
+                  print(f"::error file={path}::Missing trailing newline")
+                  failed = True
+              elif data.endswith(b"\n\n"):
+                  print(f"::error file={path}::Trailing blank line at end of file")
+                  failed = True
+              for idx, line in enumerate(data.split(b"\n")[:-1], start=1):
+                  if line.endswith((b" ", b"\t")):
+                      print(f"::error file={path},line={idx}::Trailing whitespace")
+                      failed = True
+
+          sys.exit(1 if failed else 0)
+          EOF
 
   markdownlint:
     needs: changes

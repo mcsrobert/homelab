@@ -49,3 +49,52 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: gitleaks git --no-banner --redact --verbose --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+
+  forbid-secrets:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install yq
+        run: |
+          version=$(sed -n 's/^yq = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64" \
+            -o "$RUNNER_TEMP/yq"
+          chmod +x "$RUNNER_TEMP/yq"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Check for unencrypted secrets
+        run: |
+          failed=0
+          while IFS= read -r -d "" file; do
+            case "$file" in
+              .sops.yaml|*/.sops.yaml) continue ;;
+              *.sops.yaml|*.sops.yml)
+                if ! out=$(yq '.sops.mac == null' "$file"); then
+                  echo "::error file=$file::Failed to parse YAML with yq"
+                  failed=1
+                elif grep -qx true <<< "$out"; then
+                  echo "::error file=$file::Unencrypted SOPS file"
+                  failed=1
+                fi
+                ;;
+              *)
+                if grep -qE '^[[:space:]]*-?[[:space:]]*kind:[[:space:]]*["'\'']?Secret["'\'']?([[:space:]]|$)' "$file"; then
+                  if ! out=$(yq '.kind == "Secret" and .sops.mac == null' "$file"); then
+                    echo "::error file=$file::Failed to parse YAML with yq"
+                    failed=1
+                  elif grep -qx true <<< "$out"; then
+                    echo "::error file=$file::Unencrypted Kubernetes Secret"
+                    failed=1
+                  fi
+                fi
+                ;;
+            esac
+          done < <(git ls-files -z -- '*.yaml' '*.yml')
+          exit "$failed"
