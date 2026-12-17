@@ -38,6 +38,16 @@
       separateMultipleMinor: true,
     },
     {
+      description: 'Refresh major upgrades weekly because all minors of the new major share one PR',
+      matchPackageNames: [
+        'ghcr.io/grafana-community/helm-charts/grafana',
+        'ghcr.io/traefik/helm/traefik',
+      ],
+      matchUpdateTypes: ['major'],
+      schedule: ['on friday after 02:00 and before 04:00'],
+      updateNotScheduled: false,
+    },
+    {
       description: 'Frequent patches: update weekly, so the soak can finish',
       matchDepNames: [
         'helmfile',
