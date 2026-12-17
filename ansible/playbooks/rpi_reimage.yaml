@@ -157,7 +157,7 @@
         fail_msg: >-
           {{ inventory_hostname }} is NotReady without the {{ rpi_drained_marker }} marker. Bring
           it back and rerun, or remove the node manually and run
-          `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+          `mise run ansible:site -- --limit {{ inventory_hostname }}`.
 
     - name: Fail unless Longhorn limits default disks to labeled nodes
       ansible.builtin.assert:
@@ -563,7 +563,7 @@
         that: not rpi_k3s_binary.stat.exists
         fail_msg: >-
           /usr/local/bin/k3s already exists on {{ inventory_hostname }}. Flash a fresh image
-          before continuing, or run `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+          before continuing, or run `mise run ansible:site -- --limit {{ inventory_hostname }}`.
 
     - name: Wait for NTP to synchronise the system clock
       ansible.builtin.command: timedatectl show -p NTPSynchronized --value
@@ -592,7 +592,7 @@
           - (rpi_longhorn_disk_setting_recheck.resources | default([]) | first | default({})).value | default('') == 'true'
         fail_msg: >-
           Longhorn setting create-default-disk-labeled-nodes changed from true during the flash pause.
-          Restore it before running `mise run ansible-site -- --limit {{ inventory_hostname }}`.
+          Restore it before running `mise run ansible:site -- --limit {{ inventory_hostname }}`.
 
 - name: Rejoin the Raspberry Pi
   ansible.builtin.import_playbook: ./site.yaml

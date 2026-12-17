@@ -31,18 +31,18 @@ zizmor = "1.33.1"
 [hooks]
 postinstall = """
 echo "${MISE_INSTALLED_TOOLS:-[]}" | jq -e 'any(.[]; .name == "ansible" or .name == "python")' >/dev/null || exit 0
-mise run ansible-install-collections || echo "warning: ansible-install-collections failed; rerun it manually" >&2
+mise run ansible:install-collections || echo "warning: ansible:install-collections failed; rerun it manually" >&2
 """
 
 [tasks.workspace-setup]
 description = "Setup workspace"
-depends = ["helm-install-diff-plugin", "ansible-install-collections"]
+depends = ["helm:install-diff-plugin", "ansible:install-collections"]
 
-[tasks.t3-code-codex-login]
+[tasks."t3-code:codex-login"]
 description = "Sign in to Codex in the T3 Code pod"
 run = "kubectl exec -n development -it deployment/t3-code -c t3-code -- codex login --device-auth"
 
-[tasks.t3-code-pair]
+[tasks."t3-code:pair"]
 description = "Generate a one-time pairing code for the T3 Code server"
 shell = "bash -euo pipefail -c"
 run = '''
@@ -50,7 +50,7 @@ kubectl exec -n development deployment/t3-code -c t3-code -- /opt/t3-code/bin/t3
   jq -er '.credential | select(type == "string" and length > 0)'
 '''
 
-[tasks.openbao-login]
+[tasks."openbao:login"]
 description = "Sign in to OpenBao with LDAP"
 quiet = true
 raw = true
@@ -72,7 +72,7 @@ printf '%s' "$token" | bao login -
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
 
-[tasks.ansible-install-collections]
+[tasks."ansible:install-collections"]
 description = "Install Ansible dependencies and collections"
 dir = "{{ config_root }}/ansible"
 run = """
@@ -80,22 +80,22 @@ uv pip install --python "$(mise where ansible)/ansible/bin/python" --requirement
 ansible-galaxy collection install --requirements-file requirements.yml
 """
 
-[tasks.ansible-site]
+[tasks."ansible:site"]
 description = "Configure the nodes and install k3s, restarting one server at a time"
 dir = "{{ config_root }}/ansible"
 run = "ansible-playbook playbooks/site.yaml"
 
-[tasks.ansible-upgrade-os]
+[tasks."ansible:upgrade-os"]
 description = "Upgrade OS packages one node at a time, rebooting for a new kernel"
 dir = "{{ config_root }}/ansible"
 run = "ansible-playbook playbooks/apt_upgrade.yaml"
 
-[tasks.ansible-upgrade-k3s]
+[tasks."ansible:upgrade-k3s"]
 description = "Upgrade k3s, one server at a time"
 dir = "{{ config_root }}/ansible"
 run = "ansible-playbook playbooks/upgrade.yaml"
 
-[tasks.ansible-rotate-token]
+[tasks."ansible:rotate-token"]
 description = "Rotate the k3s token, then restart the nodes with it one server at a time"
 confirm = "Rotate the k3s token and restart every node?"
 dir = "{{ config_root }}/ansible"
@@ -104,7 +104,7 @@ run = """
 set -euo pipefail
 
 if [ $# -gt 0 ]; then
-  echo "ansible-rotate-token takes no arguments" >&2
+  echo "ansible:rotate-token takes no arguments" >&2
   exit 1
 fi
 
@@ -137,18 +137,18 @@ fi
 
 if ! ansible-playbook playbooks/k3s.yaml; then
   echo "The servers use the new token now. Commit ansible/$file," >&2
-  echo "fix the failure and run mise run ansible-site." >&2
+  echo "fix the failure and run mise run ansible:site." >&2
   exit 1
 fi
 
 echo "Token rotated. Commit ansible/$file."
 """
 
-[tasks.ansible-test-filters]
+[tasks."ansible:test-filters"]
 description = "Test Ansible filter plugins without a cluster"
 run = "python3 -m unittest discover -s ansible/tests -p 'test_*.py'"
 
-[tasks.ansible-flash-rk1]
+[tasks."ansible:flash-rk1"]
 description = "Flash an RK1 that is out of the cluster through the BMC and move its root to NVMe"
 confirm = "Erase the eMMC and NVMe of this RK1?"
 dir = "{{ config_root }}/ansible"
@@ -165,7 +165,7 @@ eval "set -- ${usage_ansible_args:-}"
 exec scripts/rk1-playbook.sh flash "$usage_node" "$usage_image" "$@"
 '''
 
-[tasks.ansible-reimage-rk1]
+[tasks."ansible:reimage-rk1"]
 description = "Take an RK1 server out of the cluster, reinstall it through the BMC and rejoin it"
 confirm = "Take this RK1 out of the cluster, erase its eMMC and NVMe and rejoin it?"
 dir = "{{ config_root }}/ansible"
@@ -182,7 +182,7 @@ eval "set -- ${usage_ansible_args:-}"
 exec scripts/rk1-playbook.sh reimage "$usage_node" "$usage_image" "$@"
 '''
 
-[tasks.ansible-reimage-rpi]
+[tasks."ansible:reimage-rpi"]
 description = "Take the Raspberry Pi agent out of the cluster, pause to flash its USB drive and rejoin it"
 confirm = "Take raspberrypi out of the cluster and wait for a fresh OS image?"
 raw = true
@@ -209,11 +209,11 @@ done
 ansible-playbook playbooks/rpi_reimage.yaml "$@" --limit raspberrypi
 '''
 
-[tasks.armbian-build]
+[tasks."armbian:build"]
 description = "Build the Armbian image for the RK1 nodes (compile.sh options after --)"
 run = "armbian/build.sh"
 
-[tasks.helm-install-diff-plugin]
+[tasks."helm:install-diff-plugin"]
 description = "Install or upgrade Helm diff plugin"
 run = """
 if helm plugin list | grep -q '^diff[[:space:]]'; then
@@ -223,10 +223,10 @@ else
 fi
 """
 
-[tasks.flux-bootstrap]
+[tasks."flux:bootstrap"]
 description = "Install Flux and create a secret with the SOPS key"
 confirm = "Bootstrap Flux on the current kube context?"
-depends = ["helm-install-diff-plugin"]
+depends = ["helm:install-diff-plugin"]
 run = """
 kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply --server-side --filename -
 

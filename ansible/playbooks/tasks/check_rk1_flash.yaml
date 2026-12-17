@@ -21,7 +21,7 @@
 - name: Require a raw RK1 image from armbian/build.sh
   ansible.builtin.assert:
     that: rk1_image | default('') | realpath | basename is match('^.*_Turing-rk1_.*\.img$')
-    fail_msg: Pass the *_Turing-rk1_*.img image that `mise run armbian-build` links to, or a ghcr.io reference to a published one.
+    fail_msg: Pass the *_Turing-rk1_*.img image that `mise run armbian:build` links to, or a ghcr.io reference to a published one.
 
 - name: Read the image and its checksum
   delegate_to: localhost

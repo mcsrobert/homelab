@@ -1,5 +1,5 @@
 ---
-# Run via mise run ansible-rotate-token to persist the token before rotation and restart all nodes.
+# Run via mise run ansible:rotate-token to persist the token before rotation and restart all nodes.
 - name: Validate fixed k3s token
   ansible.builtin.import_playbook: ./validate-token.yaml
 
@@ -22,7 +22,7 @@
           - token is search('::server:')
           - old_token is search('::server:')
           - token.split('::server:') | first == old_token.split('::server:') | first
-        fail_msg: Run this playbook through `mise run ansible-rotate-token`.
+        fail_msg: Run this playbook through `mise run ansible:rotate-token`.
 
     # --new-token takes only the passphrase. The stored token includes the CA hash prefix.
     - name: Rotate the server token
