@@ -16,7 +16,7 @@ Armbian's first login is skipped, because it needs passwords.
 To build the image on a Mac with Docker running:
 
 ```sh
-mise run armbian-build
+mise run armbian:build
 ```
 
 armbian/build needs Homebrew's `bash` (5.x, first on `PATH`) and `coreutils`,

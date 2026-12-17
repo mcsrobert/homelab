@@ -36,7 +36,7 @@
         fail_msg: >-
           {{ inventory_hostname }} or its address {{ ansible_host }} is still a Kubernetes or
           Longhorn node. Take it out of the cluster first with
-          `mise run ansible-reimage-rk1 {{ inventory_hostname }} <image>`.
+          `mise run ansible:reimage-rk1 {{ inventory_hostname }} <image>`.
 
     - name: Check that etcd has only the other servers as members
       ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
