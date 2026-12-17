@@ -188,13 +188,14 @@ structure. Good references:
 
 ## Validation
 
-Run `mise run workspace-setup` once per checkout. It installs the tools and the
-git hooks, which lint on commit and run `flate test` and `ansible-lint` on push.
+Run `mise install` and `mise run workspace-setup` once per checkout to install
+the tools, the Helm diff plugin and the Ansible collections.
 
 ```sh
-pre-commit run --all-files                  # all commit-stage hooks
 bash scripts/flate.sh test all --path kubernetes  # build every Flux Kustomization
 kustomize build kubernetes/apps/<ns>/<app>/app
+ansible-lint ansible/
+zizmor --offline .
 ```
 
 `scripts/flate.sh` supplies dummy domain, email and Flux Web OAuth values and
@@ -215,7 +216,7 @@ kubeconform against the rendered manifests, zizmor and gitleaks, and posts a
 - Commit messages are conventional commits with a scope, matching the
   history, such as `fix(habitica-mongodb): use double quotes` or
   `feat(kyverno): audit pods for images without tag and digest`. The scope is
-  usually the app. The `commit-msg` hook rejects anything else.
+  usually the app.
 - Squash minor follow-up edits into the commit they amend. Distinct changes,
   such as a fix and a small feature, can stay separate commits in one PR.
 - Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md).

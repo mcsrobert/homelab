@@ -33,7 +33,6 @@ jobs:
               - 'kubernetes/**'
               - 'scripts/flate.sh'
               - '.github/workflows/flate.yaml'
-              - '.pre-commit-config.yaml'
               - 'mise.toml'
 
   flate-test:

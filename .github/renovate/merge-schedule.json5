@@ -42,7 +42,6 @@
       matchDepNames: [
         'helmfile',
         'renovate/renovate',
-        'renovatebot/pre-commit-hooks',
         'uv',
       ],
       schedule: ['on friday after 02:00 and before 04:00'],

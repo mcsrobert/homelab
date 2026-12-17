@@ -8,7 +8,6 @@ area/ci:
   - changed-files:
       - any-glob-to-any-file:
           - .github/workflows/**
-          - .pre-commit-config.yaml
           - .yamllint.yaml
           - .markdownlint.json
           - .github/zizmor.yml
