@@ -46,6 +46,12 @@ run = "kubectl exec -n development -it deployment/t3-code -c t3-code -- codex lo
 description = "Generate a one-time pairing code for the T3 Code server"
 shell = "bash -euo pipefail -c"
 run = '''
+if domain=$(kubectl exec -n development deployment/t3-code -c tailscale -- tailscale status --json |
+  jq -er '.CertDomains[0] | select(type == "string" and length > 0)'); then
+  echo "T3 Code: https://$domain"
+else
+  echo "Could not read the T3 Code Tailscale address" >&2
+fi
 kubectl exec -n development deployment/t3-code -c t3-code -- /opt/t3-code/bin/t3 auth pairing create --ttl 5m --json |
   jq -er '.credential | select(type == "string" and length > 0)'
 '''
