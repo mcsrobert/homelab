@@ -50,8 +50,8 @@ worktree installs into the home and applies only there. On startup,
 [`entrypoint.sh`](./entrypoint.sh) prunes any home copy whose version matches
 an image-baked install so it cannot shadow the baked tool.
 
-Python, Ansible, SOPS, pre-commit and other tools outside the baseline are
-installed by `mise install` in the checkout.
+Python, Ansible, SOPS and other tools outside the baseline are installed by
+`mise install` in the checkout.
 
 ## Runtime defaults
 

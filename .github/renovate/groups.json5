@@ -27,11 +27,6 @@
       matchDepNames: ['/home-operations/flate/'],
     },
     {
-      groupName: 'markdownlint-cli2',
-      group: {commitMessageTopic: '{{{groupName}}} group'},
-      matchDepNames: ['/markdownlint-cli2/'],
-    },
-    {
       groupName: 'OpenBao',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/openbao/'],
@@ -50,14 +45,6 @@
       groupName: 'T3 Code tools',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchFileNames: ['containers/t3-code/**'],
-    },
-    {
-      groupName: 'Renovate',
-      group: {commitMessageTopic: '{{{groupName}}} group'},
-      matchPackageNames: [
-        'renovate/renovate',
-        'renovatebot/pre-commit-hooks',
-      ],
     },
   ]
 }

@@ -15,7 +15,6 @@
     'github>mcsrobert/homelab//.github/renovate/exceptions.json5',
     ':dependencyDashboard',
     ':disableRateLimiting',
-    ':enablePreCommit',
   ],
   timezone: 'Europe/Amsterdam',
   dependencyDashboard: {
@@ -50,12 +49,11 @@
       matchFileNames: [
         'mise.toml',
         'ansible/requirements.{txt,yml,yaml}',
-        '.pre-commit-config.yaml',
         '.github/workflows/**',
         'scripts/**',
       ],
       // These groups also update deployed components.
-      matchJsonata: ['$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao", "Renovate"])'],
+      matchJsonata: ['$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao"])'],
       semanticCommitType: 'chore',
       addLabels: ['kind/chore'],
     },

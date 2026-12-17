@@ -20,9 +20,7 @@ kubectl = "1.37.3"
 kustomize = "5.8.3"
 oras = "1.4.0"
 "pipx:ansible-lint" = "26.11.1"
-pre-commit = "4.7.0"
-# The ansible-lint pre-commit hook needs python3.14 on PATH to build its environment.
-python = ["3.15.3", "3.14.10"]
+python = "3.15.3"
 shellcheck = "0.12.0"
 sops = "3.13.3"
 uv = "0.13.10"
@@ -38,7 +36,6 @@ mise run ansible-install-collections || echo "warning: ansible-install-collectio
 [tasks.workspace-setup]
 description = "Setup workspace"
 depends = ["helm-install-diff-plugin", "ansible-install-collections"]
-run = "pre-commit install"
 
 [tasks.t3-code-codex-login]
 description = "Sign in to Codex in the T3 Code pod"
