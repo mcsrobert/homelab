@@ -220,8 +220,11 @@ HelmReleases and Kustomizations as a comment.
   history, such as `fix(habitica-mongodb): use double quotes` or
   `feat(kyverno): audit pods for images without tag and digest`. The scope is
   usually the app.
-- Squash minor follow-up edits into the commit they amend. Distinct changes,
-  such as a fix and a small feature, can stay separate commits in one PR.
+- Keep PRs small. Split work into separate PRs when the parts can land and be
+  reviewed on their own, such as a refactor before the feature that uses it or
+  one app per PR. Combine changes only when they cannot land apart.
+- Squash minor follow-up edits into the commit they amend. Distinct changes
+  belong in separate PRs; within a PR, keep them as separate commits.
 - Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 - When a PR resolves a tracked issue, create a formal GitHub link to the issue
   through the Development sidebar or a closing keyword such as `Closes #123`
