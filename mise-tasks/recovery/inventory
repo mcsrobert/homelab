@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# MISE description="List claims, Longhorn targets and backups, optionally filtered by volume or namespace/claim"
+import argparse
+import json
+import subprocess
+
+
+def original_claim(backup):
+    for section in ("status", "spec"):
+        labels = backup.get(section, {}).get("labels") or {}
+        try:
+            mapping = json.loads(labels.get("KubernetesStatus"))
+        except (ValueError, TypeError):
+            continue
+        if isinstance(mapping, dict) and all(
+            isinstance(mapping.get(key), str) and mapping[key]
+            for key in ("namespace", "pvcName")
+        ):
+            return f"{mapping['namespace']}/{mapping['pvcName']}"
+    return "-"
+
+
+def claims(items, selection=None):
+    rows = []
+    for item in items:
+        metadata = item["metadata"]
+        spec = item.get("spec", {})
+        volume = spec.get("volumeName") or "-"
+        if selection and selection not in (
+            volume,
+            f"{metadata['namespace']}/{metadata['name']}",
+        ):
+            continue
+        rows.append(
+            (
+                metadata["namespace"],
+                metadata["name"],
+                volume,
+                spec.get("storageClassName") or "-",
+            )
+        )
+    return sorted(rows)
+
+
+def generations(backups, selection=None):
+    rows = []
+    for backup in backups:
+        status = backup.get("status", {})
+        claim = original_claim(backup)
+        if selection and selection not in (status.get("volumeName"), claim):
+            continue
+        rows.append(
+            (
+                status.get("backupTargetName") or "-",
+                status.get("volumeName") or "-",
+                claim,
+                backup["metadata"]["name"],
+                status.get("state") or "-",
+                status.get("snapshotCreatedAt") or "-",
+                status.get("backupCreatedAt") or "-",
+            )
+        )
+    return sorted(
+        rows, key=lambda row: (row[0], row[1], row[5] == "-", row[5], row[3])
+    )
+
+
+def table(header, rows):
+    rows = [header, *rows]
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    for row in rows:
+        print(
+            "  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip()
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "selection", nargs="?", help="Volume or historical namespace/claim"
+    )
+    args = parser.parse_args()
+    context = subprocess.check_output(
+        ["kubectl", "config", "current-context"], text=True
+    ).strip()
+    get = ["kubectl", "--context", context, "get"]
+    print(f"Context: {context}\n\nPersistent volume claims")
+    pvcs = json.loads(
+        subprocess.check_output([*get, "pvc", "--all-namespaces", "-o", "json"])
+    )
+    table(
+        ("NAMESPACE", "CLAIM", "VOLUME", "CLASS"),
+        claims(pvcs["items"], args.selection),
+    )
+    get.extend(["-n", "longhorn-system"])
+    print("\nBackup targets", flush=True)
+    subprocess.run(
+        [
+            *get,
+            "backuptargets.longhorn.io",
+            "-o",
+            "custom-columns=TARGET:.metadata.name,AVAILABLE:.status.available,LAST-SYNC:.status.lastSyncedAt",
+        ],
+        check=True,
+    )
+    backups = json.loads(
+        subprocess.check_output([*get, "backups.longhorn.io", "-o", "json"])
+    )
+    print(
+        "\nLonghorn backups (historical claims, oldest snapshot first per target and volume)"
+    )
+    table(
+        (
+            "TARGET",
+            "VOLUME",
+            "ORIGINAL-CLAIM",
+            "BACKUP",
+            "STATE",
+            "SNAPSHOT-TIME",
+            "BACKUP-TIME",
+        ),
+        generations(backups["items"], args.selection),
+    )
+
+
+if __name__ == "__main__":
+    main()
