@@ -225,7 +225,9 @@ HelmReleases and Kustomizations as a comment.
   one app per PR. Combine changes only when they cannot land apart.
 - Squash minor follow-up edits into the commit they amend. Distinct changes
   belong in separate PRs; within a PR, keep them as separate commits.
-- Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
+- Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md)
+  and keep it current as the diff changes. Distinguish what the user asked
+  for from choices you made. A sentence per section can be enough.
 - When a PR resolves a tracked issue, create a formal GitHub link to the issue
   through the Development sidebar or a closing keyword such as `Closes #123`
   in the PR description. This also applies to existing Renovate PRs that fix

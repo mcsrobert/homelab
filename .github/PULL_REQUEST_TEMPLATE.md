@@ -1,32 +1,40 @@
 <!-- markdownlint-disable MD041 -->
 
-## Summary
+<!-- This repo is public. Redact secrets, private addresses and personal
+details throughout. A sentence per section can be enough. -->
 
-<!-- What changes and why. For a fix, include the evidence: the error, alert,
-log line or metric that shows the problem. -->
+## Problem or goal
+
+<!-- What is wrong or missing? For a fix, show the log line, alert or metric
+that demonstrates it. Link any related issue or PR this depends on. -->
+
+## What changes
+
+<!-- What will happen after deployment, and how does the change achieve it?
+Call out rollout effects such as restarts, downtime or changed access. -->
+
+## Why this approach
+
+<!-- Separate the request from your decisions. What constraint or evidence
+drove the choice? Explain any trade-off and flag assumptions to confirm.
+Link upstream docs for behavior you configure or say none apply. -->
+
+## Verification
+
+<!-- What did you check and observe? For example, which part of the rendered
+diff confirms the intended behavior? Say what remains untested and how to
+tell after rollout whether it worked. -->
 
 ## Manual steps
 
-<!-- Anything Flux will not do by itself, as a checklist with one box per
-action, in order: OpenBao secrets to create (path and keys), data migrations,
-Ansible playbooks to run. Replace "None" if there are manual steps. Include
-**Before merging** and **After merging** headings only when they have steps.
-Put commands in a code block under their step. Keep rollback instructions as
-text below the checklist. -->
+<!-- Write "None" or list what Flux won't do as an ordered checklist, one box
+per action. Use **Before merging** and **After merging** only where needed.
+Include migrations and Ansible playbooks. For OpenBao, list paths and key
+names only. Put commands in code blocks under their steps. -->
 
-None
+## Rollback
 
-## Revertability
-
-<!-- Keep the change safe to undo with `git revert` whenever possible. If
-reverting would not restore the previous state, say why and how to roll back:
-data or schema migrations, deleted volumes or databases, rotated or removed
-secrets and keys, irreversible upgrades. Write "Revertable" otherwise. -->
-
-Revertable
-
-## Upstream docs
-
-<!-- Link the upstream documentation for any application behavior this PR
-configures or changes, such as an OIDC integration, a chart value or a feature
-flag. Write "n/a" if none. -->
+<!-- Start with **Revert sufficient** or **Revert insufficient**. Explain
+what a revert PR would leave behind or fail to recover and how to address
+it, especially for migrations, deleted volumes or databases, key rotations
+and irreversible upgrades. -->
