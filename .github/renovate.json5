@@ -48,6 +48,7 @@
       description: 'Classify development tooling updates as chores',
       matchFileNames: [
         'mise.toml',
+        'mise-tasks/**',
         'ansible/requirements.{txt,yml,yaml}',
         '.github/workflows/**',
         'scripts/**',
