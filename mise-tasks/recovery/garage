@@ -1,0 +1,239 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["pyyaml==6.0.3"]
+# ///
+# MISE description="Render scratch Garage from a local volume or a completed off-site Job"
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+
+def preflight(get, nas, backup, offsite):
+    if offsite:
+        if not re.fullmatch("backup-[a-z0-9-]+", backup):
+            raise SystemExit("Invalid backup ID")
+        job = get("job", "drill-meta", "-n", "recovery")
+        pvc = get("pvc", "drill-meta", "-n", "recovery")
+        for obj in (job, pvc):
+            if obj["metadata"].get("annotations", {}).get("recovery.home.arpa/backup") != backup:
+                raise SystemExit("Backup ID mismatch")
+        if not any(
+            c["type"] == "Complete" and c["status"] == "True"
+            for c in job["status"].get("conditions", [])
+        ):
+            raise SystemExit("Restore Job incomplete")
+        if (
+            pvc["spec"]["storageClassName"] != "longhorn-no-backup"
+            or pvc["status"]["phase"] != "Bound"
+        ):
+            raise SystemExit("Expected a bound scratch claim")
+        print(f"Verify snapshot in recovery Job drill-meta logs for {backup}", file=sys.stderr)
+        return
+    volume = get("volumes.longhorn.io", "drill-meta", "-n", "longhorn-system")
+    snapshot = volume["metadata"].get("annotations", {}).get("recovery.home.arpa/snapshot")
+    status = volume["status"]
+    url = volume["spec"].get("fromBackup", "")
+    if not (
+        snapshot
+        and status["state"] == "detached"
+        and status.get("restoreRequired") is False
+        and url == f"nfs://{nas}:/volume1/longhorn?backup={backup}&volume=garage-meta"
+    ):
+        raise SystemExit("Expected a detached drill-meta restore from the local Garage backup")
+    if any(
+        pv["spec"].get("csi", {}).get("volumeHandle") == "drill-meta" for pv in get("pv")["items"]
+    ):
+        raise SystemExit("Volume already bound to a PV")
+    if get("namespace", "recovery", "--ignore-not-found"):
+        raise SystemExit("Use a fresh recovery namespace")
+    print(f"Index snapshot: {snapshot}", file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", choices=["default", "offsite"])
+    parser.add_argument("backup_id")
+    args = parser.parse_args()
+    if not re.fullmatch("backup-[a-z0-9-]+", args.backup_id):
+        parser.error("Invalid backup ID")
+    (app,) = Path("kubernetes/apps").glob("*/garage/app/helm-release.yaml")
+    container = yaml.safe_load(app.read_text())["spec"]["values"]["controllers"]["garage"][
+        "containers"
+    ]["garage"]
+    image = container["image"]["repository"] + ":" + container["image"]["tag"]
+    nas = yaml.safe_load(Path("kubernetes/meta/settings/cluster-settings.yaml").read_text())[
+        "data"
+    ]["NAS_IP"]
+    context = subprocess.check_output(["kubectl", "config", "current-context"], text=True).strip()
+    print(f"Context: {context}, Garage: {image}", file=sys.stderr)
+
+    def get(*args):
+        return json.loads(
+            subprocess.check_output(["kubectl", "--context", context, "get", *args, "-o", "json"])
+            or b"null"
+        )
+
+    preflight(get, nas, args.backup_id, args.source == "offsite")
+    backup = args.backup_id if args.source == "offsite" else ""
+    import shlex
+
+    print(
+        "After review only:",
+        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
+        file=sys.stderr,
+    )
+    items = []
+
+    def add(kind, name, spec=None, api="v1", **fields):
+        metadata = {"name": name}
+        if kind not in ("Namespace", "PersistentVolume"):
+            metadata["namespace"] = "recovery"
+        if spec is not None:
+            fields["spec"] = spec
+        items.append(dict(apiVersion=api, kind=kind, metadata=metadata, **fields))
+
+    if not backup:
+        add("Namespace", "recovery")
+    labels = {"app": "drill-garage"}
+    add(
+        "NetworkPolicy",
+        "garage",
+        {
+            "podSelector": {"matchLabels": labels},
+            "policyTypes": ["Ingress", "Egress"],
+            "egress": [],
+            "ingress": [
+                {
+                    "from": [{"podSelector": {"matchLabels": {"cnpg.io/cluster": "drill-db"}}}],
+                    "ports": [{"port": 3900}],
+                }
+            ],
+        },
+        "networking.k8s.io/v1",
+    )
+    if not backup:
+        storage = {"storageClassName": "longhorn-no-backup", "accessModes": ["ReadWriteOnce"]}
+        add(
+            "PersistentVolume",
+            "drill-meta",
+            dict(
+                **storage,
+                capacity={"storage": "1Gi"},
+                persistentVolumeReclaimPolicy="Retain",
+                claimRef={"name": "drill-meta", "namespace": "recovery"},
+                csi={
+                    "driver": "driver.longhorn.io",
+                    "volumeHandle": "drill-meta",
+                    "fsType": "ext4",
+                },
+            ),
+        )
+        add(
+            "PersistentVolumeClaim",
+            "drill-meta",
+            dict(**storage, volumeName="drill-meta", resources={"requests": {"storage": "1Gi"}}),
+        )
+    add(
+        "ExternalSecret",
+        "region",
+        {
+            "secretStoreRef": {"kind": "ClusterSecretStore", "name": "openbao"},
+            "data": [
+                {"secretKey": "region", "remoteRef": {"key": "garage", "property": "S3_REGION"}}
+            ],
+        },
+        "external-secrets.io/v1",
+    )
+    check = Path("scripts/recovery/check_garage.py").read_text()
+    common = {
+        "securityContext": {
+            "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True,
+            "capabilities": {"drop": ["ALL"]},
+        },
+        "resources": {"requests": {"cpu": "25m", "memory": "64Mi"}, "limits": {"memory": "512Mi"}},
+    }
+    mounts = [{"name": "meta", "mountPath": "/meta"}, {"name": "config", "mountPath": "/config"}]
+    check_image = "docker.io/library/python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
+    pod = {
+        "automountServiceAccountToken": False,
+        "restartPolicy": "Never",
+        "securityContext": {
+            "runAsNonRoot": True,
+            "runAsUser": 7000,
+            "runAsGroup": 65538,
+            "fsGroup": 65538,
+            "seccompProfile": {"type": "RuntimeDefault"},
+        },
+        "affinity": {
+            "nodeAffinity": {
+                "requiredDuringSchedulingIgnoredDuringExecution": {
+                    "nodeSelectorTerms": [
+                        {
+                            "matchExpressions": [
+                                {
+                                    "key": "kubernetes.io/hostname",
+                                    "operator": "NotIn",
+                                    "values": ["raspberrypi"],
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        "volumes": [
+            {"name": "meta", "persistentVolumeClaim": {"claimName": "drill-meta"}},
+            {"name": "config", "emptyDir": {"medium": "Memory"}},
+            {"name": "blocks", "nfs": {"server": nas, "path": "/volume1/recovery/garage"}},
+        ],
+        "initContainers": [
+            dict(
+                **common,
+                name="check",
+                image=check_image,
+                command=["python", "-c", check, backup],
+                volumeMounts=mounts,
+                env=[
+                    {
+                        "name": "REGION",
+                        "valueFrom": {"secretKeyRef": {"name": "region", "key": "region"}},
+                    }
+                ],
+            )
+        ],
+        "containers": [
+            dict(
+                **common,
+                name="garage",
+                image=image,
+                command=["/garage"],
+                args=["-c", "/config/garage.toml", "server"],
+                readinessProbe={"tcpSocket": {"port": 3900}},
+                volumeMounts=mounts + [{"name": "blocks", "mountPath": "/data"}],
+            )
+        ],
+    }
+    if backup:
+        mounts[0]["subPath"] = "meta"
+        pod["initContainers"][0]["volumeMounts"] = mounts + [
+            {
+                "name": "meta",
+                "mountPath": "/generation.json",
+                "subPath": "generation.json",
+                "readOnly": True,
+            }
+        ]
+    add("Pod", "garage", pod)
+    items[-1]["metadata"]["labels"] = labels
+    add("Service", "garage", {"selector": labels, "ports": [{"port": 3900}]})
+    print(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
