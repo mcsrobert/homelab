@@ -9,6 +9,8 @@ permissions:
 env:
   # renovate: datasource=pypi depName=yamllint
   YAMLLINT_VERSION: 1.38.0
+  # renovate: datasource=pypi depName=pyyaml versioning=pep440
+  PYYAML_VERSION: 6.0.3
 
 jobs:
 
@@ -239,7 +241,7 @@ jobs:
 
       - name: Install recovery test dependency
         if: hashFiles('scripts/recovery/test_*.py') != ''
-        run: python3 -m pip install --target "${RUNNER_TEMP}/recovery" PyYAML==6.0.3
+        run: python3 -m pip install --target "${RUNNER_TEMP}/recovery" "PyYAML==${PYYAML_VERSION}"
 
       - name: Run offline recovery tests
         if: hashFiles('scripts/recovery/test_*.py') != ''

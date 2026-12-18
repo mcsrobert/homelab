@@ -12,6 +12,7 @@
         '!kubernetes',
         '!kubernetes/kubernetes',
         '!longhorn',
+        '!docker.io/longhornio/longhorn-engine',
         '!ghcr.io/tensorchord/cloudnative-vectorchord',
       ],
       automerge: true,
