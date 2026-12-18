@@ -2,6 +2,21 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   customManagers: [
     {
+      description: 'Update PyYAML in Python recovery tasks and their CI environment',
+      customType: 'regex',
+      managerFilePatterns: ['/^(mise-tasks/recovery/[^/]+|[.]github/workflows/lint[.]yaml)$/'],
+      matchStrings: ['[Pp][Yy][Yy][Aa][Mm][Ll]==(?<currentValue>[0-9.]+)'],
+      depNameTemplate: 'PyYAML',
+      datasourceTemplate: 'pypi',
+    },
+    {
+      description: 'Update the Garage recovery check image and digest',
+      customType: 'regex',
+      managerFilePatterns: ['/^mise-tasks/recovery/garage$/'],
+      matchStrings: ['(?<depName>docker[.]io/[a-z0-9/-]+):(?<currentValue>[a-zA-Z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})'],
+      datasourceTemplate: 'docker',
+    },
+    {
       description: 'Update annotated dependencies',
       customType: 'regex',
       managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/', '/\\.sh$/'],
