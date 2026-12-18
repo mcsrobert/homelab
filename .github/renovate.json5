@@ -37,6 +37,9 @@
   'helm-values': {
     managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/'],
   },
+  pep723: {
+    managerFilePatterns: ['/^mise-tasks/recovery/[^/]+$/'],
+  },
   packageRules: [
     {
       description: 'Pin docker images from helm-values',
@@ -48,6 +51,7 @@
       description: 'Classify development tooling updates as chores',
       matchFileNames: [
         'mise.toml',
+        'mise-tasks/**',
         'ansible/requirements.{txt,yml,yaml}',
         '.github/workflows/**',
         'scripts/**',

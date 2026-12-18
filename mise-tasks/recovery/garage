@@ -159,7 +159,9 @@ def main():
         "resources": {"requests": {"cpu": "25m", "memory": "64Mi"}, "limits": {"memory": "512Mi"}},
     }
     mounts = [{"name": "meta", "mountPath": "/meta"}, {"name": "config", "mountPath": "/config"}]
-    check_image = "docker.io/library/python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
+    # renovate: datasource=docker depName=docker.io/library/python versioning=docker
+    check_tag = "3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
+    check_image = f"docker.io/library/python:{check_tag}"
     pod = {
         "automountServiceAccountToken": False,
         "restartPolicy": "Never",
