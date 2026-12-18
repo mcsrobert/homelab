@@ -118,7 +118,7 @@ spec:
     vmsingle:
       enabled: true
       spec:
-        retentionPeriod: 90d
+        retentionPeriod: 180d
         storage:
           storageClassName: longhorn-no-backup-double-replication
           accessModes:
