@@ -1,0 +1,141 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["pyyaml==6.0.3"]
+# ///
+# MISE description="Render an isolated Immich restore for a Barman backup ID"
+import argparse
+import ipaddress
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import yaml
+
+
+def api_rules(slices):
+    rules = []
+    for item in slices:
+        if item["addressType"] not in ("IPv4", "IPv6"):
+            continue
+        peers = [
+            {"ipBlock": {"cidr": str(ipaddress.ip_network(address))}}
+            for endpoint in item["endpoints"]
+            for address in endpoint["addresses"]
+        ]
+        for port in item.get("ports", []):
+            if peers and port.get("name") == "https" and port.get("port"):
+                rules.append({"to": peers, "ports": [{"port": port["port"]}]})
+    if not rules:
+        raise SystemExit("Missing Kubernetes API endpoints")
+    return rules
+
+
+def render(source, backup, get):
+    def load(name, kind):
+        obj = yaml.safe_load((source / f"{name}.yaml").read_text())
+        if obj["kind"] != kind:
+            raise SystemExit(f"Expected {kind} in {name}.yaml")
+        obj["metadata"]["namespace"] = "recovery"
+        return obj
+
+    secret = load("external-secret", "ExternalSecret")
+    store = load("object-store", "ObjectStore")
+    cluster = load("cluster", "Cluster")
+    spec = cluster["spec"]
+    storage = spec["storage"]["storageClass"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", storage):
+        raise SystemExit("Invalid storage class")
+    (plugin,) = [
+        entry
+        for entry in spec["plugins"]
+        if entry["name"] == "barman-cloud.cloudnative-pg.io"
+    ]
+    server = plugin["parameters"].get("serverName") or cluster["metadata"]["name"]
+    print(
+        f"PostgreSQL: {spec['imageName']}, storage: {storage}, archive: {server}",
+        file=sys.stderr,
+    )
+    if not get("storageclass", storage):
+        raise SystemExit("Missing storage class")
+    endpoints = get(
+        "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes"
+    )
+    for kind, name in [
+        ("clusters.postgresql.cnpg.io", "drill-db"),
+        ("objectstores.barmancloud.cnpg.io", "drill-store"),
+        ("externalsecrets.external-secrets.io", secret["metadata"]["name"]),
+    ]:
+        if get(kind, name, "-n", "recovery", "--ignore-not-found"):
+            raise SystemExit(f"Existing recovery resource: {name}")
+    claims = get("pvc", "-n", "recovery")
+    if any(
+        item["metadata"]["name"].startswith("drill-db-") for item in claims["items"]
+    ):
+        raise SystemExit("Existing recovery database claim")
+    policy = yaml.safe_load(Path("scripts/recovery/cnpg-policy.yaml").read_text())
+    policy["spec"]["egress"][:0] = api_rules(endpoints["items"])
+    store["metadata"]["name"] = "drill-store"
+    store["spec"]["configuration"]["endpointURL"] = (
+        "http://garage.recovery.svc.cluster.local:3900"
+    )
+    store["spec"].pop("retentionPolicy", None)
+    cluster["metadata"]["name"] = "drill-db"
+    spec["instances"] = 1
+    spec["enablePDB"] = False
+    spec.pop("plugins", None)
+    spec.pop("monitoring", None)
+    spec["bootstrap"] = {
+        "recovery": {"source": "scratch", "recoveryTarget": {"backupID": backup}}
+    }
+    spec["externalClusters"] = [
+        {
+            "name": "scratch",
+            "plugin": {
+                "name": "barman-cloud.cloudnative-pg.io",
+                "parameters": {
+                    "barmanObjectName": "drill-store",
+                    "serverName": server,
+                },
+            },
+        }
+    ]
+    return {
+        "apiVersion": "v1",
+        "kind": "List",
+        "items": [policy, secret, store, cluster],
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("backup_id")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
+        parser.error("Expected YYYYMMDDTHHMMSS")
+    context = subprocess.check_output(
+        ["kubectl", "config", "current-context"], text=True
+    ).strip()
+
+    def get(*args):
+        return json.loads(
+            subprocess.check_output(
+                ["kubectl", "--context", context, "get", *args, "-o", "json"]
+            )
+            or b"null"
+        )
+
+    import shlex
+
+    print(
+        "After review only:",
+        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
+        file=sys.stderr,
+    )
+    print(
+        json.dumps(
+            render(Path("kubernetes/apps/default/immich/cnpg"), args.backup_id, get),
+            indent=2,
+        )
+    )
