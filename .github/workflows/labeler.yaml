@@ -10,7 +10,6 @@ permissions: {}
 
 jobs:
   labeler:
-    if: ${{ !startsWith(github.head_ref, 'renovate/') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
