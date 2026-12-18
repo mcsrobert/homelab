@@ -1,0 +1,187 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["pyyaml==6.0.3"]
+# ///
+# MISE description="Render a local or off-site Garage metadata restore"
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import yaml
+
+ROOT = Path("scripts/recovery")
+
+
+def staged(store):
+    rows = {}
+    for path in store.glob("backupstore/volumes/*/*/garage-meta/backups/backup_*.cfg"):
+        try:
+            cfg = json.loads(path.read_text())
+            if not cfg.get("CreatedTime"):
+                continue
+            name = cfg["Name"]
+            stamp = cfg["SnapshotCreatedAt"]
+            datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+            size = int(cfg["Size"])
+        except (KeyError, TypeError, ValueError):
+            raise SystemExit(f"Unreadable backup config {path}")
+        if (
+            not re.fullmatch("backup-[a-z0-9-]+", name)
+            or path.name != f"backup_{name}.cfg"
+            or cfg.get("VolumeName") != "garage-meta"
+            or name in rows
+        ):
+            raise SystemExit(f"Unexpected or duplicate backup in {path}")
+        rows[name] = (stamp, size)
+    if not rows:
+        raise SystemExit("No completed garage-meta backups in staged store")
+    return rows
+
+
+def offsite(nas, backup, snapshot):
+    job = yaml.safe_load((ROOT / "offsite-job.yaml").read_text())
+    job["metadata"]["annotations"] = {"recovery.home.arpa/backup": backup}
+    pod = job["spec"]["template"]["spec"]
+    pod["volumes"][0]["nfs"]["server"] = nas
+    pod["containers"][0]["command"] = [
+        "python3",
+        "-c",
+        (ROOT / "extract.py").read_text(),
+        backup,
+        snapshot,
+    ]
+    claim = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": job["metadata"],
+        "spec": {
+            "storageClassName": "longhorn-no-backup",
+            "accessModes": ["ReadWriteOnce"],
+            "resources": {"requests": {"storage": "2Gi"}},
+        },
+    }
+    namespace = {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {"name": "recovery"},
+    }
+    return {"apiVersion": "v1", "kind": "List", "items": [namespace, claim, job]}
+
+
+def local(get, nas, backup):
+    url = f"nfs://{nas}:/volume1/longhorn"
+    target = get("backuptargets.longhorn.io", "default")
+    if (
+        target["status"]["available"] is not True
+        or target["spec"]["backupTargetURL"] != url
+    ):
+        raise SystemExit("Default target unavailable or unexpected")
+    if get("volumes.longhorn.io", "drill-meta", "--ignore-not-found"):
+        raise SystemExit("drill-meta already exists")
+    status = get("backups.longhorn.io", backup)["status"]
+    expected = {
+        "state": "Completed",
+        "volumeName": "garage-meta",
+        "backupTargetName": "default",
+        "volumeSize": "1073741824",
+        "url": f"{url}?backup={backup}&volume=garage-meta",
+    }
+    if (
+        any(status.get(k) != v for k, v in expected.items())
+        or status.get("volumeBackingImageName")
+        or not status.get("snapshotCreatedAt")
+    ):
+        raise SystemExit(
+            "Expected a completed 1 GiB garage-meta backup from the default store"
+        )
+    return {
+        "apiVersion": "longhorn.io/v1beta2",
+        "kind": "Volume",
+        "metadata": {
+            "name": "drill-meta",
+            "namespace": "longhorn-system",
+            "annotations": {"recovery.home.arpa/snapshot": status["snapshotCreatedAt"]},
+        },
+        "spec": {
+            "fromBackup": status["url"],
+            "backupTargetName": "default",
+            "size": status["volumeSize"],
+            "frontend": "blockdev",
+            "dataEngine": "v1",
+            "numberOfReplicas": 1,
+            "accessMode": "rwo",
+            "restoreVolumeRecurringJob": "disabled",
+        },
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", choices=["default", "offsite", "list"])
+    parser.add_argument("backup", nargs="?")
+    parser.add_argument("--store", type=Path)
+    args = parser.parse_args()
+    if args.source == "default" and args.store:
+        parser.error("Staged stores require offsite mode")
+    if args.source != "default":
+        if not args.store:
+            parser.error("--store must point to the mounted copy")
+        rows = staged(args.store)
+        if args.source == "list":
+            if args.backup:
+                parser.error("list takes no backup ID")
+            print("BACKUP SNAPSHOT-UTC SIZE-BYTES")
+            for name, (stamp, size) in sorted(rows.items(), key=lambda entry: entry[1]):
+                print(name, stamp, size)
+            sys.exit()
+        if args.backup not in rows:
+            parser.error("Backup missing from staged store")
+        snapshot = rows[args.backup][0]
+        print(f"Staged backup: {args.backup} snapshot: {snapshot}", file=sys.stderr)
+    if not re.fullmatch("backup-[a-z0-9-]+", args.backup or ""):
+        parser.error("Invalid backup ID")
+    context = subprocess.check_output(
+        ["kubectl", "config", "current-context"], text=True
+    ).strip()
+    print(f"Context: {context}", file=sys.stderr)
+
+    def get(*args):
+        return json.loads(
+            subprocess.check_output(
+                [
+                    "kubectl",
+                    "--context",
+                    context,
+                    "-n",
+                    "longhorn-system",
+                    "get",
+                    *args,
+                    "-o",
+                    "json",
+                ]
+            )
+            or b"null"
+        )
+
+    if get("namespace", "recovery", "--ignore-not-found"):
+        raise SystemExit("Use a fresh recovery namespace")
+    nas = yaml.safe_load(
+        Path("kubernetes/meta/settings/cluster-settings.yaml").read_text()
+    )["data"]["NAS_IP"]
+    result = (
+        offsite(nas, args.backup, snapshot)
+        if args.source == "offsite"
+        else local(get, nas, args.backup)
+    )
+    import shlex
+
+    print(
+        "After review only:",
+        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
+        file=sys.stderr,
+    )
+    print(json.dumps(result, indent=2))
