@@ -19,6 +19,13 @@ was chosen.
   content, or the values behind an `ExternalSecret`.
 - Do not bump image, chart or GitHub Action versions by hand unless asked.
   Renovate manages them.
+- Keep related things close together when the tooling allows it, rather
+  than in a central file that lists them by path. An app's alerts,
+  NetworkPolicies and Falco exceptions live in its directory. A version pin
+  gets a `# renovate: datasource=<datasource> depName=<name>` comment on the
+  line above it. When a pin does not fit the annotation manager in
+  `.github/renovate/custom-managers.json5`, extend that manager instead of
+  adding one for a single file. Keep only what many parts share central.
 - Default to no comments. Add a brief comment only when surprising behavior
   would otherwise be easy to misread. Keep tool directives.
 - Add documentation only when the user asks or when an obscure behavior or
