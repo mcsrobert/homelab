@@ -1,19 +1,19 @@
 # The exporter uses this epoch with rewrite-timestamp to keep unchanged layer digests stable.
 ARG SOURCE_DATE_EPOCH=0
 
-FROM docker.io/library/node:26.15.0@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS build
+FROM docker.io/library/node:26.15.1@sha256:f7efbd697621b9f37c18767f5e02f116b2301818fb967b56ee7c049fa5d64be4 AS build
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 # renovate: datasource=github-release-attachments depName=pingdotgg/t3code
-ARG T3CODE_VERSION=v0.1.15
-ARG T3CODE_SHA256=e7dc5bb8d5fd0059fbca314810fd12e5e42b65f4222514059e6cd1b8c4670015
+ARG T3CODE_VERSION=v0.1.16
+ARG T3CODE_SHA256=44663d582c950774ef9fb1507349d96102dd3e71f5b728a88e20acf67b447c04
 # renovate: datasource=github-release-attachments depName=jdx/mise
-ARG MISE_VERSION=v2026.12.6
-ARG MISE_SHA256=1ce80ad2b79f13e322c33ae25ecb221b1951fc25c85d5c52a19d05d5d6772395
+ARG MISE_VERSION=v2026.12.11
+ARG MISE_SHA256=c24e812a8f39eddf46f8587f4713e9cff0cbde0803227f68d7928bf0f6267235
 # renovate: datasource=github-release-attachments depName=cli/cli
-ARG GH_VERSION=v2.107.0
-ARG GH_SHA256=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f
+ARG GH_VERSION=v2.108.0
+ARG GH_SHA256=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
 ARG MISE_TOOLS="kubectl flux2 helm kustomize jq yq kubeconform github:home-operations/flate"
 
 WORKDIR /download
@@ -58,7 +58,7 @@ RUN stray=$(find node_modules -mindepth 1 -maxdepth 1 ! -name @openai ! -name @a
 
 RUN chmod -R a+rX,go-w /opt/t3-code /etc/mise
 
-FROM docker.io/library/node:26.15.0@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff
+FROM docker.io/library/node:26.15.1@sha256:f7efbd697621b9f37c18767f5e02f116b2301818fb967b56ee7c049fa5d64be4
 
 # Chromium runtime libraries and fonts for T3 Code preview browser and screenshots.
 RUN apt-get update \
