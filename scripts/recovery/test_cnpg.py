@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 import yaml
 
-render = runpy.run_path("mise-tasks/recovery/cnpg")["render"]
+import repo
+
+render = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/cnpg"))["render"]
 
 
 class DatabaseTest(unittest.TestCase):
@@ -13,7 +15,7 @@ class DatabaseTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.source = Path(tmp.name) / "cnpg"
-        shutil.copytree("kubernetes/apps/default/immich/cnpg", self.source)
+        shutil.copytree(repo.component("immich", "cnpg"), self.source)
         self.resources = {
             "storageclass": {"kind": "StorageClass"},
             "pvc": {"items": []},
@@ -34,7 +36,19 @@ class DatabaseTest(unittest.TestCase):
         )["items"]
 
     def test_isolation(self):
-        _, _, store, cluster = self.plan()
+        policy, _, store, cluster = self.plan()
+        namespaces = {
+            peer["podSelector"]["matchLabels"].get("app.kubernetes.io/name"): peer.get(
+                "namespaceSelector"
+            )
+            for rule in policy["spec"]["ingress"]
+            for peer in rule["from"]
+        }
+        self.assertEqual(
+            namespaces.pop("cloudnative-pg"),
+            {"matchLabels": {"kubernetes.io/metadata.name": repo.operator_namespace()}},
+        )
+        self.assertEqual(set(namespaces.values()), {None})
         spec = cluster["spec"]
         self.assertFalse(spec["enablePDB"])
         self.assertNotIn("plugins", spec)

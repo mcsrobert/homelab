@@ -1,17 +1,19 @@
 # Start a scratch Garage
 
-Prepare a disposable writable copy of the matching Garage blocks at
-`/volume1/recovery/garage` on the configured NAS. Verify the export contains
-the expected blocks, is independent of production and permits UID 7000 and
-GID 65538. Use the same generation as the restored drill-meta volume.
+Prepare a disposable writable copy of the matching Garage blocks in a
+`recovery/` directory next to the production share, such as
+`/volume1/recovery/garage`. Verify the export contains the expected blocks,
+is independent of production and permits the UID and GID in Garage's pod
+`securityContext`. Use the same generation as the restored drill-meta volume.
 Confirm NetworkPolicy enforcement and the OpenBao store are operational.
 
 Preserve hidden marker files. Compare the printed index snapshot time with
 the block copy time before creation. Stop if the blocks predate the index
 or the copies came from different Hyper Backup versions. Record the printed
 image digest and check compatibility with the original Garage version.
-The scratch configuration uses Garage defaults for compression, metadata
-snapshots and fsync. Garage modifies both scratch copies.
+The scratch configuration copies production's storage settings from
+Garage's `garage.toml` and replaces its RPC secret and addresses. Garage
+modifies both scratch copies.
 Repeat staging and the Longhorn restore for pristine copies.
 
 For a native restore run `mise run recovery:garage default BACKUP_ID`.

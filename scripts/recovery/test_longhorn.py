@@ -4,7 +4,9 @@ import runpy
 import tempfile
 import unittest
 
-task = runpy.run_path("mise-tasks/recovery/longhorn")
+import repo
+
+task = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/longhorn"))
 
 
 class LonghornTest(unittest.TestCase):
@@ -23,16 +25,39 @@ class LonghornTest(unittest.TestCase):
             (directory / "backup_backup-a.cfg").write_text(json.dumps(cfg))
             (directory / "backup_backup-b.cfg").write_text("{}")
             self.assertEqual(
-                task["staged"](store), {"backup-a": (cfg["SnapshotCreatedAt"], 42)}
+                task["staged"](store, "garage-meta"), {"backup-a": (cfg["SnapshotCreatedAt"], 42)}
             )
             (directory / "backup_backup-b.cfg").write_text(json.dumps(cfg))
             with self.assertRaises(SystemExit):
-                task["staged"](store)
+                task["staged"](store, "garage-meta")
             incomplete = {**cfg, "Name": "backup-b"}
             del incomplete["Size"]
             (directory / "backup_backup-b.cfg").write_text(json.dumps(incomplete))
             with self.assertRaisesRegex(SystemExit, "Unreadable"):
-                task["staged"](store)
+                task["staged"](store, "garage-meta")
+            with self.assertRaisesRegex(SystemExit, "No completed"):
+                task["staged"](store, "other")
+
+    def test_offsite(self):
+        ids = {"runAsUser": 7000, "runAsGroup": 7001, "fsGroup": 7001}
+        target = {"server": "nas", "path": "/volume1/longhorn"}
+        garage = {"volume": "garage-meta", "size": 1536 * 2**20, "ids": ids}
+        namespace, claim, job = task["offsite"](target, garage, "backup-a", "stamp")["items"]
+        self.assertEqual(namespace["metadata"]["name"], "recovery")
+        self.assertEqual(claim["spec"]["storageClassName"], "longhorn-no-backup")
+        self.assertEqual(claim["spec"]["resources"]["requests"]["storage"], "3Gi")
+        pod = job["spec"]["template"]["spec"]
+        self.assertLessEqual(ids.items(), pod["securityContext"].items())
+        volumes = {volume["name"]: volume for volume in pod["volumes"]}
+        self.assertEqual(volumes["work"]["emptyDir"]["sizeLimit"], "4608Mi")
+        self.assertEqual(
+            volumes["store"]["nfs"], {"server": "nas", "path": "/volume1/recovery/longhorn"}
+        )
+        container = pod["containers"][0]
+        self.assertEqual(container["resources"]["requests"]["ephemeral-storage"], "4608Mi")
+        self.assertEqual(
+            container["command"][3:], ["backup-a", "stamp", "garage-meta", str(1536 * 2**20)]
+        )
 
     def test_local(self):
         url = "nfs://nas:/volume1/longhorn"
@@ -54,13 +79,19 @@ class LonghornTest(unittest.TestCase):
         }
 
         def render():
-            return task["local"](lambda kind, *args: objects[kind], "nas", "backup-a")
+            return task["local"](
+                lambda kind, *args: objects[kind],
+                {"url": url},
+                {"volume": "garage-meta", "size": 2**30},
+                "backup-a",
+            )
 
         self.assertEqual(render()["spec"]["fromBackup"], status["url"])
         for key, value in [
             ("state", "Pending"),
             ("backupTargetName", "other"),
             ("url", "wrong"),
+            ("volumeSize", "2147483648"),
         ]:
             original = status[key]
             status[key] = value

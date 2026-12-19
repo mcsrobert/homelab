@@ -5,18 +5,18 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-backup, expected = sys.argv[1:]
+backup, expected, volume, size = sys.argv[1:]
 
 if Path.cwd() != Path("/work") or not re.fullmatch("backup-[a-z0-9-]+", backup):
     raise SystemExit("Expected a backup ID and scratch working directory")
 dest = Path("/out/meta")
 dest.mkdir()
-url = f"vfs:///store?backup={backup}&volume=garage-meta"
+url = f"vfs:///store?backup={backup}&volume={volume}"
 info = json.loads(subprocess.check_output(["longhorn", "backup", "inspect", url]))
 if (
     info["Name"] != backup
-    or info["VolumeName"] != "garage-meta"
-    or info["VolumeSize"] != "1073741824"
+    or info["VolumeName"] != volume
+    or info["VolumeSize"] != size
     or info.get("VolumeBackingImageName")
 ):
     raise SystemExit("Unexpected backup metadata")
@@ -38,7 +38,7 @@ subprocess.run(
     ],
     check=True,
 )
-if Path("meta.raw").stat().st_size != 2**30:
+if Path("meta.raw").stat().st_size != int(size):
     raise SystemExit("Unexpected image size")
 repair = subprocess.run(["/usr/sbin/e2fsck", "-p", "meta.raw"])
 if repair.returncode != 1:

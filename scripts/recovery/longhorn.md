@@ -26,8 +26,10 @@ volume. Require completed restore and detached state before binding it.
 ## Hetzner backup
 
 1. Restore one locked Hyper Backup version. Export a disposable copy of
-   the Longhorn store as `/volume1/recovery/longhorn`. Its root must contain
-   `backupstore/`. Allow UID 7000 and GID 65538 to create restore locks.
+   the Longhorn store in a `recovery/` directory next to the backup target,
+   such as `/volume1/recovery/longhorn`. Its root must contain
+   `backupstore/`. Allow the UID and GID in Garage's pod `securityContext`
+   to create restore locks.
    Never point this export at the production store. Keep the matching
    Garage blocks separate. No second cluster or BackupTarget is needed.
 2. Mount that same export read-only on the workstation as STORE.
