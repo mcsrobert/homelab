@@ -26,6 +26,12 @@ spec:
               - longhorn-manage
               - /usr/local/sbin/longhorn-manager
             - - longhorn-system
+              - longhorn-global-manager-
+              - docker.io/longhornio/longhorn-manager
+              - longhorn-global-manager
+              - longhorn-manage
+              - /usr/local/sbin/longhorn-manager
+            - - longhorn-system
               - longhorn-csi-plugin-
               - docker.io/longhornio/longhorn-manager
               - longhorn-csi-plugin
