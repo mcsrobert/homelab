@@ -64,10 +64,17 @@ if __name__ == "__main__":
         import runpy
 
         backup = "backup-1234567890abcdef"
-        job = runpy.run_path("mise-tasks/recovery/longhorn")["offsite"](
-            "fixture", backup, "2026-12-18T00:37:55Z"
+        task = runpy.run_path("mise-tasks/recovery/longhorn")
+        garage = {**task["repo"].garage(), "volume": "garage-meta", "size": 2**30}
+        job = task["offsite"](
+            {"server": "fixture", "path": "/volume1/longhorn"},
+            garage,
+            backup,
+            "2026-12-18T00:37:55Z",
         )["items"][-1]
-        container = job["spec"]["template"]["spec"]["containers"][0]
+        pod = job["spec"]["template"]["spec"]
+        container = pod["containers"][0]
+        ids = pod["securityContext"]
         with tempfile.TemporaryDirectory() as d:
             script = Path(d) / "extract.py"
             script.write_text(container["command"][2])
@@ -79,7 +86,7 @@ if __name__ == "__main__":
                     "--network",
                     "none",
                     "--user",
-                    "7000:65538",
+                    f"{ids['runAsUser']}:{ids['runAsGroup']}",
                     "--read-only",
                     "--cap-drop",
                     "ALL",

@@ -14,18 +14,11 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 7000
-        runAsGroup: 65538
-        fsGroup: 65538
         seccompProfile:
           type: RuntimeDefault
       volumes:
-        - name: store
-          nfs:
-            path: /volume1/recovery/longhorn
         - name: work
-          emptyDir:
-            sizeLimit: 3Gi
+          emptyDir: {}
         - name: out
           persistentVolumeClaim:
             claimName: drill-meta
@@ -43,7 +36,6 @@ spec:
             requests:
               cpu: 100m
               memory: 256Mi
-              ephemeral-storage: 3Gi
             limits:
               memory: 1Gi
           volumeMounts:

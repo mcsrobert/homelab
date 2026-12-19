@@ -14,10 +14,7 @@ spec:
     - Egress
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: database
-          podSelector:
+        - podSelector:
             matchLabels:
               app.kubernetes.io/name: cloudnative-pg
       ports:

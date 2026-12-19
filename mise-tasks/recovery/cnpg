@@ -13,6 +13,9 @@ import sys
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
+import repo
+
 
 def api_rules(slices):
     rules = []
@@ -74,7 +77,16 @@ def render(source, backup, get):
         item["metadata"]["name"].startswith("drill-db-") for item in claims["items"]
     ):
         raise SystemExit("Existing recovery database claim")
-    policy = yaml.safe_load(Path("scripts/recovery/cnpg-policy.yaml").read_text())
+    policy = yaml.safe_load((repo.ROOT / "scripts/recovery/cnpg-policy.yaml").read_text())
+    (operator,) = [
+        peer
+        for rule in policy["spec"]["ingress"]
+        for peer in rule["from"]
+        if peer["podSelector"]["matchLabels"].get("app.kubernetes.io/name") == "cloudnative-pg"
+    ]
+    operator["namespaceSelector"] = {
+        "matchLabels": {"kubernetes.io/metadata.name": repo.operator_namespace()}
+    }
     policy["spec"]["egress"][:0] = api_rules(endpoints["items"])
     store["metadata"]["name"] = "drill-store"
     store["spec"]["configuration"]["endpointURL"] = (
@@ -135,7 +147,7 @@ if __name__ == "__main__":
     )
     print(
         json.dumps(
-            render(Path("kubernetes/apps/default/immich/cnpg"), args.backup_id, get),
+            render(repo.component("immich", "cnpg"), args.backup_id, get),
             indent=2,
         )
     )

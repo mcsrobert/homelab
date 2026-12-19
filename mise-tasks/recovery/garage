@@ -10,10 +10,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
+import repo
+
+SCRATCH_CLASS = "longhorn-no-backup"
 
 
-def preflight(get, nas, backup, offsite):
+def preflight(get, target, source, backup, offsite):
     if offsite:
         if not re.fullmatch("backup-[a-z0-9-]+", backup):
             raise SystemExit("Invalid backup ID")
@@ -28,7 +31,7 @@ def preflight(get, nas, backup, offsite):
         ):
             raise SystemExit("Restore Job incomplete")
         if (
-            pvc["spec"]["storageClassName"] != "longhorn-no-backup"
+            pvc["spec"]["storageClassName"] != SCRATCH_CLASS
             or pvc["status"]["phase"] != "Bound"
         ):
             raise SystemExit("Expected a bound scratch claim")
@@ -42,7 +45,7 @@ def preflight(get, nas, backup, offsite):
         snapshot
         and status["state"] == "detached"
         and status.get("restoreRequired") is False
-        and url == f"nfs://{nas}:/volume1/longhorn?backup={backup}&volume=garage-meta"
+        and url == f"{target}?backup={backup}&volume={source}"
     ):
         raise SystemExit("Expected a detached drill-meta restore from the local Garage backup")
     if any(
@@ -61,14 +64,9 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch("backup-[a-z0-9-]+", args.backup_id):
         parser.error("Invalid backup ID")
-    (app,) = Path("kubernetes/apps").glob("*/garage/app/helm-release.yaml")
-    container = yaml.safe_load(app.read_text())["spec"]["values"]["controllers"]["garage"][
-        "containers"
-    ]["garage"]
-    image = container["image"]["repository"] + ":" + container["image"]["tag"]
-    nas = yaml.safe_load(Path("kubernetes/meta/settings/cluster-settings.yaml").read_text())[
-        "data"
-    ]["NAS_IP"]
+    garage = repo.garage()
+    config = garage["config"]
+    image = garage["image"]
     context = subprocess.check_output(["kubectl", "config", "current-context"], text=True).strip()
     print(f"Context: {context}, Garage: {image}", file=sys.stderr)
 
@@ -78,7 +76,13 @@ def main():
             or b"null"
         )
 
-    preflight(get, nas, args.backup_id, args.source == "offsite")
+    preflight(
+        get,
+        repo.backup_target()["url"],
+        garage["volume"],
+        args.backup_id,
+        args.source == "offsite",
+    )
     backup = args.backup_id if args.source == "offsite" else ""
     import shlex
 
@@ -117,13 +121,14 @@ def main():
         "networking.k8s.io/v1",
     )
     if not backup:
-        storage = {"storageClassName": "longhorn-no-backup", "accessModes": ["ReadWriteOnce"]}
+        storage = {"storageClassName": SCRATCH_CLASS, "accessModes": ["ReadWriteOnce"]}
+        capacity = repo.quantity(garage["size"])
         add(
             "PersistentVolume",
             "drill-meta",
             dict(
                 **storage,
-                capacity={"storage": "1Gi"},
+                capacity={"storage": capacity},
                 persistentVolumeReclaimPolicy="Retain",
                 claimRef={"name": "drill-meta", "namespace": "recovery"},
                 csi={
@@ -136,7 +141,7 @@ def main():
         add(
             "PersistentVolumeClaim",
             "drill-meta",
-            dict(**storage, volumeName="drill-meta", resources={"requests": {"storage": "1Gi"}}),
+            dict(**storage, volumeName="drill-meta", resources={"requests": {"storage": capacity}}),
         )
     add(
         "ExternalSecret",
@@ -149,7 +154,7 @@ def main():
         },
         "external-secrets.io/v1",
     )
-    check = Path("scripts/recovery/check_garage.py").read_text()
+    check = (repo.ROOT / "scripts/recovery/check_garage.py").read_text()
     common = {
         "securityContext": {
             "allowPrivilegeEscalation": False,
@@ -158,7 +163,10 @@ def main():
         },
         "resources": {"requests": {"cpu": "25m", "memory": "64Mi"}, "limits": {"memory": "512Mi"}},
     }
-    mounts = [{"name": "meta", "mountPath": "/meta"}, {"name": "config", "mountPath": "/config"}]
+    mounts = [
+        {"name": "meta", "mountPath": config["metadata_dir"]},
+        {"name": "config", "mountPath": "/config"},
+    ]
     # renovate: datasource=docker depName=docker.io/library/python versioning=docker
     check_tag = "3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
     check_image = f"docker.io/library/python:{check_tag}"
@@ -167,39 +175,20 @@ def main():
         "restartPolicy": "Never",
         "securityContext": {
             "runAsNonRoot": True,
-            "runAsUser": 7000,
-            "runAsGroup": 65538,
-            "fsGroup": 65538,
+            **garage["ids"],
             "seccompProfile": {"type": "RuntimeDefault"},
-        },
-        "affinity": {
-            "nodeAffinity": {
-                "requiredDuringSchedulingIgnoredDuringExecution": {
-                    "nodeSelectorTerms": [
-                        {
-                            "matchExpressions": [
-                                {
-                                    "key": "kubernetes.io/hostname",
-                                    "operator": "NotIn",
-                                    "values": ["raspberrypi"],
-                                }
-                            ]
-                        }
-                    ]
-                }
-            }
         },
         "volumes": [
             {"name": "meta", "persistentVolumeClaim": {"claimName": "drill-meta"}},
             {"name": "config", "emptyDir": {"medium": "Memory"}},
-            {"name": "blocks", "nfs": {"server": nas, "path": "/volume1/recovery/garage"}},
+            {"name": "blocks", "nfs": garage["blocks"]},
         ],
         "initContainers": [
             dict(
                 **common,
                 name="check",
                 image=check_image,
-                command=["python", "-c", check, backup],
+                command=["python", "-c", check, backup, json.dumps(config)],
                 volumeMounts=mounts,
                 env=[
                     {
@@ -217,10 +206,12 @@ def main():
                 command=["/garage"],
                 args=["-c", "/config/garage.toml", "server"],
                 readinessProbe={"tcpSocket": {"port": 3900}},
-                volumeMounts=mounts + [{"name": "blocks", "mountPath": "/data"}],
+                volumeMounts=mounts + [{"name": "blocks", "mountPath": config["data_dir"]}],
             )
         ],
     }
+    if garage["affinity"]:
+        pod["affinity"] = garage["affinity"]
     if backup:
         mounts[0]["subPath"] = "meta"
         pod["initContainers"][0]["volumeMounts"] = mounts + [

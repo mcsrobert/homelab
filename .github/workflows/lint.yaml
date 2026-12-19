@@ -55,7 +55,11 @@ jobs:
               - *workflow
               - 'mise-tasks/recovery/**'
               - 'scripts/recovery/**'
-              - 'kubernetes/apps/default/immich/cnpg/**'
+              - 'kubernetes/apps/*/cloudnative-pg/ks.yaml'
+              - 'kubernetes/apps/*/garage/app/**'
+              - 'kubernetes/apps/*/immich/cnpg/**'
+              - 'kubernetes/apps/*/longhorn/app/helm-release.yaml'
+              - 'kubernetes/meta/settings/cluster-settings.yaml'
             renovate:
               - *workflow
               - '.github/renovate.json5'
