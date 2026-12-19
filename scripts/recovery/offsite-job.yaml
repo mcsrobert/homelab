@@ -31,7 +31,7 @@ spec:
             claimName: drill-meta
       containers:
         - name: restore
-          image: docker.io/longhornio/longhorn-engine:v1.12.2@sha256:e197456e5e302558f41fcb055567cea8cad778938821760ef92bdcb649e30427
+          image: docker.io/longhornio/longhorn-engine:v1.13.1@sha256:292e7aedc43c47c5a8d2625b8ec84287cce455c1d864c8a869d0a10b38d0342d
           workingDir: /work
           securityContext:
             readOnlyRootFilesystem: true
