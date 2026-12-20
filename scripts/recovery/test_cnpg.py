@@ -37,6 +37,10 @@ class DatabaseTest(unittest.TestCase):
         )["items"]
 
     def test_isolation(self):
+        path = self.source / "cluster.yaml"
+        source = yaml.safe_load(path.read_text())
+        source["spec"].update(primaryUpdateMethod="switchover", primaryUpdateStrategy="supervised")
+        path.write_text(yaml.safe_dump(source))
         policy, _, store, cluster = self.plan()
         namespaces = {
             peer["podSelector"]["matchLabels"].get("app.kubernetes.io/name"): peer.get(
@@ -51,6 +55,9 @@ class DatabaseTest(unittest.TestCase):
         )
         self.assertEqual(set(namespaces.values()), {None})
         spec = cluster["spec"]
+        self.assertEqual(spec["instances"], 1)
+        self.assertNotIn("primaryUpdateMethod", spec)
+        self.assertNotIn("primaryUpdateStrategy", spec)
         self.assertFalse(spec["enablePDB"])
         self.assertNotIn("plugins", spec)
         self.assertNotIn("retentionPolicy", store["spec"])
