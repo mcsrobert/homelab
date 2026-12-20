@@ -1,20 +1,22 @@
 # Recovery inventory
 
-Start by identifying the lost data and the surviving copy. This inventory covers
-the cluster's PVCs and NAS mounts as of December 2026. A configured job alone
-does not establish that a restore works.
+Start by identifying the lost data and the surviving copy.
+A configured job alone does not establish that a restore works.
 
 ## Where the data lives
 
-| Workload | Recovery source |
-| --- | --- |
-| Authelia, LLDAP, Mealie, Vaultwarden | Longhorn volume backups |
-| Home Assistant, Mosquitto, Ring MQTT, Zigbee2MQTT | Longhorn volume backups |
-| Bazarr, Gluetun, Jellyfin, Prowlarr, qBittorrent, Radarr, Sonarr | Longhorn for configuration and state, NAS media share for files including downloads |
-| Habitica MongoDB, OpenBao | Longhorn backups of dynamically provisioned volumes. Verify database recovery separately |
-| Garage | Longhorn volume `garage-meta` and NAS share `garage` together |
-| Immich | PostgreSQL base backup and WAL in Garage, original files on the NAS share `immich` |
-| Maddy, T3 Code, VictoriaLogs, VictoriaMetrics | Claims use no-backup classes. Plan for loss of local state and metrics or log history |
+Run `mise run recovery:inventory` for live claims, storage classes and
+Longhorn backup schedules. In the BACKUP column, `none` means no recurring
+backup applies and `-` means no matching Longhorn volume.
+
+The task lists claims only. Data outside them:
+
+- Garage: Longhorn volume `garage-meta` and NAS share `garage`, restored
+  together.
+- Immich: PostgreSQL base backup and WAL in Garage, original files on NAS
+  share `immich`.
+- Media apps: files, including downloads, on NAS share `media`.
+- Habitica MongoDB and OpenBao: verify database recovery separately.
 
 ## Matching claims after a rebuild
 
@@ -46,12 +48,12 @@ before using them. Their presence does not imply continued coverage.
 ## Choosing a generation
 
 - The [Longhorn jobs](../../kubernetes/apps/longhorn-system/longhorn/jobs/recurring-job.yaml)
-  retain 24 quarter-hourly snapshots and 14 daily backups for the backup group.
-  Manual and older unrelated backups can remain beyond that count.
+  set the schedule and retention for each job.
+  Manual and older unrelated backups can remain beyond the retention count.
   Snapshots depend on surviving cluster storage. Backups go to the NAS under
   `/volume1/longhorn`. Check the completed backup for the exact volume and target.
 - [Immich's base backup](../../kubernetes/apps/default/immich/cnpg/scheduled-backup.yaml)
-  starts at 00:00 UTC. Longhorn starts at 00:37 UTC. Check completion times.
+  starts at 00:00 UTC. Check completion times against the Longhorn backup.
   The restored Garage index limits which base backups and WAL are discoverable.
   The [30-day retention policy](../../kubernetes/apps/default/immich/cnpg/object-store.yaml)
   does not guarantee uninterrupted WAL coverage.

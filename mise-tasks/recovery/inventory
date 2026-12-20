@@ -20,7 +20,25 @@ def original_claim(backup):
     return "-"
 
 
-def claims(items, selection=None):
+def schedule(labels, jobs):
+    direct = "recurring-job.longhorn.io/"
+    group = "recurring-job-group.longhorn.io/"
+    if not any(key.startswith((direct, group)) for key in labels):
+        labels = {group + "default": "enabled"}
+    matches = []
+    for job in jobs:
+        name = job["metadata"]["name"]
+        spec = job["spec"]
+        if spec["task"] != "backup":
+            continue
+        if labels.get(direct + name) == "enabled" or any(
+            labels.get(group + g) == "enabled" for g in spec.get("groups") or []
+        ):
+            matches.append(f"{name} ({spec['cron']}, retain {spec['retain']})")
+    return ", ".join(sorted(matches)) or "none"
+
+
+def claims(items, schedules, selection=None):
     rows = []
     for item in items:
         metadata = item["metadata"]
@@ -37,6 +55,7 @@ def claims(items, selection=None):
                 metadata["name"],
                 volume,
                 spec.get("storageClassName") or "-",
+                schedules.get(volume, "-"),
             )
         )
     return sorted(rows)
@@ -85,14 +104,22 @@ def main():
     ).strip()
     get = ["kubectl", "--context", context, "get"]
     print(f"Context: {context}\n\nPersistent volume claims")
-    pvcs = json.loads(
-        subprocess.check_output([*get, "pvc", "--all-namespaces", "-o", "json"])
-    )
-    table(
-        ("NAMESPACE", "CLAIM", "VOLUME", "CLASS"),
-        claims(pvcs["items"], args.selection),
-    )
+
+    def items(*args):
+        return json.loads(subprocess.check_output([*get, *args, "-o", "json"]))["items"]
+
+    pvcs = items("pvc", "--all-namespaces")
     get.extend(["-n", "longhorn-system"])
+    jobs = items("recurringjobs.longhorn.io")
+    schedules = {}
+    for volume in items("volumes.longhorn.io"):
+        metadata = volume["metadata"]
+        pv = volume.get("status", {}).get("kubernetesStatus", {}).get("pvName")
+        schedules[pv or metadata["name"]] = schedule(metadata.get("labels") or {}, jobs)
+    table(
+        ("NAMESPACE", "CLAIM", "VOLUME", "CLASS", "BACKUP"),
+        claims(pvcs, schedules, args.selection),
+    )
     print("\nBackup targets", flush=True)
     subprocess.run(
         [
@@ -102,9 +129,6 @@ def main():
             "custom-columns=TARGET:.metadata.name,AVAILABLE:.status.available,LAST-SYNC:.status.lastSyncedAt",
         ],
         check=True,
-    )
-    backups = json.loads(
-        subprocess.check_output([*get, "backups.longhorn.io", "-o", "json"])
     )
     print(
         "\nLonghorn backups (historical claims, oldest snapshot first per target and volume)"
@@ -119,7 +143,7 @@ def main():
             "SNAPSHOT-TIME",
             "BACKUP-TIME",
         ),
-        generations(backups["items"], args.selection),
+        generations(items("backups.longhorn.io"), args.selection),
     )
 
 

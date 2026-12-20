@@ -29,6 +29,46 @@ def backup(index, status=None, spec=None):
     }
 
 
+class ScheduleTest(unittest.TestCase):
+    def schedule(self, labels):
+        jobs = [
+            {
+                "metadata": {"name": name},
+                "spec": {"task": kind, "groups": groups, "cron": "0 1 * * *", "retain": 7},
+            }
+            for name, kind, groups in [
+                ("daily", "backup", ["main"]),
+                ("extra", "backup", None),
+                ("fallback", "backup", ["default"]),
+                ("snap", "snapshot", ["main"]),
+            ]
+        ]
+        return task["schedule"](labels, jobs)
+
+    def test_direct_and_group_without_duplicates(self):
+        labels = {
+            "recurring-job.longhorn.io/extra": "enabled",
+            "recurring-job.longhorn.io/daily": "enabled",
+            "recurring-job-group.longhorn.io/main": "enabled",
+        }
+        self.assertEqual(
+            self.schedule(labels), "daily (0 1 * * *, retain 7), extra (0 1 * * *, retain 7)"
+        )
+
+    def test_group_ignores_snapshots(self):
+        labels = {"recurring-job-group.longhorn.io/main": "enabled"}
+        self.assertEqual(self.schedule(labels), "daily (0 1 * * *, retain 7)")
+
+    def test_implicit_default(self):
+        self.assertEqual(self.schedule({"app": "db"}), "fallback (0 1 * * *, retain 7)")
+
+    def test_snapshot_only(self):
+        self.assertEqual(self.schedule({"recurring-job.longhorn.io/snap": "enabled"}), "none")
+
+    def test_disabled_group(self):
+        self.assertEqual(self.schedule({"recurring-job-group.longhorn.io/main": "disabled"}), "none")
+
+
 class InventoryTest(unittest.TestCase):
     def setUp(self):
         old = json.dumps({"namespace": "ns", "pvcName": "old"})
@@ -61,10 +101,11 @@ class InventoryTest(unittest.TestCase):
 
     def test_claims_filter_by_volume_or_claim(self):
         items = [pvc("ns", "b", "vol-b"), pvc("ns", "a", "vol-a"), pvc("other", "c")]
-        self.assertEqual(len(claims(items)), 3)
-        self.assertEqual(claims(items, "vol-a"), [("ns", "a", "vol-a", "longhorn")])
-        self.assertEqual(claims(items, "other/c"), [("other", "c", "-", "longhorn")])
-        self.assertEqual(claims(items, "missing"), [])
+        schedules = {"vol-a": "none"}
+        self.assertEqual(len(claims(items, schedules)), 3)
+        self.assertEqual(claims(items, schedules, "vol-a"), [("ns", "a", "vol-a", "longhorn", "none")])
+        self.assertEqual(claims(items, schedules, "other/c"), [("other", "c", "-", "longhorn", "-")])
+        self.assertEqual(claims(items, schedules, "missing"), [])
 
 
 if __name__ == "__main__":
