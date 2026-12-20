@@ -21,21 +21,28 @@ class GarageTest(unittest.TestCase):
             "metadata": {"annotations": {"recovery.home.arpa/snapshot": "stamp"}},
             "status": {"state": "detached", "restoreRequired": False},
             "spec": {
+                "size": "1073741824",
                 "fromBackup": "nfs://nas:/volume1/longhorn?backup=backup-a&volume=garage-meta"
             },
         }
         objects = {"volumes.longhorn.io": volume, "pv": {"items": []}, "namespace": None}
 
         def check(name="backup-a"):
-            preflight(
+            return preflight(
                 lambda kind, *args: objects[kind],
                 "nfs://nas:/volume1/longhorn",
                 "garage-meta",
                 name,
-                False,
+                False, 2**30,
             )
 
-        check()
+        self.assertEqual(check(), 2**30)
+        for size in (None, "0", "bogus", "42", str(2**31)):
+            volume["spec"]["size"] = size
+            with self.assertRaises(SystemExit):
+                check()
+        volume["spec"]["size"] = str(2**29)
+        self.assertEqual(check(), 2**29)
         with self.assertRaises(SystemExit):
             check("backup-b")
         objects["namespace"] = {"metadata": {}}
@@ -47,9 +54,13 @@ class GarageTest(unittest.TestCase):
             check()
 
     def test_offsite(self):
-        def check(condition="True", phase="Bound", storage="longhorn-no-backup", claim="backup-a"):
+        def check(condition="True", phase="Bound", storage="longhorn-no-backup", claim="backup-a", snapshot="stamp", source="volume"):
             def meta(name):
-                return {"annotations": {"recovery.home.arpa/backup": name}}
+                return {"annotations": {
+                    "recovery.home.arpa/backup": name,
+                    "recovery.home.arpa/snapshot": "stamp",
+                    "recovery.home.arpa/volume": "volume",
+                }}
 
             objects = {
                 "job": {
@@ -62,10 +73,16 @@ class GarageTest(unittest.TestCase):
                     "status": {"phase": phase},
                 },
             }
-            preflight(lambda kind, *args: objects[kind], "url", "volume", "backup-a", True)
+            annotations = objects["pvc"]["metadata"]["annotations"]
+            annotations["recovery.home.arpa/snapshot"] = snapshot
+            annotations["recovery.home.arpa/volume"] = source
+            return preflight(lambda kind, *args: objects[kind], "url", "volume", "backup-a", True, 2**30)
 
-        check()
+        self.assertEqual(check(), "stamp")
         for bad in [
+            {"source": "other"},
+            {"snapshot": "other"},
+            {"snapshot": None},
             {"condition": "False"},
             {"phase": "Pending"},
             {"storage": "longhorn"},
@@ -84,9 +101,11 @@ class GarageTest(unittest.TestCase):
             db.commit()
             real = builtins.open
 
-            def run():
+            (root / "generation.json").write_text(json.dumps({"backup": "a", "snapshot": "now"}))
+
+            def run(generation=""):
                 with (
-                    mock.patch.object(sys, "argv", ["check", "", json.dumps(base)]),
+                    mock.patch.object(sys, "argv", ["check", generation, json.dumps(base)]),
                     mock.patch.dict(os.environ, {"REGION": "garage"}),
                     mock.patch.object(
                         builtins, "open", lambda path, *a, **k: real(root / path[1:], *a, **k)
@@ -99,7 +118,9 @@ class GarageTest(unittest.TestCase):
             db.execute("INSERT INTO tree_object_COLON_table VALUES (1)")
             db.commit()
             db.close()
-            run()
+            with self.assertRaisesRegex(SystemExit, "unexpected backup generation"):
+                run(json.dumps({"backup": "a", "snapshot": "then"}))
+            run(json.dumps({"backup": "a", "snapshot": "now"}))
             config = tomllib.loads((root / "config/garage.toml").read_text())
             self.assertEqual(config["metadata_dir"], str(root))
             self.assertEqual(config["db_engine"], "sqlite")
