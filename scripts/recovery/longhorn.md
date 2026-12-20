@@ -58,4 +58,4 @@ volume. Require completed restore and detached state before binding it.
 
 The Job uses Longhorn's standalone raw restore and extracts ext4 in userspace.
 For a synthetic Docker round trip run
-`uv run --with pyyaml scripts/recovery/test_offsite.py`.
+`uv run --with pyyaml scripts/recovery/offsite_roundtrip.py`.

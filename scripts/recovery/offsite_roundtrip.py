@@ -18,7 +18,7 @@ def fixture():
     )
     p = "/store/backupstore/volumes/09/2e/garage-meta/"
     os.makedirs(p + "backups")
-    json.dump(dict(Name="garage-meta", Size="1073741824"), open(p + "volume.cfg", "w"))
+    Path(p, "volume.cfg").write_text(json.dumps(dict(Name="garage-meta", Size="1073741824")))
     blocks = []
     with open("image", "rb") as f:
         for i in range(512):
@@ -28,21 +28,20 @@ def fixture():
             h = hashlib.sha512(b).hexdigest()[:64]
             d = p + "blocks/" + h[:2] + "/" + h[2:4] + "/"
             os.makedirs(d, exist_ok=True)
-            gzip.open(d + h + ".blk", "wb").write(b)
+            with gzip.open(d + h + ".blk", "wb") as block:
+                block.write(b)
             blocks.append(dict(Offset=i * 2097152, BlockChecksum=h))
     name = "backup-1234567890abcdef"
-    json.dump(
-        dict(
-            Name=name,
-            VolumeName="garage-meta",
-            Size="1073741824",
-            SnapshotCreatedAt="2026-12-18T00:37:55Z",
-            CreatedTime="2026-12-18T00:38:00Z",
-            CompressionMethod="gzip",
-            Blocks=blocks,
-        ),
-        open(p + "backups/backup_" + name + ".cfg", "w"),
+    config = dict(
+        Name=name,
+        VolumeName="garage-meta",
+        Size="1073741824",
+        SnapshotCreatedAt="2026-12-18T00:37:55Z",
+        CreatedTime="2026-12-18T00:38:00Z",
+        CompressionMethod="gzip",
+        Blocks=blocks,
     )
+    Path(p, "backups", f"backup_{name}.cfg").write_text(json.dumps(config))
 
 
 if __name__ == "__main__":
@@ -56,15 +55,14 @@ if __name__ == "__main__":
             assert (Path("src") / name).read_bytes() == (
                 Path("/out/meta") / name
             ).read_bytes()
-        assert (
-            json.loads(Path("/out/generation.json").read_text())["backup"]
-            == sys.argv[1]
-        )
+        generation = json.loads(Path("/out/generation.json").read_text())
+        assert generation["backup"] == sys.argv[1]
+        assert generation["snapshot"] == sys.argv[2]
     else:
         import runpy
 
         backup = "backup-1234567890abcdef"
-        task = runpy.run_path("mise-tasks/recovery/longhorn")
+        task = runpy.run_path(str(Path(__file__).resolve().parents[2] / "mise-tasks/recovery/longhorn"))
         garage = {**task["repo"].garage(), "volume": "garage-meta", "size": 2**30}
         job = task["offsite"](
             {"server": "fixture", "path": "/volume1/longhorn"},
@@ -78,6 +76,10 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as d:
             script = Path(d) / "extract.py"
             script.write_text(container["command"][2])
+            test = Path(d) / "test.py"
+            test.write_bytes(Path(__file__).read_bytes())
+            for path in (script, test):
+                path.chmod(0o444)
             subprocess.run(
                 [
                     "docker",
@@ -88,6 +90,8 @@ if __name__ == "__main__":
                     "--user",
                     f"{ids['runAsUser']}:{ids['runAsGroup']}",
                     "--read-only",
+                    "--security-opt",
+                    "no-new-privileges",
                     "--cap-drop",
                     "ALL",
                     "--tmpfs",
@@ -101,7 +105,7 @@ if __name__ == "__main__":
                     "-v",
                     f"{script}:/extract.py:ro",
                     "-v",
-                    f"{Path(__file__).resolve()}:/test.py:ro",
+                    f"{test}:/test.py:ro",
                     "--entrypoint",
                     "python3",
                     container["image"],

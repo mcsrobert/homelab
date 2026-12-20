@@ -41,7 +41,7 @@ jobs:
   tests:
     needs: changes
     if: ${{ needs.changes.outputs.recovery == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     steps:
 
       - name: Checkout
@@ -56,3 +56,8 @@ jobs:
         env:
           PYTHONPATH: ${{ runner.temp }}/recovery
         run: python3 -m unittest discover -s scripts/recovery -p 'test_*.py'
+
+      - name: Restore a synthetic backup with the pinned Longhorn engine
+        env:
+          PYTHONPATH: ${{ runner.temp }}/recovery
+        run: python3 scripts/recovery/offsite_roundtrip.py
