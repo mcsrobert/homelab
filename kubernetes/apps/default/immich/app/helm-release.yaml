@@ -57,7 +57,12 @@ spec:
             envFrom:
               - secretRef:
                   name: immich-env
-            probes: &probes
+            probes:
+              startup:
+                enabled: true
+                spec:
+                  periodSeconds: 10
+                  failureThreshold: 12
               liveness: &probe
                 enabled: true
               readiness: *probe
@@ -88,7 +93,9 @@ spec:
               IMMICH_LOG_LEVEL: info
               MACHINE_LEARNING_RKNN: "true"
               MACHINE_LEARNING_RKNN_THREADS: "3"
-            probes: *probes
+            probes:
+              liveness: *probe
+              readiness: *probe
             resources:
               requests:
                 cpu: 100m
