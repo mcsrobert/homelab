@@ -12,6 +12,11 @@
       matchDepNames: ['/blackbox-exporter/'],
     },
     {
+      groupName: 'Longhorn',
+      group: {commitMessageTopic: '{{{groupName}}} group'},
+      matchDepNames: ['longhorn', 'docker.io/longhornio/longhorn-engine'],
+    },
+    {
       groupName: 'Plugin Barman Cloud',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/plugin-barman-cloud/'],
