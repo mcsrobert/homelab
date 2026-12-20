@@ -3,8 +3,9 @@
 Prepare a disposable writable copy of the matching Garage blocks in a
 `recovery/` directory next to the production share, such as
 `/volume1/recovery/garage`. Verify the export contains the expected blocks,
-is independent of production and permits the UID and GID in Garage's pod
-`securityContext`. Use the same generation as the restored drill-meta volume.
+is independent of production and lets Garage write, as set up in
+[Longhorn](longhorn.md). Use the same generation as the restored drill-meta
+volume.
 Confirm NetworkPolicy enforcement and the OpenBao store are operational.
 
 Preserve hidden marker files. Compare the printed index snapshot time with

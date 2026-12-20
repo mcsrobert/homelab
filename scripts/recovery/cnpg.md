@@ -24,12 +24,15 @@ Stop if drill-db, its PVCs or drill-store already exist.
    recovered instance.
 3. Check `kubectl -n recovery get cluster.postgresql.cnpg.io drill-db`.
    Inspect recovery logs for the selected base backup, any WAL gaps and
-   the final replay position. Connect to the scratch primary's app database
-   with an authorized SQL client in recovery labelled
-   `recovery.home.arpa/client=verify` and run `scripts/recovery/verify.sql`.
+   the final replay position. Create the pod from
+   `mise run recovery:cnpg verify` to run `scripts/recovery/verify.sql`
+   against the app database and read its logs. It retries, since the
+   policy can refuse a new pod's first connections.
    Require a promoted primary, replay through at least the base backup end
-   LSN and the expected recovery point. Compare asset counts and a sample
-   of originals against the same generation of restored media. Record gaps
+   LSN and the expected recovery point. Compare the asset count with
+   Immich's Administration → Server Stats, and check sample `originalPath`
+   values in the copied `immich` share: Immich's `UPLOAD_LOCATION` is its
+   root. Record gaps
    and elapsed time. Readiness alone does not establish a successful drill.
 4. After recording results remove the scratch cluster, its claims, store
    and ExternalSecret before removing the policy and Garage.

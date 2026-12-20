@@ -57,9 +57,9 @@ before using them. Their presence does not imply continued coverage.
   The restored Garage index limits which base backups and WAL are discoverable.
   The [30-day retention policy](../../kubernetes/apps/default/immich/cnpg/object-store.yaml)
   does not guarantee uninterrupted WAL coverage.
-- During the [rclone migration](https://github.com/mcsrobert/homelab/issues/1153),
-  keep the old copy until the Hyper Backup restore has passed. For the drill,
-  recover `longhorn`, `garage` and `immich` from one Hetzner Hyper
+- The first Hyper Backup restore passed in December 2026, so the old
+  copy can go with the [rclone cutover](https://github.com/mcsrobert/homelab/issues/1153).
+  For the drill, recover `longhorn`, `garage` and `immich` from one Hetzner Hyper
   Backup `cluster` version into separate scratch paths. Media has its own task.
   Record the version and time zone. Keep the last verified version locked.
 
