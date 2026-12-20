@@ -20,11 +20,10 @@ spec:
     storageClass: local-path
   affinity:
     podAntiAffinityType: required
-  # To restore from Garage, first prune this Cluster through Git, then
-  # uncomment bootstrap and externalClusters and set the plugin serverName to
+  # Preserve the old Cluster and its local-path claims. See scripts/recovery/cnpg.md.
+  # For a replacement, set bootstrap, externalClusters and the plugin serverName to
   # an unused name; CNPG only archives into an empty one. Pin backupID to the
-  # backup a scratch restore verified. Full steps:
-  # https://github.com/mcsrobert/homelab/pull/1602
+  # backup a scratch restore verified.
   # bootstrap:
   #   recovery:
   #     source: garage-backups

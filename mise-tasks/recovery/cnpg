@@ -4,6 +4,7 @@
 # ///
 # MISE description="Render an isolated restore of an app's CNPG Cluster for a Barman backup ID"
 import argparse
+from datetime import datetime
 import ipaddress
 import json
 from pathlib import Path
@@ -45,7 +46,31 @@ def api_rules(slices):
     return rules
 
 
-def render(source, backup, get, store_source="drill"):
+def recovery_target(backup, target_time):
+    try:
+        start = datetime.strptime(backup, "%Y%m%dT%H%M%S")
+    except ValueError:
+        raise SystemExit("Invalid backup timestamp")
+    if start.strftime("%Y%m%dT%H%M%S") != backup:
+        raise SystemExit("Expected YYYYMMDDTHHMMSS")
+    target = {"backupID": backup}
+    if target_time is not None:
+        try:
+            stop = datetime.strptime(target_time, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
+        if stop.isoformat() + "Z" != target_time:
+            raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
+        if stop <= start:
+            raise SystemExit("Expected a UTC target after the base backup started")
+        target["targetTime"] = target_time
+    return target
+
+
+def render(source, backup, get, *, store_source="drill", target_time=None):
+    target = recovery_target(backup, target_time)
+    print(f"Base backup: {backup}, replay through: {target_time or 'available WAL'}", file=sys.stderr)
+
     def load(name, kind):
         path = source / f"{name}.yaml"
         objs = repo.manifests(path, kind) if path.exists() else []
@@ -165,7 +190,7 @@ def render(source, backup, get, store_source="drill"):
     spec["bootstrap"] = {
         "recovery": {
             "source": "scratch",
-            "recoveryTarget": {"backupID": backup},
+            "recoveryTarget": target,
             **app_database(spec),
         }
     }
@@ -384,7 +409,10 @@ def parse_args(argv):
         choices=sorted(CHECKS),
         help="SQL for verify: restore is read-only, upgrade waits for pinned extensions",
     )
+    parser.add_argument("--target-time", help="Inclusive UTC replay target YYYY-MM-DDTHH:MM:SSZ")
     args = parser.parse_args(argv)
+    if args.backup_id == "verify" and args.target_time is not None:
+        parser.error("verify does not take --target-time")
     if args.backup_id != "verify" and not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
         parser.error("Expected YYYYMMDDTHHMMSS or verify")
     if args.backup_id == "verify" and args.store is not None:
@@ -405,4 +433,6 @@ if __name__ == "__main__":
     if args.backup_id == "verify":
         cluster.review(verification_plan(source, args.app, cluster.get, args.check))
     else:
-        cluster.review(render(source, args.backup_id, cluster.get, args.store))
+        cluster.review(render(
+            source, args.backup_id, cluster.get, store_source=args.store, target_time=args.target_time
+        ))
