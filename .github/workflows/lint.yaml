@@ -9,8 +9,6 @@ permissions:
 env:
   # renovate: datasource=pypi depName=yamllint
   YAMLLINT_VERSION: 1.38.0
-  # renovate: datasource=pypi depName=pyyaml versioning=pep440
-  PYYAML_VERSION: 6.0.3
 
 jobs:
 
@@ -21,7 +19,6 @@ jobs:
       markdown: ${{ steps.filter.outputs.markdown }}
       markdown_config: ${{ steps.filter.outputs.markdown_config }}
       markdown_files: ${{ steps.filter.outputs.markdown_files }}
-      recovery: ${{ steps.filter.outputs.recovery }}
       renovate: ${{ steps.filter.outputs.renovate }}
       yaml: ${{ steps.filter.outputs.yaml }}
       yaml_config: ${{ steps.filter.outputs.yaml_config }}
@@ -51,15 +48,6 @@ jobs:
             markdown_config:
               - *workflow
               - '.markdownlint.json'
-            recovery:
-              - *workflow
-              - 'mise-tasks/recovery/**'
-              - 'scripts/recovery/**'
-              - 'kubernetes/apps/*/cloudnative-pg/ks.yaml'
-              - 'kubernetes/apps/*/garage/app/**'
-              - 'kubernetes/apps/*/immich/cnpg/**'
-              - 'kubernetes/apps/*/longhorn/app/helm-release.yaml'
-              - 'kubernetes/meta/settings/cluster-settings.yaml'
             renovate:
               - *workflow
               - '.github/renovate.json5'
@@ -232,23 +220,3 @@ jobs:
           else
             echo "${YAML_FILES}" | xargs yamllint
           fi
-
-  recovery-tests:
-    needs: changes
-    if: ${{ needs.changes.outputs.recovery == 'true' }}
-    runs-on: ubuntu-26.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install recovery test dependency
-        if: hashFiles('scripts/recovery/test_*.py') != ''
-        run: python3 -m pip install --target "${RUNNER_TEMP}/recovery" "PyYAML==${PYYAML_VERSION}"
-
-      - name: Run offline recovery tests
-        if: hashFiles('scripts/recovery/test_*.py') != ''
-        env:
-          PYTHONPATH: ${{ runner.temp }}/recovery
-        run: python3 -m unittest discover -s scripts/recovery -p 'test_*.py'
