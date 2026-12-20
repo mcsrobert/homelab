@@ -1,5 +1,6 @@
 # Immich recovery drill
 
+For cluster loss start with [the rebuild procedure](rebuild.md).
 Read the [recovery inventory](inventory.md) first. Keep the chosen
 generation locked. Record the context, backup IDs, UTC timestamps and image
 digests. The tasks render manifests or read metadata. Review each output
@@ -10,8 +11,8 @@ Never replace an existing resource.
 
 Run each task with `--help` while online to cache its dependencies. Install
 build tools if uv must build PyYAML from source. Repeat with
-`UV_OFFLINE=1 mise run recovery:longhorn --help` and likewise for garage and
-cnpg. Keep the same checkout, interpreter and uv cache. Confirm the nodes
+`UV_OFFLINE=1 mise run recovery:longhorn --help` and likewise for garage,
+cnpg and hold. Keep the same checkout, interpreter and uv cache. Confirm the nodes
 can obtain the pinned images.
 
 ## Order
