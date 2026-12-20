@@ -25,14 +25,16 @@ volume. Require completed restore and detached state before binding it.
 
 ## Hetzner backup
 
-1. Restore one locked Hyper Backup version. Export a disposable copy of
-   the Longhorn store in a `recovery/` directory next to the backup target,
-   such as `/volume1/recovery/longhorn`. Its root must contain
-   `backupstore/`. Allow the UID and GID in Garage's pod `securityContext`
-   to create restore locks.
-   Never point this export at the production store. Keep the matching
-   Garage blocks separate. No second cluster or BackupTarget is needed.
-2. Mount that same export read-only on the workstation as STORE.
+1. Restore one locked Hyper Backup version under `/volume1/recovery/`
+   using Backup Explorer's copy-to-folder option. Never restore to the
+   original shared folders. That overwrites live `longhorn` and `garage`.
+   Keep the matching Garage blocks separate. Check that
+   `/volume1/recovery/longhorn` contains `backupstore/`.
+2. Export the `recovery` share over NFS to the cluster nodes read/write
+   with the same squash settings as `longhorn` and `garage`. The Job and
+   Garage must be able to write as Garage's UID and GID.
+   No second cluster or BackupTarget is needed.
+3. Mount the restored Longhorn store read-only on the workstation as STORE.
    Run `mise run recovery:longhorn list --store STORE` and select by UTC
    snapshot time and ID. Save the output of the following command as
    reviewed.json and check the Job, claim and namespace before creation.
@@ -41,11 +43,11 @@ volume. Require completed restore and detached state before binding it.
    mise run recovery:longhorn offsite BACKUP_ID --store STORE
    ```
 
-3. After creation wait for the drill-meta Job in recovery to complete.
+4. After creation wait for the drill-meta Job in recovery to complete.
    Record the snapshot timestamp and ID from its logs. Compare them with
    the staged generation before starting Garage. On failure discard the
    partial claim and start fresh. Never reuse a partially populated claim.
-4. After the drill remove Garage and the Job before deleting the disposable
+5. After the drill remove Garage and the Job before deleting the disposable
    claim and namespace. Check the backing volume was removed.
 
 The Job uses Longhorn's standalone raw restore and extracts ext4 in userspace.
