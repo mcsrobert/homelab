@@ -61,3 +61,31 @@ spec:
             description: >-
               The last backup of volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }})
               was {{ $value | humanizeDuration }} ago. The backup recurring job runs daily.
+        - alert: LonghornBackupMissing
+          expr: |
+            max by (namespace, persistentvolumeclaim, volumename) (
+              kube_persistentvolumeclaim_info{storageclass="longhorn", volumename!=""}
+            )
+            unless on (volumename)
+            label_replace(longhorn_volume_last_backup_at > 0, "volumename", "$1", "volume", "(.+)")
+            and on (namespace, persistentvolumeclaim)
+            (time() - kube_persistentvolumeclaim_created > 36 * 3600)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              No Longhorn backup for {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}
+            description: >-
+              Volume {{ $labels.volumename }} has no successful backup timestamp and its claim is over 36 hours old.
+              Check its recurring job group, backup target and manager metrics.
+        - alert: LonghornBackupTargetUnavailable
+          expr: |
+            max by (backup_target, condition) (longhorn_backup_target_status{backup_target="default", condition="unavailable"}) > 0
+            or absent(longhorn_backup_target_status{backup_target="default", condition="unavailable"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Longhorn cannot confirm availability of the default backup target
+            description: Check NAS access, the default BackupTarget and Longhorn manager metrics.
