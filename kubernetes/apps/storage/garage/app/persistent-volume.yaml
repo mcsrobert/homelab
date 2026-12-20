@@ -7,6 +7,9 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
+  # After changing the claim, delete the old PVC and wait for its pod to stop.
+  # Then set the namespace and remove uid and resourceVersion in one patch:
+  # the PV controller can restore the old claimRef before Flux reapplies it.
   claimRef:
     name: *name
     namespace: storage
