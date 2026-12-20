@@ -222,9 +222,9 @@ flowchart TD
 | Data | Method | Every | Kept | Last restore |
 | ---- | ------ | ----- | ---- | ------------ |
 | Longhorn volumes | Snapshots | 15 minutes | 24 | - |
-| Longhorn volumes | Backup to the NAS | 24 hours | 14 | November 2026 |
-| Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | January 2026 |
-| NAS | rclone to Hetzner, encrypted | 24 hours | 30 days | November 2026 |
+| Longhorn volumes | Backup to the NAS | 24 hours | 14 | December 2026 |
+| Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | December 2026 |
+| NAS | Hyper Backup to Hetzner, encrypted | 24 hours | 36 versions, Smart Recycle | December 2026, `cluster` task |
 | etcd | k3s snapshots, local | 12 hours | 5 | Never; rebuild from Git |
 
 ## Acknowledgements
