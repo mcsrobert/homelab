@@ -145,3 +145,70 @@ spec:
               Standby {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.job }}) is in recovery
               but its WAL receiver has been down for 15 minutes. Check connectivity to the primary
               and PostgreSQL logs.
+    - name: cnpg.storage
+      # local-path does not enforce the requested size, and kubelet reports the whole node
+      # filesystem for local volumes, so these mirror KubePersistentVolumeFillingUp with what
+      # PostgreSQL stores measured against the PVC request.
+      rules:
+        - alert: CNPGVolumeFillingUp
+          expr: |
+            1 - (
+              sum by (namespace, pod) (cnpg_pg_database_size_bytes)
+              + on(namespace, pod) max by (namespace, pod) (cnpg_collector_pg_wal{value="size"})
+            )
+            / on(namespace, pod)
+            label_replace(
+              max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_resource_requests_storage_bytes),
+              "pod", "$1", "persistentvolumeclaim", "(.+)"
+            )
+            < 0.03
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              CNPG instance {{ $labels.namespace }}/{{ $labels.pod }} is filling its volume request
+            description: >-
+              Databases and WAL on {{ $labels.namespace }}/{{ $labels.pod }} leave only
+              {{ $value | humanizePercentage }} of its PVC request free. local-path does not enforce
+              the size, so the instance keeps growing on the node's root filesystem.
+        - alert: CNPGVolumeFillingUp
+          expr: |
+            (
+              1 - (
+                sum by (namespace, pod) (cnpg_pg_database_size_bytes)
+                + on(namespace, pod) max by (namespace, pod) (cnpg_collector_pg_wal{value="size"})
+              )
+              / on(namespace, pod)
+              label_replace(
+                max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_resource_requests_storage_bytes),
+                "pod", "$1", "persistentvolumeclaim", "(.+)"
+              )
+              < 0.15
+            )
+            and on(namespace, pod)
+            (
+              predict_linear(
+                (
+                  sum by (namespace, pod) (cnpg_pg_database_size_bytes)
+                  + on(namespace, pod) max by (namespace, pod) (cnpg_collector_pg_wal{value="size"})
+                )[6h:5m],
+                4 * 24 * 3600
+              )
+              > on(namespace, pod)
+              label_replace(
+                max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_resource_requests_storage_bytes),
+                "pod", "$1", "persistentvolumeclaim", "(.+)"
+              )
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG instance {{ $labels.namespace }}/{{ $labels.pod }} is filling its volume request
+            description: >-
+              Databases and WAL on {{ $labels.namespace }}/{{ $labels.pod }} are expected to exceed
+              its PVC request within four days. Currently {{ $value | humanizePercentage }} is free.
+              Find what grew, or raise storage.size and rebuild each instance: local-path cannot
+              expand an existing PVC, and the request neither limits nor reserves space.
