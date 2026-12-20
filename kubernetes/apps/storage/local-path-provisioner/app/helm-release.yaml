@@ -13,6 +13,24 @@ spec:
       sourceRef:
         kind: GitRepository
         name: local-path-provisioner
+  # Helpers inherit the controller's service account but need no API token.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: ServiceAccount
+              name: local-path-provisioner
+            patch: |
+              - op: add
+                path: /automountServiceAccountToken
+                value: false
+          - target:
+              kind: Deployment
+              name: local-path-provisioner
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: true
   values:
     image:
       repository: docker.io/rancher/local-path-provisioner
@@ -59,8 +77,6 @@ spec:
         memory: 32Mi
       limits:
         memory: 128Mi
-    # The helper pod creates and deletes volume directories through a hostPath as
-    # root; the chart offers no security context for it.
     helperPod:
       resources:
         requests:

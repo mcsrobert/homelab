@@ -1,0 +1,57 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.3-standalone-strict/mutatingadmissionpolicy.json
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: harden-local-path-helper
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: storage
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/instance: local-path-provisioner
+  matchConditions:
+    - name: provisioner
+      expression: >-
+        request.namespace == "storage" &&
+        request.userInfo.?username.orValue("") == "system:serviceaccount:storage:local-path-provisioner"
+    - name: volume-helper
+      expression: >-
+        has(object.spec.containers) && size(object.spec.containers) == 1 &&
+        has(object.metadata.name) &&
+        object.spec.containers[0].name == "helper-pod" &&
+        (object.metadata.name.startsWith("helper-pod-create-") ||
+        object.metadata.name.startsWith("helper-pod-delete-"))
+  # The host parent is root-owned. Only teardown needs to traverse private
+  # PostgreSQL directories. The provisioner forbids capability adds in its template.
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          [
+            JSONPatch{
+              op: "add",
+              path: "/spec/containers/0/securityContext",
+              value: Object.spec.containers.securityContext{
+                runAsUser: 0,
+                runAsGroup: 0,
+                allowPrivilegeEscalation: false,
+                readOnlyRootFilesystem: true,
+                seccompProfile: Object.spec.containers.securityContext.seccompProfile{
+                  type: "RuntimeDefault"
+                },
+                capabilities: object.metadata.name.startsWith("helper-pod-delete-")
+                  ? Object.spec.containers.securityContext.capabilities{drop: ["ALL"], add: ["DAC_OVERRIDE"]}
+                  : Object.spec.containers.securityContext.capabilities{drop: ["ALL"]}
+              }
+            }
+          ]
