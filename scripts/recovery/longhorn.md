@@ -39,7 +39,8 @@ volume. Require completed restore and detached state before binding it.
 3. Mount the restored Longhorn store read-only on the workstation as STORE.
    Finder mounts SMB shares read/write; on macOS use
    `mount_smbfs -o rdonly //USER@NAS/recovery DIR` instead.
-   Run `mise run recovery:longhorn list --store STORE` and select by UTC
+   Run `mise run recovery:longhorn list --store STORE --volume garage-meta`
+   to exclude unrelated or corrupt legacy volumes. Select by UTC
    snapshot time and ID. Save the output of the following command as
    reviewed.json and check the Job, claim and namespace before creation.
 
@@ -55,6 +56,39 @@ volume. Require completed restore and detached state before binding it.
 5. After the drill remove Garage and the Job before deleting the disposable
    claim and namespace. Check the backing volume was removed. Keep the
    tested version locked and empty `recovery` on the NAS.
+
+## Inspect another volume
+
+`list --store STORE` shows historical claim names and volume IDs from every
+staged backup. A dash means no usable claim label. Match a dated inventory
+by ID, especially for dynamic OpenBao and MongoDB claims. The size comes
+from the store's volume.cfg. Backup Size counts data blocks, not capacity.
+After a resize, the stored capacity may exceed the original filesystem.
+
+For a separate inspection use the exact volume ID and a capacity ceiling.
+Omitting both options keeps the Garage workflow. These examples are
+alternatives, each requiring an empty recovery destination.
+
+```sh
+mise run recovery:longhorn offsite BACKUP_ID --volume VOLUME_ID --max-size 2Gi \
+  --store STORE
+mise run recovery:longhorn default BACKUP_ID --volume VOLUME_ID --max-size 2Gi
+```
+
+The off-site Job checks and repairs a disposable ext4 image and writes
+`volume.raw` and `generation.json` to the drill-inspect claim. Mount it
+read-only in an isolated inspection environment after the Job completes.
+Check the generation before opening the image. Use read-only debugfs
+`ls -l /path` and `dump /path/file /scratch/file` for known non-secret files.
+Never print credentials. Do not boot a database from individually extracted
+files. For a database drill preserve the whole image and filesystem ownership.
+
+The local command only renders a detached Longhorn volume named
+drill-inspect. Confirm restoration completed before binding a separate
+retained PV and claim to that handle. Never reuse production claim names.
+After inspection remove the consumer, scratch claim and any retained PV,
+then check detachment before removing the local drill volume. Remove the
+off-site Job and policy, and revoke the temporary NFS export after cleanup.
 
 The Job uses Longhorn's standalone raw restore and extracts ext4 in userspace.
 For a synthetic Docker round trip run

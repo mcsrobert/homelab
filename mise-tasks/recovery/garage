@@ -16,15 +16,22 @@ from cluster import Cluster
 SCRATCH_CLASS = "longhorn-no-backup"
 
 
-def preflight(get, target, source, backup, offsite):
+def preflight(get, target, source, backup, offsite, maximum):
     if offsite:
         if not re.fullmatch("backup-[a-z0-9-]+", backup):
             raise SystemExit("Invalid backup ID")
         job = get("job", "drill-meta", "-n", "recovery")
         pvc = get("pvc", "drill-meta", "-n", "recovery")
+        snapshot = job["metadata"].get("annotations", {}).get("recovery.home.arpa/snapshot")
         for obj in (job, pvc):
-            if obj["metadata"].get("annotations", {}).get("recovery.home.arpa/backup") != backup:
-                raise SystemExit("Backup ID mismatch")
+            annotations = obj["metadata"].get("annotations", {})
+            if (
+                not snapshot
+                or annotations.get("recovery.home.arpa/backup") != backup
+                or annotations.get("recovery.home.arpa/volume") != source
+                or annotations.get("recovery.home.arpa/snapshot") != snapshot
+            ):
+                raise SystemExit("Backup generation mismatch")
         if not any(
             c["type"] == "Complete" and c["status"] == "True"
             for c in job["status"].get("conditions", [])
@@ -36,7 +43,7 @@ def preflight(get, target, source, backup, offsite):
         ):
             raise SystemExit("Expected a bound scratch claim")
         print(f"Verify snapshot in recovery Job drill-meta logs for {backup}", file=sys.stderr)
-        return
+        return snapshot
     volume = get("volumes.longhorn.io", "drill-meta", "-n", "longhorn-system")
     snapshot = volume["metadata"].get("annotations", {}).get("recovery.home.arpa/snapshot")
     status = volume["status"]
@@ -55,6 +62,7 @@ def preflight(get, target, source, backup, offsite):
     if get("namespace", "recovery", "--ignore-not-found"):
         raise SystemExit("Use a fresh recovery namespace")
     print(f"Index snapshot: {snapshot}", file=sys.stderr)
+    return repo.checked_size(volume["spec"].get("size"), maximum)
 
 
 def main():
@@ -70,14 +78,17 @@ def main():
     cluster = Cluster()
     print(f"Garage: {image}", file=sys.stderr)
 
-    preflight(
+    # Local binding needs the restored capacity. Off-site validation needs the snapshot timestamp.
+    restored = preflight(
         cluster.get,
         repo.backup_target()["url"],
         garage["volume"],
         args.backup_id,
         args.source == "offsite",
+        garage["size"],
     )
     backup = args.backup_id if args.source == "offsite" else ""
+    generation = json.dumps({"backup": backup, "snapshot": restored, "volume": garage["volume"]}) if backup else ""
     items = []
 
     def add(kind, name, spec=None, api="v1", **fields):
@@ -109,7 +120,7 @@ def main():
     )
     if not backup:
         storage = {"storageClassName": SCRATCH_CLASS, "accessModes": ["ReadWriteOnce"]}
-        capacity = repo.quantity(garage["size"])
+        capacity = repo.quantity(restored)
         add(
             "PersistentVolume",
             "drill-meta",
@@ -175,7 +186,7 @@ def main():
                 **common,
                 name="check",
                 image=check_image,
-                command=["python", "-c", check, backup, json.dumps(config)],
+                command=["python", "-c", check, generation, json.dumps(config)],
                 volumeMounts=mounts,
                 env=[
                     {

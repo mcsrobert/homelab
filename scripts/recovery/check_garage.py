@@ -7,7 +7,7 @@ import sys
 backup, base = sys.argv[1], json.loads(sys.argv[2])
 if backup:
     with open("/generation.json") as source:
-        if json.load(source)["backup"] != backup:
+        if json.load(source) != json.loads(backup):
             raise SystemExit("unexpected backup generation")
 try:
     db = sqlite3.connect(f"file:{base['metadata_dir']}/db.sqlite?mode=rw", uri=True)

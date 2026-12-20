@@ -5,12 +5,12 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-backup, expected, volume, size = sys.argv[1:]
+backup, expected, volume, size, *options = sys.argv[1:]
+if options not in ([], ["inspect"]):
+    raise SystemExit("Unexpected extraction mode")
 
 if Path.cwd() != Path("/work") or not re.fullmatch("backup-[a-z0-9-]+", backup):
     raise SystemExit("Expected a backup ID and scratch working directory")
-dest = Path("/out/meta")
-dest.mkdir()
 url = f"vfs:///store?backup={backup}&volume={volume}"
 info = json.loads(subprocess.check_output(["longhorn", "backup", "inspect", url]))
 if (
@@ -23,7 +23,7 @@ if (
 if info["SnapshotCreated"] != expected:
     raise SystemExit("Staged snapshot changed")
 datetime.strptime(info["SnapshotCreated"], "%Y-%m-%dT%H:%M:%SZ")
-generation = json.dumps({"backup": backup, "snapshot": info["SnapshotCreated"]})
+generation = json.dumps({"volume": volume, "backup": backup, "snapshot": info["SnapshotCreated"]})
 print(generation, flush=True)
 subprocess.run(
     [
@@ -44,6 +44,16 @@ repair = subprocess.run(["/usr/sbin/e2fsck", "-p", "meta.raw"])
 if repair.returncode != 1:
     repair.check_returncode()
 subprocess.run(["/usr/sbin/e2fsck", "-fn", "meta.raw"], check=True)
+if options:
+    import shutil
+
+    with Path("meta.raw").open("rb") as source, Path("/out/volume.raw").open("xb") as output:
+        shutil.copyfileobj(source, output)
+    Path("/out/generation.json").write_text(generation)
+    sys.exit()
+
+dest = Path("/out/meta")
+dest.mkdir()
 result = subprocess.run(
     ["/usr/sbin/debugfs", "-R", "rdump / /out/meta", "meta.raw"],
     stderr=subprocess.PIPE,

@@ -1,4 +1,5 @@
 import re
+import sys
 import tomllib
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -159,3 +160,14 @@ def garage():
         "ids": {key: security[key] for key in ("runAsUser", "runAsGroup", "fsGroup")},
         "affinity": pod.get("affinity", defaults.get("affinity")),
     }
+
+
+def checked_size(value, maximum):
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", str(value)):
+        raise SystemExit("Invalid Longhorn volume size")
+    size = int(value)
+    if size > maximum or size % (2 * 2**20):
+        raise SystemExit("Volume exceeds requested capacity or is not 2 MiB aligned")
+    if size < maximum:
+        print(f"Restoring {quantity(size)} below the {quantity(maximum)} ceiling", file=sys.stderr)
+    return size
