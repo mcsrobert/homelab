@@ -29,6 +29,34 @@ def backup(index, status=None, spec=None):
     }
 
 
+class DiscoveryTest(unittest.TestCase):
+    def test_snapshot_readiness_and_volume(self):
+        item = {"metadata": {"name": "snap"}, "spec": {"volume": "source"}}
+        self.assertEqual(task["snapshots"]([item], "other"), [])
+        self.assertEqual(task["snapshots"]([item], "source"), [("-", "snap", "no")])
+        item["status"] = {"readyToUse": True, "userCreated": True, "creationTime": "now"}
+        self.assertEqual(task["snapshots"]([item], "source"), [("now", "snap", "yes")])
+
+        pending = {**item, "status": {}}
+        self.assertEqual(task["snapshots"]([pending, item], "source")[-1][0], "-")
+        for changed in ({"userCreated": False}, {"error": "failed"}, {"markRemoved": True}):
+            bad = {**item, "status": {**item["status"], **changed}}
+            self.assertEqual(task["snapshots"]([bad], "source")[0][-1], "no")
+        item["metadata"]["deletionTimestamp"] = "now"
+        self.assertEqual(task["snapshots"]([item], "source")[0][-1], "no")
+
+    def test_database_metadata(self):
+        item = {"metadata": {"name": "job"}, "spec": {"cluster": {"name": "db"}}}
+        self.assertEqual(task["databases"]([item], "other"), [])
+        self.assertEqual(task["databases"]([item], "db")[0][0], "-")
+        item["status"] = {"backupId": "id", "phase": "completed", "stoppedAt": "end",
+                          "beginWal": "first", "endWal": "last", "endLSN": "0/ABC"}
+        self.assertEqual(task["databases"]([item], "db"),
+                         [("id", "completed", "end", "first", "last", "0/ABC", "-", "job")])
+        pending = {**item, "status": {"method": "volumeSnapshot"}}
+        self.assertEqual(task["databases"]([pending, item], "db")[-1][-2], "volumeSnapshot")
+
+
 class ScheduleTest(unittest.TestCase):
     def schedule(self, labels):
         jobs = [
