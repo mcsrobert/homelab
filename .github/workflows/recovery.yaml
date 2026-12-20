@@ -1,0 +1,58 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Recovery
+on: workflow_call
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=pypi depName=pyyaml versioning=pep440
+  PYYAML_VERSION: 6.0.3
+
+jobs:
+
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      recovery: ${{ steps.filter.outputs.recovery }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Filter Files
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            recovery:
+              - '.github/workflows/recovery.yaml'
+              - 'mise-tasks/recovery/**'
+              - 'scripts/recovery/**'
+              - 'kubernetes/apps/*/cloudnative-pg/ks.yaml'
+              - 'kubernetes/apps/*/garage/app/**'
+              - 'kubernetes/apps/*/immich/cnpg/**'
+              - 'kubernetes/apps/*/longhorn/app/helm-release.yaml'
+              - 'kubernetes/meta/settings/cluster-settings.yaml'
+
+  tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.recovery == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install recovery test dependency
+        run: python3 -m pip install --target "${RUNNER_TEMP}/recovery" "PyYAML==${PYYAML_VERSION}"
+
+      - name: Run offline recovery tests
+        env:
+          PYTHONPATH: ${{ runner.temp }}/recovery
+        run: python3 -m unittest discover -s scripts/recovery -p 'test_*.py'

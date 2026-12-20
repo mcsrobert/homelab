@@ -23,6 +23,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/ansible.yaml
 
+  recovery:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/recovery.yaml
+
   flate:
     permissions:
       contents: read
@@ -47,7 +52,7 @@ jobs:
 
   ci:
     if: ${{ always() }}
-    needs: ["lint", "ansible", "flate", "security", "t3-code-image", "armbian-image"]
+    needs: ["lint", "ansible", "recovery", "flate", "security", "t3-code-image", "armbian-image"]
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
