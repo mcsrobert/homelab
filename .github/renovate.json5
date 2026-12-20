@@ -57,7 +57,7 @@
         'scripts/**',
       ],
       // These groups also update deployed components.
-      matchJsonata: ['$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao"])'],
+      matchJsonata: ['$not(manager = "github-actions" or groupName in ["k3s", "Flux CD", "OpenBao", "Longhorn"])'],
       semanticCommitType: 'chore',
       addLabels: ['kind/chore'],
     },
