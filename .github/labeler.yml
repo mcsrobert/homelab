@@ -27,6 +27,8 @@ area/storage:
       - any-glob-to-any-file:
           - kubernetes/apps/longhorn-system/**
           - kubernetes/apps/storage/**
+          - mise-tasks/recovery/**
+          - scripts/recovery/**
           - kubernetes/apps/**/scheduled-backup.yaml
 
 kind/documentation:
