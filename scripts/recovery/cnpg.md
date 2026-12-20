@@ -44,6 +44,23 @@ Verify the printed archive name against the selected backup, especially
 after a production recovery. The disposable instance has no disruption
 budget. A node drain can interrupt the drill. Clean up before maintenance.
 
+## Point-in-time recovery
+
+By default the selected base backup replays to the end of available WAL.
+For an accidental deletion, choose a UTC instant before the bad transaction
+and after the base backup **finished**. The ID checks only the start time.
+Use [CNPG time recovery](https://cloudnative-pg.io/docs/1.31/recovery/)
+with an inclusive target, for example
+
+```sh
+mise run recovery:cnpg immich 20261220T000000 --target-time 2026-12-20T00:15:00Z
+```
+
+Check the rendered backup ID and target. Require logs showing the target was
+reached, a known earlier change present and the unwanted change absent.
+An unreachable target or WAL gap is a failed drill. Do not silently retry
+without the target.
+
 ## Test a database upgrade
 
 The task works for any app with a `cnpg/` directory. To try a new
@@ -74,3 +91,24 @@ Garage directly. No scratch Garage is needed.
    tables the executed plan must show rows from the expected index.
    Check the logs for skipped scans on empty tables.
 4. Delete the `recovery` namespace.
+
+## Returning to production
+
+Keep Immich writers and ScheduledBackup held back through Git. Preserve the
+old data and archive until the replacement passes verification. The local-path
+class uses Delete. Pruning the old Cluster can destroy its claims and node
+directories. If it survives, keep it fenced and restore under a new Cluster
+name with distinct claims. Review service references, credentials, policies
+and the backup schedule before redirecting clients. Never prune the only
+copy. For a lost cluster use the original name only after confirming the old
+writers cannot restart. Use the bootstrap fields in
+[cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml).
+Use the verified backup ID and optional target time. Point the external
+source at the original server name and the archiver at a **new, unused**
+server name. Confirm the production endpoint and credentials separately.
+Never promote the scratch database or direct its clients to production.
+
+Before releasing writers, check both instances, the restored records and
+media, successful WAL archiving to the new prefix and a completed new base
+backup. Record the new server name for future restores. If a check fails,
+keep writers stopped and retain both generations.

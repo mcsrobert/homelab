@@ -50,7 +50,7 @@ class DatabaseTest(unittest.TestCase):
 
     def plan(self, store="drill"):
         return render(
-            self.source, "20261218T000000", lambda kind, *args: self.resources.get(kind), store
+            self.source, "20261218T000000", lambda kind, *args: self.resources.get(kind), store_source=store
         )["items"]
 
     def resources_by_kind(self, store="drill"):
@@ -59,8 +59,39 @@ class DatabaseTest(unittest.TestCase):
     def cluster(self, store):
         return self.resources_by_kind(store)["Cluster"]
 
+    def test_target_time(self):
+        backup = "20261218T000000"
+        stop = "2026-12-18T00:15:00Z"
+        for store in ("drill", "production"):
+            for options in ([], ["--target-time", stop]):
+                with self.subTest(store=store, options=options):
+                    args = task["parse_args"](["immich", backup, "--from", store, *options])
+                    plan = render(
+                        self.source, args.backup_id, lambda kind, *args: self.resources.get(kind),
+                        store_source=args.store, target_time=args.target_time,
+                    )
+                    cluster = next(obj for obj in plan["items"] if obj["kind"] == "Cluster")
+                    recovery = cluster["spec"]["bootstrap"]["recovery"]
+                    expected = {"backupID": backup}
+                    if options:
+                        expected["targetTime"] = stop
+                    self.assertEqual(recovery["recoveryTarget"], expected)
+
+    def test_invalid_timestamps(self):
+        for backup in ("20260230T000000", "2026121T000000"):
+            with self.subTest(backup=backup), self.assertRaises(SystemExit):
+                task["recovery_target"](backup, None)
+        for value in (
+            "2026-12-18T00:00:00Z", "2026-12-17T23:59:59Z", "bad", "",
+            "2026-12-18T0:15:00Z", "2026-12-18T00:15:00+00:00",
+            "2026-12-18T00:15:00.1Z", "2026-12-18T00:15:00",
+        ):
+            with self.subTest(value=value), self.assertRaises(SystemExit):
+                task["recovery_target"]("20261218T000000", value)
+
     def test_invalid_arguments(self):
         for args, message in [
+            (["immich", "verify", "--target-time", "2026-12-18T00:15:00Z"], "does not take --target-time"),
             (["immich", "verify", "--from", "production"], "does not take --from"),
             (["immich", "verify", "--from", "drill"], "does not take --from"),
             (["immich", "20261218T000000", "--check", "upgrade"], "only applies to verify"),
