@@ -25,16 +25,20 @@ volume. Require completed restore and detached state before binding it.
 
 ## Hetzner backup
 
-1. Restore one locked Hyper Backup version under `/volume1/recovery/`
-   using Backup Explorer's copy-to-folder option. Never restore to the
-   original shared folders. That overwrites live `longhorn` and `garage`.
-   Keep the matching Garage blocks separate. Check that
-   `/volume1/recovery/longhorn` contains `backupstore/`.
-2. Export the `recovery` share over NFS to the cluster nodes read/write
-   with the same squash settings as `longhorn` and `garage`. The Job and
-   Garage must be able to write as Garage's UID and GID.
-   No second cluster or BackupTarget is needed.
+1. Create a `recovery` shared folder without a recycle bin, with
+   `longhorn`, `garage` and `immich` folders in it. In Backup Explorer,
+   open one locked `cluster` version, select the contents of each share
+   and copy them into the matching folder. Shares themselves cannot be
+   copied. Never use the restore wizard: it overwrites the live shares.
+   Check that `/volume1/recovery/longhorn` contains `backupstore/` and
+   `/volume1/recovery/garage` contains `garage-marker`.
+2. Export `recovery` over NFS to every node, read/write, squash
+   "Map all users to admin", with access to mounted subfolders. The copy
+   belongs to the DSM user who made it, so Garage's UID and GID cannot
+   read it otherwise. No second cluster or BackupTarget is needed.
 3. Mount the restored Longhorn store read-only on the workstation as STORE.
+   Finder mounts SMB shares read/write; on macOS use
+   `mount_smbfs -o rdonly //USER@NAS/recovery DIR` instead.
    Run `mise run recovery:longhorn list --store STORE` and select by UTC
    snapshot time and ID. Save the output of the following command as
    reviewed.json and check the Job, claim and namespace before creation.
@@ -45,10 +49,12 @@ volume. Require completed restore and detached state before binding it.
 
 4. After creation wait for the drill-meta Job in recovery to complete.
    Record the snapshot timestamp and ID from its logs. Compare them with
-   the staged generation before starting Garage. On failure discard the
-   partial claim and start fresh. Never reuse a partially populated claim.
+   the staged generation before starting Garage. On failure delete the
+   recovery namespace and render again. The task refuses an existing
+   namespace. Never reuse a partially populated claim.
 5. After the drill remove Garage and the Job before deleting the disposable
-   claim and namespace. Check the backing volume was removed.
+   claim and namespace. Check the backing volume was removed. Keep the
+   tested version locked and empty `recovery` on the NAS.
 
 The Job uses Longhorn's standalone raw restore and extracts ext4 in userspace.
 For a synthetic Docker round trip run
