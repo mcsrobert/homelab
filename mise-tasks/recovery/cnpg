@@ -16,6 +16,9 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
 import repo
 
+DRILL = "drill-db"
+POLICY = repo.ROOT / "scripts/recovery/cnpg-policy.yaml"
+
 
 def api_rules(slices):
     rules = []
@@ -66,7 +69,7 @@ def render(source, backup, get):
         "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes"
     )
     for kind, name in [
-        ("clusters.postgresql.cnpg.io", "drill-db"),
+        ("clusters.postgresql.cnpg.io", DRILL),
         ("objectstores.barmancloud.cnpg.io", "drill-store"),
         ("externalsecrets.external-secrets.io", secret["metadata"]["name"]),
     ]:
@@ -74,10 +77,10 @@ def render(source, backup, get):
             raise SystemExit(f"Existing recovery resource: {name}")
     claims = get("pvc", "-n", "recovery")
     if any(
-        item["metadata"]["name"].startswith("drill-db-") for item in claims["items"]
+        item["metadata"]["name"].startswith(f"{DRILL}-") for item in claims["items"]
     ):
         raise SystemExit("Existing recovery database claim")
-    policy = yaml.safe_load((repo.ROOT / "scripts/recovery/cnpg-policy.yaml").read_text())
+    policy = yaml.safe_load(POLICY.read_text())
     (operator,) = [
         peer
         for rule in policy["spec"]["ingress"]
@@ -93,7 +96,7 @@ def render(source, backup, get):
         "http://garage.recovery.svc.cluster.local:3900"
     )
     store["spec"].pop("retentionPolicy", None)
-    cluster["metadata"]["name"] = "drill-db"
+    cluster["metadata"]["name"] = DRILL
     spec["instances"] = 1
     spec["enablePDB"] = False
     spec.pop("plugins", None)
@@ -120,12 +123,69 @@ def render(source, backup, get):
     }
 
 
+def verify(source):
+    spec = repo.manifest(source / "cluster.yaml", "Cluster")["spec"]
+    (labels,) = [
+        peer["podSelector"]["matchLabels"]
+        for rule in yaml.safe_load(POLICY.read_text())["spec"]["ingress"]
+        for peer in rule["from"]
+        if "app.kubernetes.io/name" not in peer["podSelector"]["matchLabels"]
+    ]
+    query = (repo.ROOT / "scripts/recovery/verify.sql").read_text()
+    retry = 'for i in $(seq 30); do printf "%s" "$SQL" | psql "$URI" -X -v ON_ERROR_STOP=1 && exit 0; sleep 2; done; exit 1'
+    return {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+            "namespace": "recovery",
+            "name": "verify",
+            "labels": labels,
+        },
+        "spec": {
+            "restartPolicy": "Never",
+            "automountServiceAccountToken": False,
+            "securityContext": {
+                "runAsNonRoot": True,
+                "runAsUser": spec.get("postgresUID", 26),
+                "runAsGroup": spec.get("postgresGID", 26),
+                "seccompProfile": {"type": "RuntimeDefault"},
+            },
+            "containers": [
+                {
+                    "name": "psql",
+                    "image": spec["imageName"],
+                    "command": ["sh", "-c", retry],
+                    "env": [
+                        {"name": "SQL", "value": query},
+                        {
+                            "name": "URI",
+                            "valueFrom": {"secretKeyRef": {"name": f"{DRILL}-app", "key": "uri"}},
+                        },
+                    ],
+                    "securityContext": {
+                        "readOnlyRootFilesystem": True,
+                        "allowPrivilegeEscalation": False,
+                        "capabilities": {"drop": ["ALL"]},
+                    },
+                    "resources": {
+                        "requests": {"cpu": "10m", "memory": "32Mi"},
+                        "limits": {"memory": "128Mi"},
+                    },
+                }
+            ],
+        },
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("backup_id")
+    parser.add_argument("backup_id", help="Barman backup ID, or verify for the SQL check pod")
     args = parser.parse_args()
+    if args.backup_id == "verify":
+        print(json.dumps(verify(repo.component("immich", "cnpg")), indent=2))
+        sys.exit()
     if not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
-        parser.error("Expected YYYYMMDDTHHMMSS")
+        parser.error("Expected YYYYMMDDTHHMMSS or verify")
     context = subprocess.check_output(
         ["kubectl", "config", "current-context"], text=True
     ).strip()
