@@ -95,6 +95,8 @@ def render(source, backup, get):
     store["spec"].pop("retentionPolicy", None)
     cluster["metadata"]["name"] = DRILL
     spec["instances"] = 1
+    spec.pop("primaryUpdateMethod", None)
+    spec.pop("primaryUpdateStrategy", None)
     spec["enablePDB"] = False
     spec.pop("plugins", None)
     spec.pop("monitoring", None)
