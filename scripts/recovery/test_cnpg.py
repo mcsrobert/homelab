@@ -7,7 +7,8 @@ import yaml
 
 import repo
 
-render = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/cnpg"))["render"]
+task = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/cnpg"))
+render = task["render"]
 
 
 class DatabaseTest(unittest.TestCase):
@@ -61,6 +62,17 @@ class DatabaseTest(unittest.TestCase):
             spec["externalClusters"][0]["plugin"]["parameters"]["serverName"],
             "immich-cnpg",
         )
+
+    def test_verify(self):
+        pod = task["verify"](self.source)
+        policy = self.plan()[0]
+        allowed = [peer["podSelector"]["matchLabels"] for rule in policy["spec"]["ingress"] for peer in rule["from"]]
+        self.assertIn(pod["metadata"]["labels"], allowed)
+        cluster = yaml.safe_load((self.source / "cluster.yaml").read_text())
+        (container,) = pod["spec"]["containers"]
+        self.assertEqual(container["image"], cluster["spec"]["imageName"])
+        self.assertIn("READ ONLY", container["env"][0]["value"])
+        self.assertIn("sleep", container["command"][2])
 
     def test_rotated_archive(self):
         path = self.source / "cluster.yaml"
