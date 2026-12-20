@@ -6,12 +6,12 @@
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
 import repo
+from cluster import Cluster
 
 SCRATCH_CLASS = "longhorn-no-backup"
 
@@ -67,30 +67,17 @@ def main():
     garage = repo.garage()
     config = garage["config"]
     image = garage["image"]
-    context = subprocess.check_output(["kubectl", "config", "current-context"], text=True).strip()
-    print(f"Context: {context}, Garage: {image}", file=sys.stderr)
-
-    def get(*args):
-        return json.loads(
-            subprocess.check_output(["kubectl", "--context", context, "get", *args, "-o", "json"])
-            or b"null"
-        )
+    cluster = Cluster()
+    print(f"Garage: {image}", file=sys.stderr)
 
     preflight(
-        get,
+        cluster.get,
         repo.backup_target()["url"],
         garage["volume"],
         args.backup_id,
         args.source == "offsite",
     )
     backup = args.backup_id if args.source == "offsite" else ""
-    import shlex
-
-    print(
-        "After review only:",
-        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
-        file=sys.stderr,
-    )
     items = []
 
     def add(kind, name, spec=None, api="v1", **fields):
@@ -225,7 +212,7 @@ def main():
     add("Pod", "garage", pod)
     items[-1]["metadata"]["labels"] = labels
     add("Service", "garage", {"selector": labels, "ports": [{"port": 3900}]})
-    print(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}, indent=2))
+    cluster.review({"apiVersion": "v1", "kind": "List", "items": items})
 
 
 if __name__ == "__main__":

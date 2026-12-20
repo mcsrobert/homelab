@@ -5,16 +5,15 @@
 # MISE description="Render an isolated Immich restore for a Barman backup ID"
 import argparse
 import ipaddress
-import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
 import repo
+from cluster import Cluster
 
 DRILL = "drill-db"
 POLICY = repo.ROOT / "scripts/recovery/cnpg-policy.yaml"
@@ -40,9 +39,7 @@ def api_rules(slices):
 
 def render(source, backup, get):
     def load(name, kind):
-        obj = yaml.safe_load((source / f"{name}.yaml").read_text())
-        if obj["kind"] != kind:
-            raise SystemExit(f"Expected {kind} in {name}.yaml")
+        obj = repo.manifest(source / f"{name}.yaml", kind)
         obj["metadata"]["namespace"] = "recovery"
         return obj
 
@@ -123,6 +120,14 @@ def render(source, backup, get):
     }
 
 
+def verification_plan(source, get):
+    if get("pod", "verify", "-n", "recovery", "--ignore-not-found"):
+        raise SystemExit("Existing recovery verification pod")
+    if not get("clusters.postgresql.cnpg.io", DRILL, "-n", "recovery", "--ignore-not-found"):
+        raise SystemExit("Missing recovery database")
+    return verify(source)
+
+
 def verify(source):
     spec = repo.manifest(source / "cluster.yaml", "Cluster")["spec"]
     (labels,) = [
@@ -181,33 +186,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("backup_id", help="Barman backup ID, or verify for the SQL check pod")
     args = parser.parse_args()
-    if args.backup_id == "verify":
-        print(json.dumps(verify(repo.component("immich", "cnpg")), indent=2))
-        sys.exit()
-    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
+    if args.backup_id != "verify" and not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
         parser.error("Expected YYYYMMDDTHHMMSS or verify")
-    context = subprocess.check_output(
-        ["kubectl", "config", "current-context"], text=True
-    ).strip()
-
-    def get(*args):
-        return json.loads(
-            subprocess.check_output(
-                ["kubectl", "--context", context, "get", *args, "-o", "json"]
-            )
-            or b"null"
-        )
-
-    import shlex
-
-    print(
-        "After review only:",
-        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
-        file=sys.stderr,
-    )
-    print(
-        json.dumps(
-            render(repo.component("immich", "cnpg"), args.backup_id, get),
-            indent=2,
-        )
-    )
+    cluster = Cluster()
+    source = repo.component("immich", "cnpg")
+    if args.backup_id == "verify":
+        cluster.review(verification_plan(source, cluster.get))
+    else:
+        cluster.review(render(source, args.backup_id, cluster.get))

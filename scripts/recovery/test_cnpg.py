@@ -63,6 +63,18 @@ class DatabaseTest(unittest.TestCase):
             "immich-cnpg",
         )
 
+    def test_verification_target(self):
+        def plan():
+            return task["verification_plan"](self.source, lambda kind, *args: self.resources.get(kind))
+
+        with self.assertRaisesRegex(SystemExit, "Missing recovery"):
+            plan()
+        self.resources["clusters.postgresql.cnpg.io"] = {"kind": "Cluster"}
+        self.assertEqual(plan()["metadata"]["name"], "verify")
+        self.resources["pod"] = {"kind": "Pod"}
+        with self.assertRaisesRegex(SystemExit, "Existing recovery"):
+            plan()
+
     def test_verify(self):
         pod = task["verify"](self.source)
         policy = self.plan()[0]

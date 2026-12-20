@@ -3,6 +3,11 @@
 import argparse
 import json
 import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
+from cluster import Cluster
 
 
 def original_claim(backup):
@@ -99,17 +104,13 @@ def main():
         "selection", nargs="?", help="Volume or historical namespace/claim"
     )
     args = parser.parse_args()
-    context = subprocess.check_output(
-        ["kubectl", "config", "current-context"], text=True
-    ).strip()
-    get = ["kubectl", "--context", context, "get"]
-    print(f"Context: {context}\n\nPersistent volume claims")
+    cluster = Cluster(report=True)
+    print("Persistent volume claims")
+    pvcs = cluster.get("pvc", "--all-namespaces")["items"]
 
-    def items(*args):
-        return json.loads(subprocess.check_output([*get, *args, "-o", "json"]))["items"]
+    def items(kind):
+        return cluster.get(kind, "-n", "longhorn-system")["items"]
 
-    pvcs = items("pvc", "--all-namespaces")
-    get.extend(["-n", "longhorn-system"])
     jobs = items("recurringjobs.longhorn.io")
     schedules = {}
     for volume in items("volumes.longhorn.io"):
@@ -123,7 +124,7 @@ def main():
     print("\nBackup targets", flush=True)
     subprocess.run(
         [
-            *get,
+            *cluster.command, "get", "-n", "longhorn-system",
             "backuptargets.longhorn.io",
             "-o",
             "custom-columns=TARGET:.metadata.name,AVAILABLE:.status.available,LAST-SYNC:.status.lastSyncedAt",

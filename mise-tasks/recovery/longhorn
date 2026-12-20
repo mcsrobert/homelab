@@ -8,13 +8,13 @@ from datetime import datetime
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/recovery"))
 import repo
+from cluster import Cluster
 
 ROOT = repo.ROOT / "scripts/recovery"
 SCRATCH_CLASS = "longhorn-no-backup"
@@ -163,28 +163,10 @@ if __name__ == "__main__":
         print(f"Staged backup: {args.backup} snapshot: {snapshot}", file=sys.stderr)
     if not re.fullmatch("backup-[a-z0-9-]+", args.backup or ""):
         parser.error("Invalid backup ID")
-    context = subprocess.check_output(
-        ["kubectl", "config", "current-context"], text=True
-    ).strip()
-    print(f"Context: {context}", file=sys.stderr)
+    cluster = Cluster()
 
     def get(*args):
-        return json.loads(
-            subprocess.check_output(
-                [
-                    "kubectl",
-                    "--context",
-                    context,
-                    "-n",
-                    "longhorn-system",
-                    "get",
-                    *args,
-                    "-o",
-                    "json",
-                ]
-            )
-            or b"null"
-        )
+        return cluster.get(*args, "-n", "longhorn-system")
 
     if get("namespace", "recovery", "--ignore-not-found"):
         raise SystemExit("Use a fresh recovery namespace")
@@ -194,11 +176,4 @@ if __name__ == "__main__":
         if args.source == "offsite"
         else local(get, target, garage, args.backup)
     )
-    import shlex
-
-    print(
-        "After review only:",
-        shlex.join(["kubectl", "--context", context, "create", "-f", "reviewed.json"]),
-        file=sys.stderr,
-    )
-    print(json.dumps(result, indent=2))
+    cluster.review(result)
