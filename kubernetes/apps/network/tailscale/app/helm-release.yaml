@@ -137,10 +137,15 @@ spec:
                 - ""
               resources:
                 - secrets
+              verbs:
+                - create
+            - apiGroups:
+                - ""
+              resources:
+                - secrets
               resourceNames:
                 - *stateSecret
               verbs:
-                - create
                 - get
                 - update
                 - patch
