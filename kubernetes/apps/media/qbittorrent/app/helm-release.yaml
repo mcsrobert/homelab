@@ -16,6 +16,15 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
+          # Avoid Kubernetes search domains: gluetun rewrites /etc/resolv.conf to 127.0.0.1 and
+          # would forward *.cluster.local back to itself after an in-pod container restart.
+          dnsPolicy: None
+          dnsConfig:
+            nameservers:
+              - 1.1.1.1
+            options:
+              - name: ndots
+                value: "1"
           securityContext:
             seccompProfile:
               type: RuntimeDefault
