@@ -135,10 +135,10 @@ structure. Good references:
 - Prefer an `OCIRepository` over an HTTP `HelmRepository` when the project
   publishes official OCI charts.
 - Put values inline under `spec.values` in `helm-release.yaml`.
-- Leave out install/upgrade strategy, remediation, cleanup and drift
-  detection settings by default. The Kyverno policy `set-helmrelease-defaults`
-  sets `install.strategy.name` and `upgrade.strategy.name` to
-  `RetryOnFailure`, `upgrade.cleanupOnFail` to `false` and
+- Leave out `maxHistory`, install/upgrade strategy, remediation, cleanup and
+  drift detection by default. The Kyverno policy `set-helmrelease-defaults`
+  sets `maxHistory` to `2`, `install.strategy.name` and `upgrade.strategy.name`
+  to `RetryOnFailure`, `upgrade.cleanupOnFail` to `false` and
   `driftDetection.mode` to `enabled`, so a failed release retries in place
   without automatic rollback, uninstall or deletion of newly created
   resources. Opt into `RemediateOnFailure` only for stateless releases that

@@ -8,8 +8,8 @@ metadata:
     policies.kyverno.io/title: HelmRelease defaults
     policies.kyverno.io/description: >-
       Retries failed Flux HelmRelease installs and upgrades in place, without
-      rollback, uninstall or cleanup, and enables drift detection, when these
-      fields are not set in the manifest.
+      rollback, uninstall or cleanup. Enables drift detection and retains two
+      Helm revisions by default. Explicit settings take precedence.
 spec:
   evaluation:
     mutateExisting:
@@ -35,6 +35,7 @@ spec:
                   name: object.?spec.?install.?strategy.?name.orValue("RetryOnFailure")
                 }
               },
+              maxHistory: object.?spec.?maxHistory.orValue(2),
               upgrade: Object.spec.upgrade{
                 cleanupOnFail: object.?spec.?upgrade.?cleanupOnFail.orValue(false),
                 strategy: Object.spec.upgrade.strategy{

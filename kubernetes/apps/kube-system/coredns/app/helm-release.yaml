@@ -11,6 +11,7 @@ spec:
     namespace: flux-system
   interval: 30m
   # Kyverno excludes kube-system from its webhooks; mirror set-helmrelease-defaults here.
+  maxHistory: 2
   install:
     strategy:
       name: RetryOnFailure
