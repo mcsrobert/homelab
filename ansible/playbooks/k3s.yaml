@@ -13,6 +13,8 @@
   hosts: server
   gather_facts: false
   become: true
+  serial: 1
+  any_errors_fatal: true
   pre_tasks: &check_k3s_state
 
     - name: Read the current k3s state
@@ -40,14 +42,41 @@
              or k3s_started_state.content | default('') | b64decode | trim != k3s_state }}
       tags: always
 
+    - name: Require healthy etcd on the other servers before restarting this one
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      when:
+        - "'server' in group_names"
+        - k3s_needs_restart
+        - k3s_unit_state.status.ActiveState | default('') == 'active'
+        - k3s_started_state.content is defined
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_members_retries: 30
+
+    # k3s-ansible 1.3.0 tracks only its own files in k3s-ansible-restart.state,
+    # skipping restarts triggered by k3s_force_restart, audit-policy.yaml or wait-ipv4.conf.
+    - name: Clear k3s-ansible restart state when k3s.yaml requests a restart
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/k3s-ansible-restart.state
+        state: absent
+      when: k3s_needs_restart
+
   roles:
-    # Restarting servers together would lose etcd quorum. Do not use serial instead:
-    # on a new cluster each server waits for all of them to join.
     - role: k3s.orchestration.k3s_server
-      throttle: 1
       when: k3s_needs_restart or 'kubeconfig' in ansible_run_tags
 
   post_tasks: &record_k3s_state
+
+    - name: Wait for etcd to be healthy on all servers before the next one
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      when:
+        - "'server' in group_names"
+        - k3s_needs_restart
+        - k3s_started_state.content is defined
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_excluded: []
+        etcd_members_retries: 30
 
     - name: Record the state k3s was started with
       when: k3s_needs_restart
