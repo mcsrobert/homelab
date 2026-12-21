@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # Soaks PRs instead of using Renovate's minimumReleaseAge, which blocks GHCR images that lack release timestamps.
-# A rebase preserves the soak start when the added lines match.
+# A rebase preserves the soak start when the changed lines match.
 # A completed soak turns green during the merge window so GitHub can auto-merge it.
 name: Renovate Soak
 on:
@@ -40,7 +40,8 @@ jobs:
           # shellcheck disable=SC2016 # $sha is a jq variable
           fingerprint() {
             gh api "repos/${GH_REPO}/commits/$1" --jq '[.sha as $sha | .files[] | .filename,
-              ((.patch // "+\($sha)") | split("\n")[] | select(startswith("+") and (startswith("+++") | not)))]
+              ((.patch // "+\($sha)") | split("\n")[]
+                | select(startswith("+") or startswith("-")))]
               | join("\n")' | sha256sum
           }
 
@@ -72,14 +73,13 @@ jobs:
                     headRefOid
                     labels(first: 20) { nodes { name } }
                     commits(last: 1) {
+                      totalCount
                       nodes { commit { status { context(name: "soak") { state description } } } }
                     }
                     timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], last: 100) {
-                      pageInfo { hasPreviousPage }
                       nodes {
                         ... on HeadRefForcePushedEvent {
                           createdAt
-                          beforeCommit { oid }
                           afterCommit { oid }
                         }
                       }
@@ -88,15 +88,14 @@ jobs:
                 }
               }
             }' --jq '.data.repository.pullRequests.nodes[] | .timelineItems as $t
-              | (if ($t.nodes | length) == 0 then [[.headRefOid, .createdAt]]
-                 elif $t.pageInfo.hasPreviousPage then []
-                 else [[$t.nodes[0].beforeCommit.oid, .createdAt]] end
-                 + [$t.nodes[] | [.afterCommit.oid, .createdAt]]) as $pushes
+              | (if .commits.totalCount != 1 then []
+                 elif ($t.nodes | length) == 0 then [[.headRefOid, .createdAt]]
+                 else [$t.nodes[] | [.afterCommit.oid, .createdAt]] end) as $pushes
               | .commits.nodes[0].commit.status.context as $soak
               | [.number, .headRefOid, ($pushes | map("\(.[0] // "")@\(.[1])") | join(",")),
                  (.headRefName | startswith("renovate/")), any(.labels.nodes[]; .name == "renovate/skip-soak"),
                  ($soak.state // "" | ascii_downcase), ($soak.description // "")]
-              | @tsv')
+              | map(tostring) | join("\u001f")')
 
           read -r day hour < <(date '+%u %-H')
           merge_window=$(( day <= 5 && hour >= 9 && hour < 18 ))
@@ -106,7 +105,7 @@ jobs:
             echo "::error::#${number}: $1"
             failed=1
           }
-          while IFS=$'\t' read -r number sha history renovate skip state description; do
+          while IFS=$'\x1f' read -r number sha history renovate skip state description; do
             if [[ -z "${number}" || "${state}" == success || (-n "${PR_NUMBER}" && "${number}" != "${PR_NUMBER}") ]]; then
               continue
             fi
