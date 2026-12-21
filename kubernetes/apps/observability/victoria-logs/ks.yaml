@@ -8,7 +8,7 @@ metadata:
 spec:
   dependsOn:
     - name: gateway-api-crds
-    - name: prometheus-operator-crds
+    - name: victoria-metrics
   path: /kubernetes/apps/observability/victoria-logs/app
   sourceRef:
     kind: GitRepository
@@ -28,7 +28,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
-    - name: prometheus-operator-crds
+    - name: victoria-metrics
   path: /kubernetes/apps/observability/victoria-logs/collector
   sourceRef:
     kind: GitRepository
