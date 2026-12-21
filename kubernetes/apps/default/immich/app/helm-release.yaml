@@ -39,7 +39,8 @@ spec:
             env:
               TZ: ${TIME_ZONE}
               PUBLIC_IMMICH_SERVER_URL: https://immich.${CLUSTER_DOMAIN}
-              IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+              IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://immich-machine-learning:3003
+              IMMICH_CONFIG_MACHINE_LEARNING_CLIP_MODEL_NAME: ViT-L-16-SigLIP2-256__webli
               DB_URL:
                 secretKeyRef:
                   name: immich-cnpg-app
