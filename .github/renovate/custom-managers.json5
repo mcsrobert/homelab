@@ -23,10 +23,10 @@
       versioningTemplate: 'semver-coerced',
     },
     {
-      description: 'Update imageName field instead of the usual image field (for CNPG Cluster CRD)',
+      description: 'Update the imageName and extension image reference fields of CNPG Cluster CRDs',
       customType: 'regex',
       managerFilePatterns: ['/cluster\\.ya?ml$/'],
-      matchStrings: ['imageName:\\s*["\']?(?<depName>[^\\s:@"\']+):(?<currentValue>[^@\\s"\']+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?["\']?'],
+      matchStrings: ['(?:imageName|reference):\\s*["\']?(?<depName>[^\\s:@"\']+):(?<currentValue>[^@\\s"\']+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?["\']?'],
       datasourceTemplate: 'docker',
     },
     {
