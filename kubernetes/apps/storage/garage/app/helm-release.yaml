@@ -15,6 +15,7 @@ spec:
     ignore:
       - paths: ["/spec/replicas"]
   values:
+    defaultPodOptionsStrategy: merge
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true
