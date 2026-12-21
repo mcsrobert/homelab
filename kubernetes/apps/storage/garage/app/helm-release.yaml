@@ -190,6 +190,13 @@ spec:
                   podSelector:
                     matchLabels:
                       cnpg.io/cluster: immich-cnpg
+                # Scratch restores, see scripts/recovery/cnpg.md.
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: recovery
+                  podSelector:
+                    matchLabels:
+                      cnpg.io/cluster: drill-db
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/instance: garage

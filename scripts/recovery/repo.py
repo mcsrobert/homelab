@@ -90,11 +90,15 @@ def backup_target():
     return {"url": url, "server": parts.hostname, "path": parts.path}
 
 
-def operator_namespace():
-    for ks in manifests(component("cloudnative-pg", None) / "ks.yaml", "Kustomization"):
-        if ks["spec"]["path"].endswith("/cloudnative-pg/app"):
+def namespace(app):
+    for ks in manifests(component(app, None) / "ks.yaml", "Kustomization"):
+        if ks["spec"]["path"].endswith(f"/{app}/app"):
             return ks["spec"]["targetNamespace"]
-    raise SystemExit("No CloudNativePG operator Kustomization")
+    raise SystemExit(f"No {app} Kustomization")
+
+
+def operator_namespace():
+    return namespace("cloudnative-pg")
 
 
 def mounted(persistence, path):
@@ -171,3 +175,14 @@ def checked_size(value, maximum):
     if size < maximum:
         print(f"Restoring {quantity(size)} below the {quantity(maximum)} ceiling", file=sys.stderr)
     return size
+
+
+def garage_peer():
+    directory = component("garage")
+    values = manifest(directory / "helm-release.yaml", "HelmRelease")["spec"]["values"]
+    return {
+        "namespaceSelector": {
+            "matchLabels": {"kubernetes.io/metadata.name": namespace("garage")}
+        },
+        "podSelector": values["networkpolicies"]["garage"]["podSelector"],
+    }
