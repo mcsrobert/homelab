@@ -15,6 +15,10 @@ spec:
     crds: CreateReplace
   values:
     fullnameOverride: renovate-operator
+    rbac:
+      ownNamespaceOnly: true
+    policy:
+      enabled: true
     deployment:
       annotations:
         reloader.stakater.com/auto: "true"
