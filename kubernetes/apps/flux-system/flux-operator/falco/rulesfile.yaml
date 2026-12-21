@@ -39,8 +39,13 @@ spec:
               - /usr/local/bin/source-controller
             - - *namespace
               - flux-operator-
-              - ghcr.io/controlplaneio-fluxcd/flux-operator
+              - &operatorImage ghcr.io/controlplaneio-fluxcd/flux-operator
               - *container
-              - /flux-operator
+              - &operatorPath /flux-operator
+            - - *namespace
+              - flux-web-
+              - *operatorImage
+              - *container
+              - *operatorPath
       override:
         exceptions: append
