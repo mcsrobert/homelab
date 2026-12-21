@@ -34,7 +34,8 @@ jobs:
               - 'scripts/recovery/**'
               - 'kubernetes/apps/*/cloudnative-pg/ks.yaml'
               - 'kubernetes/apps/*/garage/app/**'
-              - 'kubernetes/apps/*/immich/cnpg/**'
+              - 'kubernetes/apps/*/garage/ks.yaml'
+              - 'kubernetes/apps/*/*/cnpg/**'
               - 'kubernetes/apps/*/longhorn/app/helm-release.yaml'
               - 'kubernetes/meta/settings/cluster-settings.yaml'
 

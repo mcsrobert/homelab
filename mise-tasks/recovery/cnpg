@@ -2,9 +2,10 @@
 # /// script
 # dependencies = ["pyyaml==6.0.3"]
 # ///
-# MISE description="Render an isolated Immich restore for a Barman backup ID"
+# MISE description="Render an isolated restore of an app's CNPG Cluster for a Barman backup ID"
 import argparse
 import ipaddress
+import json
 from pathlib import Path
 import re
 import sys
@@ -16,7 +17,14 @@ import repo
 from cluster import Cluster
 
 DRILL = "drill-db"
+APP = "recovery.home.arpa/app"
+STORE = "recovery.home.arpa/store"
+PINS = "recovery.home.arpa/extension-pins"
 POLICY = repo.ROOT / "scripts/recovery/cnpg-policy.yaml"
+CHECKS = {"restore": "verify.sql", "upgrade": "upgrade.sql"}
+PIN = re.compile(r"[A-Za-z0-9_.-]+")
+READ_KEY = "garage/keys/recovery"
+READ_PROPERTIES = {"accessKeyId": "ACCESS_KEY_ID", "secretAccessKey": "SECRET_ACCESS_KEY"}
 
 
 def api_rules(slices):
@@ -37,25 +45,52 @@ def api_rules(slices):
     return rules
 
 
-def render(source, backup, get):
+def render(source, backup, get, store_source="drill"):
     def load(name, kind):
-        obj = repo.manifest(source / f"{name}.yaml", kind)
-        obj["metadata"]["namespace"] = "recovery"
-        return obj
+        path = source / f"{name}.yaml"
+        objs = repo.manifests(path, kind) if path.exists() else []
+        for obj in objs:
+            obj["metadata"]["namespace"] = "recovery"
+        return objs
 
-    secret = load("external-secret", "ExternalSecret")
-    store = load("object-store", "ObjectStore")
-    cluster = load("cluster", "Cluster")
+    def one(items, description, filename):
+        if len(items) != 1:
+            raise SystemExit(f"Expected one {description} in {source / filename}, found {len(items)}")
+        return items[0]
+
+    cluster = one(load("cluster", "Cluster"), "Cluster", "cluster.yaml")
     spec = cluster["spec"]
     storage = spec["storage"]["storageClass"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", storage):
         raise SystemExit("Invalid storage class")
-    (plugin,) = [
+    plugins = [
         entry
-        for entry in spec["plugins"]
+        for entry in spec.get("plugins", [])
         if entry["name"] == "barman-cloud.cloudnative-pg.io"
     ]
+    plugin = one(plugins, "Barman plugin", "cluster.yaml")
+    store_name = plugin.get("parameters", {}).get("barmanObjectName")
+    if not store_name:
+        raise SystemExit(f"Missing Barman object store name in {source / 'cluster.yaml'}")
     server = plugin["parameters"].get("serverName") or cluster["metadata"]["name"]
+    stores = [
+        obj
+        for obj in load("object-store", "ObjectStore")
+        if obj["metadata"]["name"] == store_name
+    ]
+    store = one(stores, f"ObjectStore {store_name}", "object-store.yaml")
+    credentials = store["spec"]["configuration"]["s3Credentials"]
+    names = {ref["name"] for ref in credentials.values()}
+    secrets = [
+        obj
+        for obj in load("external-secret", "ExternalSecret")
+        if secret_name(obj) in names
+    ]
+    if store_source == "production":
+        secrets = [read_only_key(credentials, secrets)]
+    if not secrets:
+        raise SystemExit("No ExternalSecret for the object store credentials")
+    databases = load("database", "Database") if store_source == "production" else []
     print(
         f"PostgreSQL: {spec['imageName']}, storage: {storage}, archive: {server}",
         file=sys.stderr,
@@ -65,10 +100,16 @@ def render(source, backup, get):
     endpoints = get(
         "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes"
     )
+    namespace = []
+    if store_source == "production":
+        if get("namespace", "recovery", "--ignore-not-found"):
+            raise SystemExit("Use a fresh recovery namespace")
+        namespace = [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "recovery"}}]
     for kind, name in [
         ("clusters.postgresql.cnpg.io", DRILL),
         ("objectstores.barmancloud.cnpg.io", "drill-store"),
-        ("externalsecrets.external-secrets.io", secret["metadata"]["name"]),
+        *(("externalsecrets.external-secrets.io", obj["metadata"]["name"]) for obj in secrets),
+        *(("databases.postgresql.cnpg.io", obj["metadata"]["name"]) for obj in databases),
     ]:
         if get(kind, name, "-n", "recovery", "--ignore-not-found"):
             raise SystemExit(f"Existing recovery resource: {name}")
@@ -89,19 +130,44 @@ def render(source, backup, get):
     }
     policy["spec"]["egress"][:0] = api_rules(endpoints["items"])
     store["metadata"]["name"] = "drill-store"
-    store["spec"]["configuration"]["endpointURL"] = (
-        "http://garage.recovery.svc.cluster.local:3900"
-    )
+    if store_source == "production":
+        garage = repo.garage_peer()
+        (rule,) = [
+            rule
+            for rule in policy["spec"]["egress"]
+            if any(peer.get("podSelector", {}).get("matchLabels") == {"app": "drill-garage"}
+                   for peer in rule["to"])
+        ]
+        rule["to"] = [garage]
+        print(
+            f"Reading production archive at {store['spec']['configuration']['endpointURL']}",
+            file=sys.stderr,
+        )
+    else:
+        store["spec"]["configuration"]["endpointURL"] = (
+            "http://garage.recovery.svc.cluster.local:3900"
+        )
     store["spec"].pop("retentionPolicy", None)
     cluster["metadata"]["name"] = DRILL
+    cluster["metadata"].setdefault("annotations", {}).update(
+        {APP: source.parent.name, STORE: store_source}
+    )
+    if store_source == "production":
+        cluster["metadata"]["annotations"][PINS] = json.dumps(sorted(pins(source, spec)))
     spec["instances"] = 1
     spec.pop("primaryUpdateMethod", None)
     spec.pop("primaryUpdateStrategy", None)
     spec["enablePDB"] = False
     spec.pop("plugins", None)
     spec.pop("monitoring", None)
+    for database in databases:
+        database["spec"]["cluster"]["name"] = DRILL
     spec["bootstrap"] = {
-        "recovery": {"source": "scratch", "recoveryTarget": {"backupID": backup}}
+        "recovery": {
+            "source": "scratch",
+            "recoveryTarget": {"backupID": backup},
+            **app_database(spec),
+        }
     }
     spec["externalClusters"] = [
         {
@@ -118,19 +184,128 @@ def render(source, backup, get):
     return {
         "apiVersion": "v1",
         "kind": "List",
-        "items": [policy, secret, store, cluster],
+        "items": [*namespace, policy, *secrets, store, cluster, *databases],
     }
 
 
-def verification_plan(source, get):
-    if get("pod", "verify", "-n", "recovery", "--ignore-not-found"):
+def secret_name(obj):
+    return obj["spec"].get("target", {}).get("name", obj["metadata"]["name"])
+
+
+def read_only_key(credentials, secrets):
+    data = []
+    for field, ref in credentials.items():
+        if field == "region":
+            regions = [
+                item["remoteRef"]
+                for obj in secrets if secret_name(obj) == ref["name"]
+                for item in obj["spec"].get("data", []) if item["secretKey"] == ref["key"]
+            ]
+            if len(regions) != 1:
+                raise SystemExit("Expected one ExternalSecret mapping for the Garage region")
+            remote = regions[0]
+        elif field in READ_PROPERTIES:
+            remote = {"key": READ_KEY, "property": READ_PROPERTIES[field]}
+        else:
+            raise SystemExit(f"Unsupported S3 credential field: {field}")
+        ref["name"] = "drill-garage-key"
+        data.append({"secretKey": ref["key"], "remoteRef": remote})
+    return {
+        "apiVersion": "external-secrets.io/v1",
+        "kind": "ExternalSecret",
+        "metadata": {"namespace": "recovery", "name": "drill-garage-key"},
+        "spec": {
+            "secretStoreRef": {"kind": "ClusterSecretStore", "name": "openbao"},
+            "target": {"name": "drill-garage-key"},
+            "data": data,
+        },
+    }
+
+
+def app_database(spec):
+    bootstrap = spec.get("bootstrap", {})
+    settings = bootstrap.get("initdb", bootstrap.get("recovery", {}))
+    database = settings.get("database", "app")
+    return {"database": database, "owner": settings.get("owner", database)}
+
+
+def verification_plan(source, app, get, check="restore"):
+    name = pod_name(check)
+    if get("pod", name, "-n", "recovery", "--ignore-not-found"):
         raise SystemExit("Existing recovery verification pod")
-    if not get("clusters.postgresql.cnpg.io", DRILL, "-n", "recovery", "--ignore-not-found"):
+    cluster = get("clusters.postgresql.cnpg.io", DRILL, "-n", "recovery", "--ignore-not-found")
+    if not cluster:
         raise SystemExit("Missing recovery database")
-    return verify(source)
+    annotations = cluster["metadata"].get("annotations", {})
+    if annotations.get(APP) != app:
+        raise SystemExit(f"Expected a recovery database for {app}")
+    if check == "upgrade":
+        if annotations.get(STORE) != "production":
+            raise SystemExit("Upgrade checks require a restore from production")
+        spec = repo.manifest(source / "cluster.yaml", "Cluster")["spec"]
+        if cluster["spec"]["imageName"] != spec["imageName"]:
+            raise SystemExit("PostgreSQL image differs from the restored Cluster")
+        if extension_images(cluster["spec"]) != extension_images(spec):
+            raise SystemExit("Extension images differ from the restored Cluster")
+        if annotations.get(PINS) != json.dumps(sorted(pins(source, spec))):
+            raise SystemExit("Extension pins differ from the restored Cluster")
+    return verify(source, app, check)
 
 
-def verify(source):
+def pod_name(check):
+    return "verify" if check == "restore" else f"verify-{check}"
+
+
+def extension_images(spec):
+    return {
+        ext["name"]: ext["image"]["reference"]
+        for ext in spec.get("postgresql", {}).get("extensions", [])
+    }
+
+
+def pins(source, spec):
+    name = app_database(spec)["database"]
+    path = source / "database.yaml"
+    found = []
+    for database in repo.manifests(path, "Database") if path.exists() else []:
+        for extension in database["spec"].get("extensions", []):
+            if "version" not in extension:
+                continue
+            if database["spec"]["name"] != name:
+                raise SystemExit(f"Pinned extension outside database {name}")
+            pin = (extension["name"], str(extension["version"]))
+            if not all(PIN.fullmatch(value) for value in pin):
+                raise SystemExit(f"Unsupported extension pin {pin}")
+            found.append(pin)
+    return found
+
+
+def queries(source, app, check, spec):
+    wait = (repo.ROOT / "scripts/recovery" / CHECKS[check]).read_text()
+    found = pins(source, spec) if check == "upgrade" else []
+    directory = repo.ROOT / "scripts/recovery/checks" / app
+    if check == "upgrade" and not found:
+        print("Warning: no extension versions pinned, skipping version checks", file=sys.stderr)
+    if found:
+        values = ", ".join(f"('{name}', '{version}')" for name, version in found)
+        wait += (
+            "DO $$ BEGIN IF EXISTS (SELECT FROM (VALUES "
+            f"{values}) AS pin(name, version) LEFT JOIN pg_extension ON extname = pin.name "
+            "WHERE extversion IS DISTINCT FROM pin.version) "
+            "THEN RAISE EXCEPTION 'Pinned extension update pending'; END IF; END $$;\n"
+        )
+    extra = directory / f"{check}.sql"
+    checks = extra.read_text() if extra.exists() else ""
+    if check == "restore":
+        wait, checks = (f"BEGIN READ ONLY;\n{sql}ROLLBACK;\n" if sql else "" for sql in (wait, checks))
+    return wait, checks
+
+
+def literal(value):
+    return value.replace("$", "$$")
+
+
+def verify(source, app, check="restore"):
     spec = repo.manifest(source / "cluster.yaml", "Cluster")["spec"]
     (labels,) = [
         peer["podSelector"]["matchLabels"]
@@ -138,14 +313,18 @@ def verify(source):
         for peer in rule["from"]
         if "app.kubernetes.io/name" not in peer["podSelector"]["matchLabels"]
     ]
-    query = (repo.ROOT / "scripts/recovery/verify.sql").read_text()
-    retry = 'for i in $(seq 30); do printf "%s" "$SQL" | psql "$URI" -X -v ON_ERROR_STOP=1 && exit 0; sleep 2; done; exit 1'
+    wait, checks = queries(source, app, check, spec)
+    script = (
+        'run() { printf "%s" "$1" | psql "$URI" -X -v ON_ERROR_STOP=1; }; '
+        'for i in $(seq 60); do run "$WAIT" && break; [ "$i" = 60 ] && exit 1; sleep 5; done; '
+        '[ -z "$CHECKS" ] || run "$CHECKS"'
+    )
     return {
         "apiVersion": "v1",
         "kind": "Pod",
         "metadata": {
             "namespace": "recovery",
-            "name": "verify",
+            "name": pod_name(check),
             "labels": labels,
         },
         "spec": {
@@ -161,9 +340,10 @@ def verify(source):
                 {
                     "name": "psql",
                     "image": spec["imageName"],
-                    "command": ["sh", "-c", retry],
+                    "command": ["sh", "-c", script],
                     "env": [
-                        {"name": "SQL", "value": query},
+                        {"name": "WAIT", "value": literal(wait)},
+                        {"name": "CHECKS", "value": literal(checks)},
                         {
                             "name": "URI",
                             "valueFrom": {"secretKeyRef": {"name": f"{DRILL}-app", "key": "uri"}},
@@ -184,15 +364,40 @@ def verify(source):
     }
 
 
-if __name__ == "__main__":
+def parse_args(argv):
     parser = argparse.ArgumentParser()
+    parser.add_argument("app", help="App whose cnpg/ directory to restore, such as immich")
     parser.add_argument("backup_id", help="Barman backup ID, or verify for the SQL check pod")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--from",
+        dest="store",
+        choices=["drill", "production"],
+        help="Restore from the scratch Garage or read production's archive",
+    )
+    parser.add_argument(
+        "--check",
+        choices=sorted(CHECKS),
+        help="SQL for verify: restore is read-only, upgrade waits for pinned extensions",
+    )
+    args = parser.parse_args(argv)
     if args.backup_id != "verify" and not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
         parser.error("Expected YYYYMMDDTHHMMSS or verify")
+    if args.backup_id == "verify" and args.store is not None:
+        parser.error("verify does not take --from")
+    if args.backup_id != "verify" and args.check is not None:
+        parser.error("--check only applies to verify")
+    if not re.fullmatch(r"[a-z0-9-]+", args.app):
+        parser.error("Invalid app name")
+    args.store = args.store or "drill"
+    args.check = args.check or "restore"
+    return args
+
+
+if __name__ == "__main__":
+    args = parse_args(sys.argv[1:])
+    source = repo.component(args.app, "cnpg")
     cluster = Cluster()
-    source = repo.component("immich", "cnpg")
     if args.backup_id == "verify":
-        cluster.review(verification_plan(source, cluster.get))
+        cluster.review(verification_plan(source, args.app, cluster.get, args.check))
     else:
-        cluster.review(render(source, args.backup_id, cluster.get))
+        cluster.review(render(source, args.backup_id, cluster.get, args.store))
