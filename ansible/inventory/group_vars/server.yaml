@@ -1,4 +1,6 @@
 ---
+k3s_server_config_mode: "0600"
+
 server_config_yaml: |
   server: https://{{ api_endpoint }}:{{ api_port }}
   write-kubeconfig-mode: 600
