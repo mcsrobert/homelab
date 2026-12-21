@@ -4,7 +4,12 @@ kind: Pod
 metadata:
   name: kube-vip
   namespace: kube-system
+  annotations:
+    kube-vip.home.arpa/manifest-sha256: "{{ kube_vip_manifest_sha256 }}"
 spec:
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: kube-vip
       image: ghcr.io/kube-vip/kube-vip:v1.3.2@sha256:50b25c001fe19628a932b42ec6f8ec31bb65a5e1811a723a57ceddbc5cd5aade
@@ -23,7 +28,7 @@ spec:
         - name: vip_address
           value: "{{ api_endpoint }}"
         - name: vip_subnet
-          value: "24"
+          value: "32"
         - name: cp_enable
           value: "true"
         - name: cp_namespace
@@ -35,8 +40,10 @@ spec:
           cpu: 10m
           memory: 24Mi
         limits:
-          memory: 32Mi
+          memory: 64Mi
       securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
         capabilities:
           drop:
             - ALL
@@ -46,6 +53,9 @@ spec:
       volumeMounts:
         - name: kubeconfig
           mountPath: /etc/kubernetes/admin.conf
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
   hostAliases:
     - hostnames:
         - kubernetes
@@ -60,3 +70,6 @@ spec:
         # k3s could no longer write its kubeconfig there. With File, kubelet
         # retries the pod until k3s has written the file.
         type: File
+    - name: tmp
+      emptyDir:
+        sizeLimit: 16Mi

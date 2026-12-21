@@ -4,8 +4,22 @@
   become: true
   gather_facts: false
   serial: 1  # Keep an active kube-vip instance during updates.
+  any_errors_fatal: true
 
   tasks:
+
+    # On fresh nodes, site.yaml installs kube-vip before the API server exists.
+    - name: Check whether k3s is running
+      ansible.builtin.systemd_service:
+        name: k3s
+      register: k3s_service
+      check_mode: false
+
+    - name: Compute kube-vip manifest fingerprint
+      ansible.builtin.set_fact:
+        kube_vip_manifest_sha256: >-
+          {{ (lookup('file', playbook_dir ~ '/templates/kube-vip.yaml.j2')
+              ~ '|' ~ api_endpoint ~ '|' ~ api_port) | hash('sha256') }}
 
     - name: Ensure k3s static pod directory exists
       ansible.builtin.file:
@@ -20,24 +34,39 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Wait for the API server VIP
 
-  handlers:
-
-    # On fresh nodes, site.yaml installs kube-vip before the API server exists.
-    - name: Check whether k3s is running
-      listen: Wait for the API server VIP
-      ansible.builtin.systemd_service:
-        name: k3s
-      register: k3s_service
-      check_mode: false
+    - name: Wait for the kube-vip static pod to become ready
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - --kubeconfig=/etc/rancher/k3s/k3s.yaml
+          - --namespace=kube-system
+          - get
+          - pod
+          - "kube-vip-{{ inventory_hostname }}"
+          - --output=json
+      register: kube_vip_pod_after
+      changed_when: false
+      until: >-
+        kube_vip_pod_after.rc == 0
+        and ((kube_vip_pod_after.stdout | from_json).metadata.annotations | default({})).get('kube-vip.home.arpa/manifest-sha256')
+            == kube_vip_manifest_sha256
+        and ((kube_vip_pod_after.stdout | from_json).status.conditions | default([])
+             | selectattr('type', 'equalto', 'Ready')
+             | selectattr('status', 'equalto', 'True') | list | length) == 1
+      retries: 30
+      delay: 10
+      when:
+        - k3s_service.status.ActiveState | default('') == 'active'
+        - not ansible_check_mode
 
     - name: Wait for the API server VIP
       ansible.builtin.wait_for:
         host: "{{ api_endpoint }}"
         port: "{{ api_port }}"
         state: started
-        # Let kubelet pick up the new static pod manifest before probing the VIP.
-        delay: 30
         timeout: 300
-      when: k3s_service.status.ActiveState | default('') == 'active'
+      when:
+        - k3s_service.status.ActiveState | default('') == 'active'
+        - not ansible_check_mode
