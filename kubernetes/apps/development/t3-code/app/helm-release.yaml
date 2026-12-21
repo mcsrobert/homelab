@@ -50,7 +50,7 @@ spec:
           t3-code:
             image:
               repository: ghcr.io/mcsrobert/t3-code
-              tag: 0.1.15.56@sha256:9e5b49e01e184bb4add9285e810905f885b0b184622dc24d28152aef7145ce62
+              tag: 0.1.15.61@sha256:e498793f74438df367f484658f519521beb07ead3cfff04deb1d5068e661b731
             env:
               TZ: ${TIME_ZONE}
               # Pod drops all capabilities and uses RuntimeDefault seccomp, blocking Chrome's user-namespace sandbox.
