@@ -127,6 +127,8 @@ spec:
                 policy = <<EOT
                   path "homelab/data/*" { capabilities = ["read"] }
                   path "homelab/metadata/*" { capabilities = ["list", "read"] }
+                  path "auth/token/lookup-self" { capabilities = ["read"] }
+                  path "auth/token/revoke-self" { capabilities = ["update"] }
                 EOT
               }
             }
@@ -137,9 +139,11 @@ spec:
               data = {
                 bound_service_account_names      = ["external-secrets"]
                 bound_service_account_namespaces = ["security"]
+                audience                         = "openbao"
                 token_ttl                        = "1h"
                 token_max_ttl                    = "4h"
                 token_policies                   = ["eso-readonly"]
+                token_no_default_policy          = true
               }
             }
 
