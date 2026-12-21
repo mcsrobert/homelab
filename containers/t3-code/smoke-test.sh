@@ -58,17 +58,19 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
     grep -qF "$lib " <<< "$ldcache" || fail "missing browser shared library: $lib"
   done
 
-  for project in "$HOME/homelab" "$HOME/.t3/worktrees/smoke"; do
+  for project in "$HOME/homelab" "$HOME/.t3/worktrees/homelab/smoke"; do
     mkdir -p "$project"
     printf "[env]\nT3_CODE_SMOKE_TRUST = \"trusted\"\n" > "$project/mise.toml"
     value=$(cd "$project" && mise env --dotenv)
     [[ $value == *T3_CODE_SMOKE_TRUST=trusted* ]] || fail "mise did not load $project/mise.toml"
   done
-  mkdir /tmp/untrusted
-  cp "$HOME/homelab/mise.toml" /tmp/untrusted/
-  if (cd /tmp/untrusted && mise env --dotenv) < /dev/null > /dev/null 2>&1; then
-    fail "mise trusted a config outside the default directories"
-  fi
+  for untrusted in /tmp/untrusted "$HOME/.t3/worktrees/other/smoke"; do
+    mkdir -p "$untrusted"
+    cp "$HOME/homelab/mise.toml" "$untrusted/"
+    if (cd "$untrusted" && mise env --dotenv) < /dev/null > /dev/null 2>&1; then
+      fail "mise trusted a config outside the default directories: $untrusted"
+    fi
+  done
 
   credentials=$(printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-test-token git credential fill)
   [[ $credentials == *"username=x-access-token"* && $credentials == *"password=smoke-test-token"* ]] || fail "GitHub helper did not use the runtime token"

@@ -60,8 +60,8 @@ Python, Ansible, SOPS and other tools outside the baseline are installed by
   rewritten to HTTPS. Git user, repository and command configuration can
   customize these defaults.
 - `MISE_TRUSTED_CONFIG_PATHS` trusts `/home/node/homelab` and
-  `/home/node/.t3/worktrees`, including future worktrees. Other locations
-  retain mise's normal trust checks.
+  `/home/node/.t3/worktrees/homelab`, including future homelab worktrees. Other
+  locations retain mise's normal trust checks.
 - `KUBECONFIG` lists `~/.kube/config` before the baked
   [`kubeconfig.yaml`](./kubeconfig.yaml), which supplies the pod service
   account's `homelab` context. The user config takes precedence.
