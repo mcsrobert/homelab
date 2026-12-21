@@ -85,16 +85,25 @@ jobs:
                 fi
                 ;;
               *)
-                if grep -qE '^[[:space:]]*-?[[:space:]]*kind:[[:space:]]*["'\'']?Secret["'\'']?([[:space:]]|$)' "$file"; then
-                  if ! out=$(yq '.kind == "Secret" and .sops.mac == null' "$file"); then
-                    echo "::error file=$file::Failed to parse YAML with yq"
-                    failed=1
-                  elif grep -qx true <<< "$out"; then
-                    echo "::error file=$file::Unencrypted Kubernetes Secret"
-                    failed=1
-                  fi
+                case "$file" in
+                  kustomization.yaml|kustomization.yml|Kustomization|*/kustomization.yaml|*/kustomization.yml|*/Kustomization)
+                    if ! out=$(yq 'select(tag == "!!map") | (.secretGenerator // []) | length > 0' "$file"); then
+                      echo "::error file=$file::Failed to parse YAML with yq"
+                      failed=1
+                    elif grep -qx true <<< "$out"; then
+                      echo "::error file=$file::secretGenerator is forbidden; use ExternalSecret"
+                      failed=1
+                    fi
+                    ;;
+                esac
+                if ! out=$(yq '[.. | select(tag == "!!map" and (.kind == "Secret" or (.kind == "SecretList" and (.items | length > 0))) and .sops.mac == null and (path | all_c(. == "items" or tag == "!!int")))] | length > 0' "$file"); then
+                  echo "::error file=$file::Failed to parse manifest with yq"
+                  failed=1
+                elif grep -qx true <<< "$out"; then
+                  echo "::error file=$file::Unencrypted Kubernetes Secret"
+                  failed=1
                 fi
                 ;;
             esac
-          done < <(git ls-files -z -- '*.yaml' '*.yml')
+          done < <(git ls-files -z -- '*.yaml' '*.yml' '*.json' 'Kustomization' '*/Kustomization')
           exit "$failed"
