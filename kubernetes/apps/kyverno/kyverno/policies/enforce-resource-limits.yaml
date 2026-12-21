@@ -10,6 +10,7 @@ metadata:
       Ensures CPU/Memory requests and Memory limits are defined.
       CPU limits remain optional.
 spec:
+  failurePolicy: Ignore
   validationActions: ["Audit"]
   matchConstraints:
     resourceRules:

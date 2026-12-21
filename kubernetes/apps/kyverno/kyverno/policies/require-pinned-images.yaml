@@ -12,6 +12,7 @@ metadata:
       pin-image-digests policy. CloudNativePG images are excluded because that
       policy has to skip them.
 spec:
+  failurePolicy: Ignore
   validationActions: ["Audit"]
   autogen:
     podControllers:
