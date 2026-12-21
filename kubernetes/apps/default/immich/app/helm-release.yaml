@@ -75,10 +75,7 @@ spec:
                 drop:
                   - ALL
       machine-learning:
-        strategy: RollingUpdate
-        rollingUpdate:
-          maxSurge: 1
-          maxUnavailable: 0
+        strategy: Recreate
         containers:
           immich-machine-learning:
             image:
@@ -104,9 +101,19 @@ spec:
               # the kernel support needed for procMount: Unmasked.
               privileged: true
     persistence:
-      model-cache:
+      cache:
         type: emptyDir
-        sizeLimit: 10Gi
+        sizeLimit: 5Gi
+        advancedMounts:
+          server:
+            immich-server:
+              - path: /cache
+      model-cache:
+        type: persistentVolumeClaim
+        forceRename: immich-model-cache
+        accessMode: ReadWriteOnce
+        storageClass: longhorn-no-backup-double-replication
+        size: 25Gi
         advancedMounts:
           machine-learning:
             immich-machine-learning:
