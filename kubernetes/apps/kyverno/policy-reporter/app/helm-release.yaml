@@ -10,6 +10,7 @@ spec:
     name: policy-reporter
   interval: 1h
   # Kyverno excludes kyverno from its webhooks; mirror set-helmrelease-defaults here.
+  maxHistory: 2
   install:
     strategy:
       name: RetryOnFailure
