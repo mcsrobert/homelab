@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Supply dummy Secrets so local renders need no SOPS or OpenBao access.
 # https://github.com/home-operations/flate#supply-objects-from-outside-git
-exec flate "$@" --api-versions gateway.networking.k8s.io/v1/HTTPRoute --supply - <<'EOF'
+exec flate "$@" --strict-substitutions --api-versions gateway.networking.k8s.io/v1/HTTPRoute --supply - <<'EOF'
 apiVersion: v1
 kind: Secret
 metadata:
