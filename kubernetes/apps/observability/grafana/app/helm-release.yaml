@@ -10,6 +10,9 @@ spec:
     name: grafana
   interval: 1h
   values:
+    # The chart's ClusterRole grants cluster-wide secret reads; cluster-role.yaml limits it to ConfigMaps.
+    rbac:
+      create: false
     labels:
       grafana.home.arpa/instance: grafana
     admin:
@@ -184,6 +187,7 @@ spec:
     sidecar:
       dashboards:
         enabled: true
+        resource: configmap
         sizeLimit: 256Mi
         searchNamespace: ALL
         label: grafana_dashboard
