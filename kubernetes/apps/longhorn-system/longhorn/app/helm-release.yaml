@@ -41,6 +41,7 @@ spec:
     defaultSettings:
       logLevel: Error
       createDefaultDiskLabeledNodes: true
+      concurrentAutomaticEngineUpgradePerNodeLimit: 1
       orphanResourceAutoDeletion: replica-data;instance
       allowCollectingLonghornUsageMetrics: false
       disableRevisionCounter: '{"v1":"false"}'
