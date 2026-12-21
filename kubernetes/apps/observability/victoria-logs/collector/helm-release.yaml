@@ -12,6 +12,27 @@ spec:
   values:
     remoteWrite:
       - url: http://victoria-logs-server:9428
+    podSecurityContext:
+      enabled: true
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      enabled: true
+      # Root is required to read container log files under /var/log/pods.
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+    # Omit the chart's default /var/lib mount; k3s container logs resolve under /var/log/pods.
+    defaultVolumes:
+      - name: varlog
+        hostPath:
+          path: /var/log
+    defaultVolumeMounts:
+      - name: varlog
+        mountPath: /var/log
+        readOnly: true
     resources:
       requests:
         cpu: 10m
