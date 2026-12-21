@@ -63,6 +63,7 @@ spec:
         path: /volume1/media
         globalMounts:
           - path: /media
+            readOnly: true
       # Transcode scratch space also lives under /cache.
       tmpfs:
         type: emptyDir
