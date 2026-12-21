@@ -5,10 +5,6 @@ on: workflow_call
 
 permissions: {}
 
-env:
-  # renovate: datasource=github-releases depName=yannh/kubeconform
-  KUBECONFORM_VERSION: v0.8.0
-
 jobs:
   changes:
     runs-on: ubuntu-26.04
@@ -132,17 +128,21 @@ jobs:
           cache: true
 
       - name: Install kubeconform
+        id: kubeconform-meta
         run: |
-          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+          version=$(sed -n 's/^kubeconform = "\(.*\)"/\1/p' mise.toml)
+          test -n "$version"
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${version}/kubeconform-linux-amd64.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP" kubeconform
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache kubeconform schemas
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/kubeconform-cache
-          key: kubeconform-${{ env.KUBECONFORM_VERSION }}-${{ github.run_id }}
-          restore-keys: kubeconform-${{ env.KUBECONFORM_VERSION }}-
+          key: kubeconform-${{ steps.kubeconform-meta.outputs.version }}-${{ steps.kubeconform-meta.outputs.week }}
 
       - name: Run kubeconform
         run: |
