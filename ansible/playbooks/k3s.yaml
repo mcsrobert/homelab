@@ -17,6 +17,23 @@
   any_errors_fatal: true
   pre_tasks: &check_k3s_state
 
+    - name: Check whether k3s server config.yaml exists
+      ansible.builtin.stat:
+        path: /etc/rancher/k3s/config.yaml
+      register: k3s_server_config_stat
+      when: "'server' in group_names"
+      check_mode: false
+
+    - name: Enforce permissions on existing k3s server config.yaml
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/config.yaml
+        owner: root
+        group: root
+        mode: "{{ k3s_server_config_mode }}"
+      when:
+        - "'server' in group_names"
+        - k3s_server_config_stat.stat.exists
+
     - name: Read the current k3s state
       ansible.builtin.import_tasks: tasks/read_k3s_state.yaml
 
