@@ -10,6 +10,8 @@ spec:
     name: grafana
   interval: 1h
   values:
+    annotations:
+      reloader.stakater.com/auto: "true"
     # The chart's ClusterRole grants cluster-wide secret reads; cluster-role.yaml limits it to ConfigMaps.
     rbac:
       create: false
