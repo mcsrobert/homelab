@@ -6,7 +6,7 @@ metadata:
 spec:
   priority: 60
   inlineRules:
-    # OpenBao validates Kubernetes auth; the injector watches webhook configuration.
+    # OpenBao validates Kubernetes auth.
     - rule: Contact K8S API Server From Container
       exceptions:
         - name: openbao_api_clients
@@ -25,11 +25,5 @@ spec:
               - openbao
               - bao
               - /usr/bin/bao
-            - - security
-              - openbao-agent-injector-
-              - docker.io/hashicorp/vault-k8s
-              - sidecar-injector
-              - vault-k8s
-              - /bin/vault-k8s
       override:
         exceptions: append
