@@ -24,3 +24,17 @@ spec:
     - backup
   retain: 14
   concurrency: 3
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/longhorn.io/recurringjob_v1beta2.json
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: filesystem-trim
+spec:
+  cron: 15 3 * * 0
+  task: filesystem-trim
+  groups:
+    - default
+    - backup
+  retain: 0
+  concurrency: 1
