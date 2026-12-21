@@ -1,9 +1,5 @@
 ---
 - name: Drain the node and verify no evictable pods remain
-  vars:
-    node_drain_pod_selectors:
-      - app!=csi-attacher
-      - app!=csi-provisioner
   block:
 
     - name: Count drain attempts
@@ -25,7 +21,8 @@
           terminate_grace_period: 60
           wait_timeout: 180
           wait_sleep: 15
-        pod_selectors: "{{ node_drain_pod_selectors + ['longhorn.io/component!=instance-manager'] }}"
+        pod_selectors:
+          - longhorn.io/component!=instance-manager
 
     - name: Drain Longhorn instance managers from the node
       delegate_to: localhost
@@ -34,7 +31,6 @@
         name: "{{ inventory_hostname }}"
         state: drain
         delete_options: *delete_options
-        pod_selectors: "{{ node_drain_pod_selectors }}"
 
     - name: List pods still assigned to the node
       delegate_to: localhost
@@ -44,7 +40,6 @@
         kind: Pod
         field_selectors:
           - spec.nodeName={{ inventory_hostname }}
-        label_selectors: "{{ node_drain_pod_selectors }}"
       register: node_drain_pods
 
     - name: Fail if evictable pods remain on the node
