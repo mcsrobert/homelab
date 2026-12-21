@@ -73,6 +73,7 @@ spec:
             - network-chain@kubernetescrd
         http3:
           enabled: true
+          advertisedPort: 443
     gateway:
       listeners:
         web:
