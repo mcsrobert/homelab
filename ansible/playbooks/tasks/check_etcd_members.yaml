@@ -73,8 +73,21 @@
     url: http://127.0.0.1:2381/metrics
     return_content: true
   register: etcd_member_metrics
+  vars:
+    etcd_local_peer_url: https://{{ hostvars[item].ansible_host }}:2380
+    etcd_remote_peer_urls: >-
+      {{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) | difference([item])
+         | map('extract', hostvars, 'ansible_host')
+         | map('regex_replace', '^(.*)$', 'https://\1:2380') | list }}
+  until: >-
+    etcd_member_metrics.status | default(0) == 200
+    and (etcd_member_metrics.content | default('')
+         | etcd_missing_peer_metrics(etcd_member_list.json.members, etcd_local_peer_url, etcd_remote_peer_urls)
+         | length == 0)
   failed_when: false
   ignore_unreachable: true
+  retries: "{{ etcd_members_retries | default(0) }}"
+  delay: 10
   loop: "{{ etcd_members | difference(etcd_excluded | default([inventory_hostname])) }}"
   check_mode: false
 
