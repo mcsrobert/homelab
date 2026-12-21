@@ -24,6 +24,16 @@ spec:
           reloader.stakater.com/auto: "true"
           # tls_auto_reload picks up renewed certificates without a restart.
           secrets.exclude.reloader.stakater.com/reload: openbao-internal-tls,openbao-tls
+      # Keep OpenBao on RK1 nodes alongside Falco and local Longhorn replicas.
+      affinity: |
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - raspberrypi
 
       standalone:
         enabled: true
