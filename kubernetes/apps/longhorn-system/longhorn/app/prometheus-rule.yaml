@@ -89,3 +89,33 @@ spec:
           annotations:
             summary: Longhorn cannot confirm availability of the default backup target
             description: Check NAS access, the default BackupTarget and Longhorn manager metrics.
+        - alert: LonghornSnapshotStale
+          expr: >-
+            (time() - max(kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="snapshot"}) > 2700)
+            or absent(kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="snapshot"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn recurring snapshot job has not succeeded recently
+            description: >-
+              The 15-minute Longhorn snapshot CronJob has not recorded a successful run in over
+              45 minutes (or its status metric is missing). Check failed snapshot jobs and
+              longhorn-manager logs.
+        - alert: LonghornSnapshotJobFailed
+          expr: >-
+            count(
+              max by (job_name) (kube_job_failed{namespace="longhorn-system", job_name=~"snapshot-.*", condition="true"} > 0)
+              and on (job_name)
+              (time() - max by (job_name) (kube_job_created{namespace="longhorn-system", job_name=~"snapshot-.*"}) < 3600)
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn recurring snapshot job failed
+            description: >-
+              A Longhorn snapshot recurring job created in the last hour failed. Check the
+              snapshot job logs and volume snapshot status in longhorn-system.
