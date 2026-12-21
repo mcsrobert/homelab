@@ -14,6 +14,8 @@ spec:
       name: vector
     - ensure: present
       name: vchord
+      # renovate: datasource=docker depName=ghcr.io/pgsty/cnpg/vchord
+      version: "1.5.0"
     - ensure: present
       name: cube
     - ensure: present
