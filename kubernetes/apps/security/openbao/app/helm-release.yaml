@@ -198,7 +198,7 @@ spec:
           }
 
           telemetry {
-            prometheus_retention_time = "30s"
+            prometheus_retention_time = "24h"
             disable_hostname          = true
           }
 
