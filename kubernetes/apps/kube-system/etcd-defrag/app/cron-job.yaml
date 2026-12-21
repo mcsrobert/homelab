@@ -1,0 +1,78 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.3-standalone-strict/cronjob-batch-v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: &name etcd-defrag
+spec:
+  schedule: "30 4 * * 0"
+  timeZone: ${TIME_ZONE}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          hostNetwork: true
+          nodeSelector:
+            node-role.kubernetes.io/etcd: "true"
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: *name
+              image: ghcr.io/ahrtr/etcd-defrag:v0.49.0@sha256:e31496d16be998072e7a4b5b34d50ca4c37e725e4178880a48319fdf8e7b78bf
+              args:
+                - --endpoints=https://127.0.0.1:2379
+                - --cacert=/tls/server-ca.crt
+                - --cert=/tls/client.crt
+                - --key=/tls/client.key
+                - --cluster
+                - --compaction=false
+                - --continue-on-error=false
+                - --move-leader
+                - --wait-between-defrags=30s
+                - --command-timeout=2m
+                - >-
+                  --defrag-rule=dbQuotaUsage > 0.7 ||
+                  (dbSizeFree > 64*1024*1024 && dbSizeInUse * 5 < dbSize * 3)
+              securityContext:
+                # k3s restricts the etcd client key to root.
+                runAsUser: 0
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: &ca server-ca
+                  mountPath: /tls/server-ca.crt
+                  readOnly: true
+                - name: &cert client-cert
+                  mountPath: /tls/client.crt
+                  readOnly: true
+                - name: &key client-key
+                  mountPath: /tls/client.key
+                  readOnly: true
+          volumes:
+            - name: *ca
+              hostPath:
+                path: /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt
+                type: File
+            - name: *cert
+              hostPath:
+                path: /var/lib/rancher/k3s/server/tls/etcd/client.crt
+                type: File
+            - name: *key
+              hostPath:
+                path: /var/lib/rancher/k3s/server/tls/etcd/client.key
+                type: File
