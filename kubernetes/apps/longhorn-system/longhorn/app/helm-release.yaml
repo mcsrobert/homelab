@@ -32,8 +32,8 @@ spec:
                 value: Local
   values:
     csi:
-      attacherReplicaCount: 1
-      provisionerReplicaCount: 1
+      attacherReplicaCount: 2
+      provisionerReplicaCount: 2
       resizerReplicaCount: 1
       snapshotterReplicaCount: 1
     longhornUI:
