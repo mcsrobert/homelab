@@ -22,8 +22,10 @@ spec:
     deployment:
       annotations:
         reloader.stakater.com/auto: "true"
+    config:
+      jobTTLSecondsAfterFinished: 86400
     webhook:
-      enabled: true
+      enabled: false
     auth:
       oidc:
         enabled: true
