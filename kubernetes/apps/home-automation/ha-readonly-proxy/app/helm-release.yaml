@@ -41,14 +41,20 @@ spec:
                     name: ha-readonly-proxy
                     key: HA_TOKEN
             probes:
-              liveness: &probe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     path: /healthz
                     port: &port 8123
-              readiness: *probe
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
             resources:
               requests:
                 cpu: 10m
