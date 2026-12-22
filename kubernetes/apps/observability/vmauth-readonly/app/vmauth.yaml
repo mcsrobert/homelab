@@ -6,6 +6,9 @@ metadata:
   name: readonly
 spec:
   replicaCount: 1
+  useStrictSecurity: true
+  # Serve /debug/pprof, /flags, /-/reload and /metrics on a separate port not exposed to clients.
+  internalListenPort: "8426"
   resources:
     requests:
       cpu: 10m
