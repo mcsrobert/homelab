@@ -36,6 +36,11 @@ spec:
             # k3s etcd-expose-metrics serves plain HTTP on port 2381 without TLS.
             - port: http-metrics
               scheme: http
+              metricRelabelConfigs:
+                # k3s shares a Prometheus registry across ports; keep only etcd metrics.
+                - action: keep
+                  source_labels: [__name__]
+                  regex: (etcd|grpc_server|process)_.*
     kubeDns:
       enabled: false
     coreDns:
