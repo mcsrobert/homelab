@@ -23,12 +23,19 @@ spec:
         limits:
           memory: 128Mi
     worker:
+      config:
+        core:
+          # Keep cpu (dragonfly-capable) and system (blocky power-source); drop unused sources including memory.
+          featureSources:
+            - cpu
+            - system
+          sleepInterval: 10m
       resources:
         requests:
           cpu: 5m
           memory: 32Mi
         limits:
-          memory: 64Mi
+          memory: 128Mi
     gc:
       resources:
         requests:
