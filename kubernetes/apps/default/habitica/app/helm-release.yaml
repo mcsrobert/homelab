@@ -81,6 +81,7 @@ spec:
                     path: /api/v4/status
                     httpHeaders: *httpHeaders
                   timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
                 custom: true
