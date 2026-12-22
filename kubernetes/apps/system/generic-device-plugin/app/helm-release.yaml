@@ -28,9 +28,10 @@ spec:
             probes:
               liveness:
                 enabled: true
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
-                enabled: true
-              startup:
                 enabled: true
             resources:
               requests:
