@@ -68,14 +68,20 @@ spec:
                 spec:
                   # BusyBox nc -w 3 exits 0 after about 6s on a silent server, so
                   # timeoutSeconds must stay below that to fail the probe.
-                  exec:
+                  exec: &smtpCheck
                     command:
                       - /bin/sh
                       - -c
                       - "echo -e 'EHLO localhost\r\nQUIT\r\n' | nc -w 3 127.0.0.1 $PORT"
                   timeoutSeconds: 5
               readiness: *probe
-              liveness: *probe
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec: *smtpCheck
+                  timeoutSeconds: 5
+                  failureThreshold: 6
             resources:
               requests:
                 cpu: 20m
