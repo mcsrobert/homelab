@@ -48,6 +48,8 @@ spec:
                 spec:
                   tcpSocket:
                     port: &dnsPort 1053
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
                 custom: true
@@ -64,7 +66,7 @@ spec:
                   tcpSocket:
                     port: *dnsPort
                   periodSeconds: 5
-                  failureThreshold: 12
+                  failureThreshold: 60
             resources:
               requests:
                 cpu: 10m
