@@ -1,0 +1,16 @@
+user homeassistant
+topic readwrite #
+
+user zigbee2mqtt
+topic readwrite zigbee2mqtt/#
+topic read homeassistant/status
+topic readwrite homeassistant/+/+/+/config
+
+user ring-mqtt
+topic readwrite ring/#
+topic read homeassistant/status
+topic write homeassistant/+/+/+/config
+
+user hcpy
+topic readwrite homeconnect/#
+topic write homeassistant/+/hcpy/+/config
