@@ -17,7 +17,7 @@ spec:
             - proc.name
             - proc.exepath
             - proc.cmdline
-          comps: [=, startswith, =, =, =, =, =]
+          comps: [=, startswith, =, =, =, =, startswith]
           values:
             - - security
               - external-secrets-
@@ -25,7 +25,7 @@ spec:
               - external-secrets
               - external-secret
               - /usr/bin/external-secrets
-              - "external-secret --concurrent=1 --metrics-addr=:8080 --loglevel=info --zap-time-encoding=epoch"
+              - "external-secret --concurrent=1 --metrics-addr=:8080 --loglevel=info --zap-time-encoding=epoch "
         - name: external_secrets_cert_controller_api
           fields:
             - k8s.ns.name
