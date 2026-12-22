@@ -92,7 +92,16 @@ spec:
                   periodSeconds: 10
                   timeoutSeconds: 10
                   failureThreshold: 30
-              liveness: &t3Probe
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: *t3Command
+                  periodSeconds: 10
+                  timeoutSeconds: 6
+                  failureThreshold: 6
+              readiness:
                 enabled: true
                 custom: true
                 spec:
@@ -101,7 +110,6 @@ spec:
                   periodSeconds: 10
                   timeoutSeconds: 6
                   failureThreshold: 3
-              readiness: *t3Probe
             resources:
               requests:
                 cpu: 250m
@@ -140,12 +148,18 @@ spec:
                     path: /healthz
                   periodSeconds: 10
                   failureThreshold: 12
-              liveness: &tsProbe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
                   httpGet: *tsHealth
-              readiness: *tsProbe
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *tsHealth
             resources:
               requests:
                 cpu: 5m
