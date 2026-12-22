@@ -14,6 +14,10 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    livenessProbe:
+      enabled: true
+    readinessProbe:
+      enabled: true
     resources:
       requests:
         cpu: 5m
