@@ -284,6 +284,11 @@ def queries(source, app, check, spec):
     wait = (repo.ROOT / "scripts/recovery" / CHECKS[check]).read_text()
     found = pins(source, spec) if check == "upgrade" else []
     directory = repo.ROOT / "scripts/recovery/checks" / app
+    required = directory / "upgrade-pins.txt"
+    if check == "upgrade" and required.exists():
+        missing = set(required.read_text().split()) - dict(found).keys()
+        if missing:
+            raise SystemExit(f"Upgrade checks require pinned versions for {', '.join(sorted(missing))}")
     if check == "upgrade" and not found:
         print("Warning: no extension versions pinned, skipping version checks", file=sys.stderr)
     if found:

@@ -364,10 +364,36 @@ class DatabaseTest(unittest.TestCase):
         self.assertLess(sql.index("pg_available_extensions"), sql.index("pending"))
 
     def test_upgrade_pins_rejected(self):
-        for database, version in [("other", "1.0"), ("app", "1'; DROP")]:
+        for database, version, message in [
+            ("other", "1.0", "Pinned extension outside database app"),
+            ("app", "1'; DROP", "Unsupported extension pin"),
+        ]:
             self.pin(database, "vector", version)
-            with self.subTest(database=database), self.assertRaises(SystemExit):
-                self.upgrade_sql()
+            with self.subTest(database=database), self.assertRaisesRegex(SystemExit, message):
+                self.upgrade_sql("other")
+
+    def test_immich_requires_vchord_pin(self):
+        path = self.source / "database.yaml"
+        source = yaml.safe_load(path.read_text())
+        for extension in source["spec"]["extensions"]:
+            if extension["name"] == "vchord":
+                extension.pop("version", None)
+        path.write_text(yaml.safe_dump(source))
+        self.pin("app", "vector", "0.8.1")
+        with self.assertRaisesRegex(SystemExit, "pinned versions for vchord"):
+            self.upgrade_sql()
+
+    def test_immich_upgrade_check(self):
+        self.pin("app", "vchord", "1.5.0")
+        env = expanded(task["verify"](self.source, "immich", "upgrade"))
+        self.assertIn("('vchord', '1.5.0')", env["WAIT"])
+        self.assertNotIn("REINDEX", env["WAIT"])
+        self.assertIn("REINDEX INDEX clip_index", env["CHECKS"])
+        self.assertIn("am.amname = 'vchordrq'", env["CHECKS"])
+        self.assertIn("EXPLAIN (ANALYZE, FORMAT JSON)", env["CHECKS"])
+        self.assertIn('@."Index Name" == $idx && @."Actual Rows" > 0', env["CHECKS"])
+        self.assertEqual(env["CHECKS"].count("DO $$"), 1)
+        self.assertNotIn("DO $\n", env["WAIT"] + env["CHECKS"])
 
     def test_custom_database(self):
         path = self.source / "cluster.yaml"

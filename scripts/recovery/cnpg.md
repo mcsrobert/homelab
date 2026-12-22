@@ -67,5 +67,10 @@ Garage directly. No scratch Garage is needed.
    Use the same checkout as the restore. Verification rejects a different
    app, PostgreSQL image, extension image or set of extension pins.
    It waits for the pinned versions and warns when there are none to
-   check. It then runs `scripts/recovery/checks/APP/upgrade.sql` if present.
+   check. Immich requires a `vchord` version in the Database manifest
+   before upgrade verification can run. The task then runs
+   `scripts/recovery/checks/APP/upgrade.sql` if present. Immich rebuilds
+   both indexes and checks that each uses `vchordrq`. For populated
+   tables the executed plan must show rows from the expected index.
+   Check the logs for skipped scans on empty tables.
 4. Delete the `recovery` namespace.
