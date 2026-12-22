@@ -36,10 +36,29 @@ spec:
               X_AUTHELIA_CONFIG: /config/configuration.yaml
               X_AUTHELIA_CONFIG_FILTERS: template
             probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &health
+                    path: /api/health
+                    port: &port 9091
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 36
               liveness:
                 enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 10m
@@ -81,7 +100,7 @@ spec:
       authelia:
         ports:
           http:
-            port: 9091
+            port: *port
             protocol: HTTP
             primary: true
           metrics:
