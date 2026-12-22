@@ -78,5 +78,19 @@ spec:
       ring-mqtt:
         ports:
           rtsp:
-            port: 8554
+            port: &port 8554
             protocol: TCP
+    networkpolicies:
+      ring-mqtt:
+        controller: ring-mqtt
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: home-assistant
+              ports:
+                - port: *port
+                  protocol: TCP
