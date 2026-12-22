@@ -57,6 +57,13 @@ identity_providers:
           - policy: two_factor
             subject:
               - group:id_admin
+      user:
+        default_policy: deny
+        rules:
+          - policy: one_factor
+            subject:
+              - group:id_user
+              - group:id_admin
     clients:
       - client_id: flux-web
         client_name: Flux
@@ -113,6 +120,7 @@ identity_providers:
         public: false
         pre_configured_consent_duration: 1y
         require_pkce: true
+        pkce_challenge_method: S256
         redirect_uris:
           - https://homepage.${CLUSTER_DOMAIN}/api/auth/callback/homepage-oidc
         scopes:
@@ -129,10 +137,11 @@ identity_providers:
       - client_id: immich
         client_name: Immich
         client_secret: '{{ fileContent "/oidc/clients/immich.secret" }}'
-        authorization_policy: one_factor
+        authorization_policy: user
         public: false
         pre_configured_consent_duration: 1y
-        require_pkce: false
+        require_pkce: true
+        pkce_challenge_method: S256
         redirect_uris:
           - app.immich:///oauth-callback
           - https://immich.${CLUSTER_DOMAIN}/auth/login
@@ -153,7 +162,7 @@ identity_providers:
       - client_id: jellyfin
         client_name: Jellyfin
         client_secret: '{{ fileContent "/oidc/clients/jellyfin.secret" }}'
-        authorization_policy: one_factor
+        authorization_policy: user
         public: false
         pre_configured_consent_duration: 1y
         require_pkce: true
@@ -174,7 +183,7 @@ identity_providers:
       - client_id: mealie
         client_name: Mealie
         client_secret: '{{ fileContent "/oidc/clients/mealie.secret" }}'
-        authorization_policy: one_factor
+        authorization_policy: user
         public: false
         pre_configured_consent_duration: 1y
         require_pkce: true
@@ -200,6 +209,7 @@ identity_providers:
         public: false
         pre_configured_consent_duration: 1y
         require_pkce: true
+        pkce_challenge_method: S256
         redirect_uris:
           - https://renovate.${CLUSTER_DOMAIN}/auth/callback
         scopes:
