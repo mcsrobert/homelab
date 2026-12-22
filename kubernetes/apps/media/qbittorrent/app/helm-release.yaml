@@ -76,15 +76,22 @@ spec:
                   periodSeconds: 2
                   timeoutSeconds: 5
                   failureThreshold: 150
-              liveness: &gluetunProbe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
                   exec: *gluetunHealthcheck
-                  periodSeconds: 60
+                  periodSeconds: 20
                   timeoutSeconds: 5
-                  failureThreshold: 10
-              readiness: *gluetunProbe
+                  failureThreshold: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec: *gluetunHealthcheck
+                  periodSeconds: 15
+                  timeoutSeconds: 5
+                  failureThreshold: 8
             resources:
               requests:
                 cpu: 50m
@@ -122,6 +129,9 @@ spec:
             probes:
               liveness:
                 enabled: true
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
             securityContext:
