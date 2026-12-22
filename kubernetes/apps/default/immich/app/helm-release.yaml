@@ -58,12 +58,27 @@ spec:
             probes:
               startup:
                 enabled: true
+                custom: true
                 spec:
+                  httpGet: &health
+                    path: /api/server/ping
+                    port: &port 2283
                   periodSeconds: 10
-                  failureThreshold: 12
-              liveness: &probe
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              liveness:
                 enabled: true
-              readiness: *probe
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 50m
@@ -89,8 +104,21 @@ spec:
               MACHINE_LEARNING_RKNN: "true"
               MACHINE_LEARNING_RKNN_THREADS: "3"
             probes:
-              liveness: *probe
-              readiness: *probe
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &mlHealth
+                    path: /ping
+                    port: &mlPort 3003
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *mlHealth
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 100m
@@ -133,7 +161,7 @@ spec:
         controller: server
         ports:
           http:
-            port: &port 2283
+            port: *port
             primary: true
           api-metrics:
             port: 8081
@@ -143,7 +171,7 @@ spec:
         controller: machine-learning
         ports:
           http:
-            port: &mlPort 3003
+            port: *mlPort
     networkpolicies:
       machine-learning:
         forceRename: immich-machine-learning
