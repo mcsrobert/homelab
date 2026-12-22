@@ -33,17 +33,29 @@ spec:
               TZ: ${TIME_ZONE}
               BAZARR__PORT: &port 6767
             probes:
-              liveness: &probe
+              startup:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     path: /api/
                     port: *port
-                  initialDelaySeconds: 30
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
                   timeoutSeconds: 10
-                  failureThreshold: 5
-              readiness: *probe
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 10
             resources:
               requests:
                 cpu: 10m
