@@ -108,9 +108,15 @@ spec:
             image:
               repository: ghcr.io/home-operations/qbittorrent
               tag: 5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
+            # home-operations/qbittorrent's entrypoint ignores UMASK.
+            command:
+              - /usr/bin/catatonit
+              - --
+              - /bin/bash
+              - -c
+              - umask 0002 && exec /entrypoint.sh
             env:
               TZ: ${TIME_ZONE}
-              UMASK: "022"
               QBT_WEBUI_PORT: *port
             probes:
               liveness:
