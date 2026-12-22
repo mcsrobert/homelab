@@ -36,17 +36,28 @@ spec:
             probes:
               # ring-mqtt cannot disable streaming. go2rtc listens here once
               # ring-mqtt has found a camera through Ring.
-              liveness: &probe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
-                  tcpSocket:
+                  tcpSocket: &rtsp
                     port: 8554
-                  periodSeconds: 10
-                  timeoutSeconds: 1
-                  failureThreshold: 3
-              readiness: *probe
-              startup: *probe
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: *rtsp
+                  timeoutSeconds: 5
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: *rtsp
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
             resources:
               requests:
                 cpu: 10m
