@@ -27,14 +27,29 @@ spec:
               repository: ghcr.io/jellyfin/jellyfin
               tag: 10.11.11@sha256:45f648c382a0c8b552582fcea40e95cb17c5d475473a891cba0eb7523fb92112
             probes:
-              liveness: &probe
+              startup:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     path: /health
                     port: &port 8096
-              readiness: *probe
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 120
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 100m
