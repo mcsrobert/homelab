@@ -125,7 +125,7 @@ spec:
                 cpu: 100m
                 memory: 768Mi
               limits:
-                memory: 4Gi
+                memory: 6Gi
                 devic.es/npu: "1"
             securityContext:
               # RKNN needs /proc/device-tree/compatible. Rockchip BSP 6.1 lacks
