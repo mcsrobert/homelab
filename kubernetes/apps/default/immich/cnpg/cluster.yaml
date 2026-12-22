@@ -29,6 +29,7 @@ spec:
   #     source: garage-backups
   #     recoveryTarget:
   #       backupID: YYYYMMDDTHHMMSS
+  #       # Keep backupID; add the targetTime or targetImmediate the scratch restore used
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
