@@ -38,11 +38,13 @@ spec:
               - secretRef:
                   name: lldap-env
             probes:
-              liveness: &probes
+              liveness:
                 enabled: true
                 spec:
-                  initialDelaySeconds: 1
-              readiness: *probes
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
             resources:
               requests:
                 cpu: 5m
