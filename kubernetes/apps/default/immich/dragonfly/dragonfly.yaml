@@ -11,14 +11,8 @@ spec:
     passwordFromSecret:
       name: immich-dragonfly-auth
       key: password
-  env:
-    - name: MAX_MEMORY
-      valueFrom:
-        resourceFieldRef:
-          resource: limits.memory
-          divisor: 1Mi
   args:
-    - --maxmemory=$(MAX_MEMORY)Mi
+    - --maxmemory=256Mi
     - --proactor_threads=1
     # https://github.com/immich-app/immich/issues/2542#issuecomment-2564396901
     - --default_lua_flags=allow-undeclared-keys
@@ -27,4 +21,4 @@ spec:
       cpu: 25m
       memory: 32Mi
     limits:
-      memory: 256Mi  # min 256Mi per proactor_thread
+      memory: 384Mi  # 128Mi headroom above --maxmemory (256Mi min per proactor_thread)
