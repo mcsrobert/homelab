@@ -66,6 +66,14 @@ upgrade, pass `--target-immediate` with the last backup that **finished**
 before the change began. Replay stops where that backup ends, so writes made
 after it are lost.
 
+`--target-immediate` needs archived WAL after the end of the backup. Without
+it, PostgreSQL stops with `recovery ended before configured recovery target
+was reached`. On an idle database the next WAL segment may not be archived
+yet, so a rehearsal right after taking a backup can fail this way. Use an
+older backup for the rehearsal. In a real recovery, omit the target only if
+replaying all available WAL is safe. Otherwise the replay can include the
+change you meant to undo.
+
 ## Test a database upgrade
 
 The task works for any app with a `cnpg/` directory. To try a new
