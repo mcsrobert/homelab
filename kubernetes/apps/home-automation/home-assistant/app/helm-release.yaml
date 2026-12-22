@@ -76,16 +76,24 @@ spec:
             env:
               TZ: ${TIME_ZONE}
             probes:
-              liveness: &probe
+              liveness:
                 enabled: true
                 type: HTTP
-              readiness: *probe
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                type: HTTP
+                spec:
+                  timeoutSeconds: 5
               startup:
                 enabled: true
                 type: HTTP
                 spec:
                   periodSeconds: 10
-                  failureThreshold: 18
+                  timeoutSeconds: 5
+                  failureThreshold: 30
             resources:
               requests:
                 cpu: 100m
