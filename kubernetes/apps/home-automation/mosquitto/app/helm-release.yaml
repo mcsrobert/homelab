@@ -38,6 +38,7 @@ spec:
                     command: ['mosquitto_sub', '-p', '1880', '-t', '$$SYS/#', '-C', '1', '-E', '-i', 'probe-live', '-W', '3']
                   periodSeconds: 15
                   timeoutSeconds: 5
+                  failureThreshold: 4
               readiness:
                 enabled: true
                 custom: true
