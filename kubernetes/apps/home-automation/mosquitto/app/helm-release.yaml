@@ -30,14 +30,22 @@ spec:
               repository: eclipse-mosquitto
               tag: 2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
             probes:
-              liveness: &probes
+              liveness:
                 enabled: true
                 custom: true
                 spec:
                   exec:
-                    command: ['mosquitto_sub', '-p', '1880', '-t', '$$SYS/#', '-C', '1', '-E', '-i', 'probe', '-W', '3']
+                    command: ['mosquitto_sub', '-p', '1880', '-t', '$$SYS/#', '-C', '1', '-E', '-i', 'probe-live', '-W', '3']
                   periodSeconds: 15
-              readiness: *probes
+                  timeoutSeconds: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ['mosquitto_sub', '-p', '1880', '-t', '$$SYS/#', '-C', '1', '-E', '-i', 'probe-ready', '-W', '3']
+                  periodSeconds: 15
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 10m
