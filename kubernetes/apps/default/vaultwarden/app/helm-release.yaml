@@ -113,3 +113,20 @@ spec:
           - backendRefs:
               - identifier: vaultwarden
         parentRefs: *parentRefs
+    networkpolicies:
+      vaultwarden:
+        controller: vaultwarden
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: network
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: *port
+                  protocol: TCP

@@ -93,7 +93,7 @@ spec:
       blocky:
         ports:
           http:
-            port: 4000
+            port: &httpPort 4000
             protocol: HTTP
       dns:
         type: LoadBalancer
@@ -145,3 +145,30 @@ spec:
                   group: traefik.io
                   kind: Middleware
                   name: auth-chain
+    networkpolicies:
+      blocky:
+        controller: blocky
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            # DNS is exposed via dual-stack LoadBalancer (externalTrafficPolicy: Local)
+            # to LAN, global IPv6, Tailscale, cluster pods, CoreDNS, and blackbox probes.
+            - ports:
+                - port: *dnsPort
+                  protocol: UDP
+                - port: *dnsPort
+                  protocol: TCP
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: observability
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: vmagent
+              ports:
+                - port: *httpPort
+                  protocol: TCP
