@@ -46,16 +46,24 @@ spec:
               - secretRef:
                   name: zigbee2mqtt-secret
             probes:
-              liveness: &probe
+              liveness:
                 enabled: true
                 type: HTTP
-              readiness: *probe
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                type: HTTP
+                spec:
+                  timeoutSeconds: 5
               startup:
                 enabled: true
                 type: HTTP
                 spec:
                   periodSeconds: 5
-                  failureThreshold: 12
+                  timeoutSeconds: 5
+                  failureThreshold: 60
             resources:
               requests:
                 cpu: 50m
