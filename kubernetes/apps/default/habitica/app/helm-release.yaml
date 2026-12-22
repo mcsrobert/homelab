@@ -13,6 +13,10 @@ spec:
   values:
     defaultPodOptions:
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
@@ -26,13 +30,18 @@ spec:
           reloader.stakater.com/auto: "true"
         containers:
           habitica:
-            image:
+            image: &image
               repository: docker.io/awinterstein/habitica-server
               tag: 5.53.3@sha256:6e4028b042b8f5bdcc0103c4f87945fb5ae3a9cbb7f77f278bbfd85e0c590452
+            # Skip the image wrapper that writes /etc/environment and starts
+            # cron as root; team-cron runs hourly in its own non-root CronJob.
+            command:
+              - node
+              - /var/lib/habitica/website/transpiled-babel/index.js
             env:
               TZ: ${TIME_ZONE}
               BASE_URL: https://habitica.${CLUSTER_DOMAIN}
-              NODE_DB_URI:
+              NODE_DB_URI: &dbUri
                 valueFrom:
                   secretKeyRef:
                     name: habitica-mongodb-auth
@@ -43,6 +52,9 @@ spec:
               EMAIL_SERVER_PORT: 2525
               # Let Kubernetes restart the container and rerun the startup probe after a fatal worker error.
               WEB_CONCURRENCY: "0"
+            envFrom: &envFrom
+              - secretRef:
+                  name: habitica-env
             probes:
               # Mongoose needs a restart after a failed initial connection.
               # After connecting once, it reconnects itself, so liveness skips the DB check.
@@ -81,14 +93,47 @@ spec:
                 memory: 256Mi
               limits:
                 memory: 512Mi
-            securityContext:
-              # Creating /etc/environment requires root and a writable root filesystem.
-              runAsUser: 0
+            securityContext: &securityContext
               allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: false
+              readOnlyRootFilesystem: true
               capabilities:
                 drop:
                   - ALL
+      team-cron:
+        type: cronjob
+        cronjob:
+          schedule: "2 * * * *"
+          concurrencyPolicy: Forbid
+          successfulJobsHistory: 1
+          failedJobsHistory: 1
+        containers:
+          team-cron:
+            image: *image
+            # run-team-cron.js loads ./config.json relative to cwd.
+            workingDir: /var/lib/habitica
+            command:
+              - node
+              - ./run-team-cron.js
+            env:
+              TZ: ${TIME_ZONE}
+              NODE_DB_URI: *dbUri
+            envFrom: *envFrom
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+            securityContext: *securityContext
+    persistence:
+      content-cache:
+        type: emptyDir
+        sizeLimit: 256Mi
+        globalMounts:
+          - path: /var/lib/habitica/content_cache
+      tmp:
+        type: emptyDir
+        sizeLimit: 128Mi
     service:
       habitica:
         controller: habitica
@@ -104,7 +149,7 @@ spec:
           gethomepage.dev/icon: habitica
           gethomepage.dev/description: Habit tracker app which treats your goals like an RPG
           gethomepage.dev/group: Apps
-          gethomepage.dev/pod-selector: app.kubernetes.io/name = habitica
+          gethomepage.dev/pod-selector: app.kubernetes.io/controller = habitica
         hostnames:
           - habitica.${CLUSTER_DOMAIN}
         rules:
@@ -114,3 +159,19 @@ spec:
           - name: traefik-gateway
             namespace: network
             sectionName: websecure
+    networkpolicies:
+      habitica:
+        controller: habitica
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: network
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: *habiticaPort
