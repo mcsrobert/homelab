@@ -82,6 +82,7 @@ jobs:
         run: |
           bash scripts/flate.sh diff ${{ matrix.resources }} \
             --path kubernetes \
+            --base HEAD^1 \
             --output github > "$RUNNER_TEMP/diff.txt"
 
           if [ -s "$RUNNER_TEMP/diff.txt" ]; then
