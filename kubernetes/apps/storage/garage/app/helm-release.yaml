@@ -49,9 +49,13 @@ spec:
             env:
               TZ: ${TIME_ZONE}
             probes: &probes
-              liveness: &probe
+              liveness:
                 enabled: true
-              readiness: *probe
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
             resources:
               requests:
                 cpu: 25m
