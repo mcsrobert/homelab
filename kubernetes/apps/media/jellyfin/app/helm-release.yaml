@@ -6,10 +6,23 @@ metadata:
   name: jellyfin
 spec:
   interval: 30m
+  timeout: 15m
   chartRef:
     kind: OCIRepository
     name: app-template
     namespace: flux-system
+  postRenderers:
+    - kustomize:
+        patches:
+          # Kubernetes' default 10m deadline is shorter than the startup budget,
+          # and app-template cannot set it.
+          - target:
+              kind: Deployment
+              name: jellyfin
+            patch: |
+              - op: add
+                path: /spec/progressDeadlineSeconds
+                value: 900
   values:
     controllers:
       jellyfin:

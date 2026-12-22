@@ -10,6 +10,7 @@ spec:
     name: app-template
     namespace: flux-system
   interval: 30m
+  timeout: 10m
   values:
     defaultPodOptionsStrategy: merge
     defaultPodOptions:

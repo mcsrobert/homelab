@@ -18,6 +18,6 @@ spec:
   targetNamespace: auth
   interval: 15m
   retryInterval: 1m
-  timeout: 3m
+  timeout: 5m
   wait: true
   prune: true
