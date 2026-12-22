@@ -58,14 +58,29 @@ spec:
               limits:
                 memory: 768Mi
             probes:
-              liveness: &probes
+              startup:
                 enabled: true
                 custom: true
                 spec:
-                  exec:
-                    command:
-                      - /app/healthcheck.sh
-              readiness: *probes
+                  httpGet: &health
+                    path: /api/app/about
+                    port: &port 9000
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -87,7 +102,7 @@ spec:
       app:
         ports:
           http:
-            port: 9000
+            port: *port
             protocol: HTTP
     route:
       app:
