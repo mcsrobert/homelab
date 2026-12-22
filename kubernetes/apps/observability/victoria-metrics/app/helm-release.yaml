@@ -287,6 +287,18 @@ spec:
         parentRefs: *parentRefs
 
     kube-state-metrics:
+      selfMonitor:
+        enabled: true
+      vmScrape:
+        spec:
+          endpoints:
+            # Helm replaces the default endpoint list, so include the chart's http endpoint here.
+            - port: http
+              honorLabels: true
+              metricRelabelConfigs:
+                - action: labeldrop
+                  regex: (uid|container_id|image_id)
+            - port: metrics
       resources:
         requests:
           cpu: 5m
