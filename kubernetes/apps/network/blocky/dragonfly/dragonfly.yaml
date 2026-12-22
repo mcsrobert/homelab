@@ -11,21 +11,15 @@ spec:
     passwordFromSecret:
       name: blocky-dragonfly-auth
       key: password
-  env:
-    - name: MAX_MEMORY
-      valueFrom:
-        resourceFieldRef:
-          resource: limits.memory
-          divisor: 1Mi
   args:
-    - --maxmemory=$(MAX_MEMORY)Mi
+    - --maxmemory=256Mi
     - --proactor_threads=1
   resources:
     requests:
       cpu: 25m
       memory: 32Mi
     limits:
-      memory: 256Mi  # minimum 256Mi per core
+      memory: 384Mi  # 128Mi headroom above --maxmemory (256Mi min per core)
   topologySpreadConstraints:
     - maxSkew: 1
       topologyKey: kubernetes.io/hostname
