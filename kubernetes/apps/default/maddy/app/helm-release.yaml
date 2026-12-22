@@ -70,7 +70,8 @@ spec:
                     command:
                       - /bin/sh
                       - -c
-                      - "echo -e 'EHLO localhost\r\nQUIT\r\n' | nc -w 5 127.0.0.1 $PORT"
+                      - "echo -e 'EHLO localhost\r\nQUIT\r\n' | nc -w 3 127.0.0.1 $PORT"
+                  timeoutSeconds: 5
               readiness: *probe
               liveness: *probe
             resources:
