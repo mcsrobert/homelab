@@ -232,7 +232,7 @@ HelmReleases and Kustomizations as a comment.
   local `main`. Whenever you update a PR, re-fetch and rebase the branch onto
   `origin/main` before pushing.
 - Commit to your local branch freely, but do not push or open a PR unless the
-  user asks for one.
+  user asks for one. Open PRs as drafts unless told otherwise.
 - Commit messages are conventional commits with a scope, matching the
   history, such as `fix(habitica-mongodb): use double quotes` or
   `feat(kyverno): audit pods for images without tag and digest`. The scope is
@@ -264,6 +264,12 @@ HelmReleases and Kustomizations as a comment.
   by your change on the same branch and wait again. Report unrelated or
   pre-existing failures to the user, or fix them in a separate PR, rather
   than in this one.
+- Get the PR reviewed in at least two rounds, each by a different model: Opus,
+  Neon or Astra. Match the reasoning effort to the PR's size and scope, and
+  address each round's findings before starting the next.
+- If the second round comes back clean, mark the PR ready for review.
+  Otherwise, leave it as a draft and tell the user what the reviews found and
+  what you did about it.
 
 ## Troubleshooting
 
