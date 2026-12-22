@@ -6,6 +6,7 @@ local server = require("resty.websocket.server")
 local UPSTREAM = "ws://127.0.0.1:8124/api/websocket"
 local CLIENT_MAX_PAYLOAD = 64 * 1024
 local UPSTREAM_MAX_PAYLOAD = 32 * 1024 * 1024
+local MAX_FRAGMENTS = 1024
 local SOCKET_TIMEOUT = 60 * 1000
 local TEMPLATE_TIMEOUT = 10
 
@@ -166,6 +167,9 @@ local function pump(side, ws, pong, max_payload, on_text)
       else
         if not chunks then
           return nil, side .. " sent unexpected continuation frame"
+        end
+        if #chunks >= MAX_FRAGMENTS then
+          return nil, side .. " fragmented message has too many frames"
         end
         size = size + #data
         if size > max_payload then
