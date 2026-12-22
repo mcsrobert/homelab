@@ -16,7 +16,7 @@ spec:
   targetNamespace: home-automation
   prune: true
   interval: 15m
-  timeout: 10m
+  timeout: 25m
   wait: true
 
 ---

@@ -16,6 +16,6 @@ spec:
     name: flux-system
   targetNamespace: default
   interval: 30m
-  timeout: 5m
+  timeout: 15m
   wait: true
   prune: true
