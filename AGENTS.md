@@ -212,6 +212,7 @@ the tools, the Helm diff plugin and the Ansible collections.
 bash scripts/flate.sh test all --path kubernetes  # build every Flux Kustomization
 kustomize build kubernetes/apps/<ns>/<app>/app
 ansible-lint ansible/
+mise run recovery:test  # offline tests for the recovery tooling
 actionlint
 zizmor --offline .
 ```
