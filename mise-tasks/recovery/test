@@ -1,0 +1,11 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["pyyaml==6.0.3"]
+# ///
+# MISE description="Run the offline recovery tests"
+from pathlib import Path
+import sys
+import unittest
+
+tests = Path(__file__).resolve().parents[2] / "scripts/recovery"
+unittest.main(module=None, argv=[sys.argv[0], "discover", "-s", str(tests), *sys.argv[1:]])
