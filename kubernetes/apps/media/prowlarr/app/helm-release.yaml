@@ -39,14 +39,29 @@ spec:
               PROWLARR__SERVER__PORT: &port 8080
               PROWLARR__UPDATE__BRANCH: develop
             probes:
-              liveness: &probe
+              startup:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     path: /ping
                     port: *port
-              readiness: *probe
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 10m
