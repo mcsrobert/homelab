@@ -59,17 +59,15 @@ spec:
             resources:
               requests:
                 cpu: 50m
-                memory: 128Mi
-              limits:
                 memory: 256Mi
+              limits:
+                memory: 512Mi
                 devic.es/conbee2: "1"
             securityContext:
               runAsGroup: 20  # dialout needed
               capabilities:
                 drop:
                   - ALL
-                add:
-                  - SYS_RAWIO
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
     persistence:
