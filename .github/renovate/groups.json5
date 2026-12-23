@@ -2,6 +2,12 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   packageRules: [
     {
+      description: 'The controller deletes runner scale sets whose minor version differs from its own',
+      groupName: 'Actions Runner Controller',
+      group: {commitMessageTopic: '{{{groupName}}} group'},
+      matchDepNames: ['/actions-runner-controller-charts/'],
+    },
+    {
       groupName: 'Flux CD',
       group: {commitMessageTopic: '{{{groupName}}} group'},
       matchDepNames: ['/fluxcd/', 'flux2'],
