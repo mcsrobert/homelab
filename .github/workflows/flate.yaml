@@ -224,3 +224,50 @@ jobs:
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
               -schema-location 'https://raw.githubusercontent.com/SchemaStore/schemastore/master/src/schemas/json/{{.ResourceKind}}.json'
+
+  alert-rules:
+    needs: changes
+    runs-on: ubuntu-26.04
+    if: ${{ needs.changes.outputs.any_changed == 'true' }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Flate
+        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
+        with:
+          cache: true
+
+      - name: Install yq
+        run: |
+          version=$(sed -n 's/^yq = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64" \
+            -o "$RUNNER_TEMP/yq"
+          chmod +x "$RUNNER_TEMP/yq"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Extract alert rules
+        env:
+          # The Flate action limits builds to changed resources, but this check needs all of them.
+          FLATE_BASE: ""
+        run: |
+          mkdir "$RUNNER_TEMP/rules"
+          bash scripts/flate.sh build all --path kubernetes --no-progress > "$RUNNER_TEMP/manifests.yaml"
+          cd "$RUNNER_TEMP/rules"
+          # shellcheck disable=SC2016 # yq variable
+          yq -s '.kind + "-" + .metadata.namespace + "-" + .metadata.name + "-" + $index + ".yml"' \
+            'select(.kind == "PrometheusRule" or .kind == "VMRule")' "$RUNNER_TEMP/manifests.yaml"
+          for file in *.yml; do
+            yq -i '.spec' "$file"
+          done
+
+      - name: Validate alert rules with the deployed vmalert version
+        run: |
+          version=$(yq ea -N '[select(.kind == "VMAlert")] | .[0].spec.image.tag // ""' "$RUNNER_TEMP/manifests.yaml")
+          test -n "$version"
+          docker run --rm -v "$RUNNER_TEMP/rules:/rules:ro" "victoriametrics/vmalert:${version}" \
+            -dryRun -rule='/rules/*.yml'
