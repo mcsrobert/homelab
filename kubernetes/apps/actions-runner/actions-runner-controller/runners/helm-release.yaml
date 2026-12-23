@@ -62,7 +62,7 @@ spec:
             type: RuntimeDefault
         containers:
           - name: runner
-            image: ghcr.io/mcsrobert/actions-runner:2.339.1
+            image: ghcr.io/mcsrobert/actions-runner:2.339.1@sha256:960f202eee17617407a7ac9d5677cd1fd70d893bc8ff64520db552ffaeae3311
             command: ["/home/runner/run.sh"]
             env:
               # Falco flags binaries that run from the container's writable layer, so keep downloaded ones on the volume.
