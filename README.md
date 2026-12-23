@@ -140,7 +140,7 @@ options, as long as they offer enough features.
 - **Home automation:** Home Assistant, Zigbee2MQTT, Mosquitto, Ring-MQTT,
   iSponsorBlockTV.
 - **Media:** Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent.
-- **Development:** T3 Code, Renovate Operator.
+- **Development:** T3 Code, Renovate Operator, Actions Runner Controller.
 
 ## Cloud Dependencies
 

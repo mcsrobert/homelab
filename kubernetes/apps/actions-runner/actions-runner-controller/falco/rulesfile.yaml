@@ -1,0 +1,31 @@
+---
+apiVersion: artifact.falcosecurity.dev/v1alpha1
+kind: Rulesfile
+metadata:
+  name: actions-runner-controller-exceptions
+spec:
+  priority: 60
+  inlineRules:
+    - rule: Contact K8S API Server From Container
+      exceptions:
+        - name: actions_runner_controller_api_clients
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+          comps: [=, startswith, =, =, =]
+          values:
+            - - actions-runner
+              - actions-runner-controller-
+              - &image ghcr.io/actions/gha-runner-scale-set-controller
+              - manager
+              - /manager
+            - - actions-runner
+              - home-assistant-config-
+              - *image
+              - listener
+              - /ghalistener
+      override:
+        exceptions: append
