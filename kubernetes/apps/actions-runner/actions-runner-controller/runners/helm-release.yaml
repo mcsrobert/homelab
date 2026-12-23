@@ -12,7 +12,7 @@ spec:
   values:
     # Never point this at a public repository: anyone could run code here through a pull request.
     githubConfigUrl: https://github.com/mcsrobert/home-assistant-config
-    githubConfigSecret: home-assistant-config-runner
+    githubConfigSecret: actions-runner
     # Workflows select these runners with this name in runs-on.
     runnerScaleSetName: home-assistant-config
     minRunners: 0
