@@ -45,6 +45,11 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/security.yaml
 
+  actions-runner-image:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/actions-runner-image.yaml
+
   t3-code-image:
     permissions:
       contents: read
@@ -57,7 +62,7 @@ jobs:
 
   ci:
     if: ${{ always() }}
-    needs: ["lint", "ansible", "recovery", "renovate-soak-tests", "flate", "security", "t3-code-image", "armbian-image"]
+    needs: ["lint", "ansible", "recovery", "renovate-soak-tests", "flate", "security", "actions-runner-image", "t3-code-image", "armbian-image"]
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
