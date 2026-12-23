@@ -10,6 +10,7 @@ spec:
     name: app-template
     namespace: flux-system
   interval: 30m
+  timeout: 10m
   values:
     defaultPodOptionsStrategy: merge
     defaultPodOptions:
@@ -35,11 +36,12 @@ spec:
           immich-server:
             image:
               repository: ghcr.io/immich-app/immich-server
-              tag: v3.4.3@sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440
+              tag: v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907
             env:
               TZ: ${TIME_ZONE}
               PUBLIC_IMMICH_SERVER_URL: https://immich.${CLUSTER_DOMAIN}
-              IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+              IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://immich-machine-learning:3003
+              IMMICH_CONFIG_MACHINE_LEARNING_CLIP_MODEL_NAME: ViT-L-16-SigLIP2-256__webli
               DB_URL:
                 secretKeyRef:
                   name: immich-cnpg-app
@@ -57,12 +59,27 @@ spec:
             probes:
               startup:
                 enabled: true
+                custom: true
                 spec:
+                  httpGet: &health
+                    path: /api/server/ping
+                    port: &port 2283
                   periodSeconds: 10
-                  failureThreshold: 12
-              liveness: &probe
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              liveness:
                 enabled: true
-              readiness: *probe
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 50m
@@ -81,21 +98,34 @@ spec:
           immich-machine-learning:
             image:
               repository: ghcr.io/immich-app/immich-machine-learning
-              tag: v3.4.3-rknn@sha256:55078ab5332bc60e8a59b7f8967fc62029a55b788b395b506b1c7d11379d8c7b
+              tag: v4.0.1-rknn@sha256:c83fd054427e1a3afd1f49e3b56a8951c188c94488b929d8f9f9ab08b4cab1c1
             env:
               TZ: ${TIME_ZONE}
               IMMICH_LOG_LEVEL: info
               MACHINE_LEARNING_RKNN: "true"
               MACHINE_LEARNING_RKNN_THREADS: "3"
             probes:
-              liveness: *probe
-              readiness: *probe
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &mlHealth
+                    path: /ping
+                    port: &mlPort 3003
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *mlHealth
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 100m
                 memory: 768Mi
               limits:
-                memory: 4Gi
+                memory: 6Gi
                 devic.es/npu: "1"
             securityContext:
               # RKNN needs /proc/device-tree/compatible. Rockchip BSP 6.1 lacks
@@ -132,7 +162,7 @@ spec:
         controller: server
         ports:
           http:
-            port: &port 2283
+            port: *port
             primary: true
           api-metrics:
             port: 8081
@@ -142,7 +172,7 @@ spec:
         controller: machine-learning
         ports:
           http:
-            port: &mlPort 3003
+            port: *mlPort
     networkpolicies:
       machine-learning:
         forceRename: immich-machine-learning

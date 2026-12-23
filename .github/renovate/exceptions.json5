@@ -8,11 +8,18 @@
       enabled: false,
     },
     {
-      description: 'Use 5 part versioning scheme for CNPG VectorChord image',
+      description: 'Read the VectorChord version from the pgsty tags of the PostgreSQL major the Immich database runs',
       matchDatasources: ['docker'],
-      matchPackageNames: ['ghcr.io/tensorchord/cloudnative-vectorchord'],
-      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)-(?<patch>\\d+)\\.(?<build>\\d+)\\.(?<revision>\\d+)$',
-      pinDigests: true,
+      matchPackageNames: ['ghcr.io/pgsty/cnpg/vchord'],
+      matchFileNames: ['**/database.yaml'],
+      extractVersion: '^(?<version>\\d+\\.\\d+\\.\\d+)-18$',
+    },
+    {
+      description: 'PostgreSQL majors need a matching VectorChord image and a planned in-place upgrade',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghcr.io/cloudnative-pg/postgresql'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
     },
     {
       description: 'Skip first minor release for Longhorn',

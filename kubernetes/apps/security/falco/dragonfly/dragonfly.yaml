@@ -4,21 +4,18 @@ apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
   name: falcosidekick-ui-redis
+# Known limitation: falcosidekick-ui cannot store events in Dragonfly, which
+# rejects FT.ADD, so an empty UI is expected. Fix pending upstream:
+# https://github.com/falcosecurity/falcosidekick-ui/pull/288
 spec:
   replicas: 1
   image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.0@sha256:563b19c32763003629516770f6123fbd04b18eaa4946d24f51394a9239652dfa
-  env:
-    - name: MAX_MEMORY
-      valueFrom:
-        resourceFieldRef:
-          resource: limits.memory
-          divisor: 1Mi
   args:
-    - --maxmemory=$(MAX_MEMORY)Mi
+    - --maxmemory=256Mi
     - --proactor_threads=1
   resources:
     requests:
       cpu: 25m
       memory: 32Mi
     limits:
-      memory: 256Mi  # min 256Mi per proactor_thread
+      memory: 384Mi  # 128Mi headroom above --maxmemory (256Mi min per thread)

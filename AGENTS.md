@@ -212,6 +212,7 @@ the tools, the Helm diff plugin and the Ansible collections.
 bash scripts/flate.sh test all --path kubernetes  # build every Flux Kustomization
 kustomize build kubernetes/apps/<ns>/<app>/app
 ansible-lint ansible/
+mise run recovery:test  # offline tests for the recovery tooling
 actionlint
 zizmor --offline .
 ```
@@ -229,10 +230,12 @@ HelmReleases and Kustomizations as a comment.
 ## Git and pull requests
 
 - Branch from the latest `origin/main` (`git fetch origin` first), not the
-  local `main`. Whenever you update a PR, re-fetch and rebase the branch onto
-  `origin/main` before pushing.
+  local `main`. Before pushing to a PR, check its `isDraft` state on GitHub.
+  On a draft, re-fetch and rebase the branch onto `origin/main`. Once it is
+  ready for review, do not rebase or force-push it; if it is behind `main`,
+  leave it and tell the user.
 - Commit to your local branch freely, but do not push or open a PR unless the
-  user asks for one.
+  user asks for one. Open PRs as drafts unless told otherwise.
 - Commit messages are conventional commits with a scope, matching the
   history, such as `fix(habitica-mongodb): use double quotes` or
   `feat(kyverno): audit pods for images without tag and digest`. The scope is
@@ -240,8 +243,11 @@ HelmReleases and Kustomizations as a comment.
 - Keep PRs small. Split work into separate PRs when the parts can land and be
   reviewed on their own, such as a refactor before the feature that uses it or
   one app per PR. Combine changes only when they cannot land apart.
-- Squash minor follow-up edits into the commit they amend. Distinct changes
-  belong in separate PRs; within a PR, keep them as separate commits.
+- On a draft PR, squash minor follow-up edits into the commit they amend, and
+  when you push, force-push. If the PR has become ready for review since your
+  local history was rewritten, drop the rewrite and add the fix as a new
+  commit on top of the remote head. Distinct changes belong in separate PRs;
+  within a PR, keep them as separate commits.
 - Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md)
   and keep it current as the diff changes. Distinguish what the user asked
   for from choices you made. A sentence per section can be enough.
@@ -264,6 +270,12 @@ HelmReleases and Kustomizations as a comment.
   by your change on the same branch and wait again. Report unrelated or
   pre-existing failures to the user, or fix them in a separate PR, rather
   than in this one.
+- Get the PR reviewed in at least two rounds, each by a different model: Opus,
+  Neon or Astra. Match the reasoning effort to the PR's size and scope, and
+  address each round's findings before starting the next.
+- If the second round comes back clean, mark the PR ready for review.
+  Otherwise, leave it as a draft and tell the user what the reviews found and
+  what you did about it.
 
 ## Troubleshooting
 

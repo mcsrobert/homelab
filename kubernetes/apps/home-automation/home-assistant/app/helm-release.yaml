@@ -10,6 +10,19 @@ spec:
     name: app-template
     namespace: flux-system
   interval: 30m
+  timeout: 20m
+  postRenderers:
+    - kustomize:
+        patches:
+          # Kubernetes' default 10m deadline is shorter than the startup budget,
+          # and app-template cannot set it.
+          - target:
+              kind: Deployment
+              name: home-assistant
+            patch: |
+              - op: add
+                path: /spec/progressDeadlineSeconds
+                value: 1200
   values:
     controllers:
       home-assistant:
@@ -76,16 +89,24 @@ spec:
             env:
               TZ: ${TIME_ZONE}
             probes:
-              liveness: &probe
+              liveness:
                 enabled: true
                 type: HTTP
-              readiness: *probe
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                type: HTTP
+                spec:
+                  timeoutSeconds: 5
               startup:
                 enabled: true
                 type: HTTP
                 spec:
                   periodSeconds: 10
-                  failureThreshold: 18
+                  timeoutSeconds: 5
+                  failureThreshold: 30
             resources:
               requests:
                 cpu: 100m

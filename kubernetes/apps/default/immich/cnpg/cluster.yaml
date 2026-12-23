@@ -5,13 +5,7 @@ kind: Cluster
 metadata:
   name: immich-cnpg
 spec:
-  # Update the extension and rebuild its indexes after a VectorChord upgrade.
-  # $ kubectl cnpg psql immich-cnpg -d app
-  # > ALTER EXTENSION vchord UPDATE;
-  # > REINDEX INDEX face_index;
-  # > REINDEX INDEX clip_index;
-  # https://docs.immich.app/administration/postgres-standalone#updating-vectorchord
-  imageName: ghcr.io/tensorchord/cloudnative-vectorchord:18.6-1.1.1@sha256:c7672bc011351a587cc292a94aac7eeebb593ed2e120077bd9c9944c9467db93
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm@sha256:eae88abddd945909bae3b056b1084cac76c6ac80595dd9a0eccc0f5942694e0c
   primaryUpdateStrategy: unsupervised
   primaryUpdateMethod: switchover
   instances: 2
@@ -29,6 +23,7 @@ spec:
   #     source: garage-backups
   #     recoveryTarget:
   #       backupID: YYYYMMDDTHHMMSS
+  #       # Keep backupID; add the targetTime or targetImmediate the scratch restore used
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
@@ -43,6 +38,18 @@ spec:
   #         barmanObjectName: immich-garage-store
   #         serverName: immich-cnpg
   postgresql:
+    # pgsty's VectorChord 1.5 needs PostgreSQL 18.7 or later; 18.6 fails to
+    # preload it. Its tag suffix is the PostgreSQL major of imageName. Move
+    # the VectorChord version together with the Database's vchord version,
+    # then rebuild the indexes:
+    # $ kubectl cnpg psql immich-cnpg -d app
+    # > REINDEX INDEX face_index;
+    # > REINDEX INDEX clip_index;
+    # https://docs.immich.app/administration/postgres-standalone#updating-vectorchord
+    extensions:
+      - name: vchord
+        image:
+          reference: ghcr.io/pgsty/cnpg/vchord:1.5.0-18@sha256:4d9b1d96766b90ca7b81627f7487b1425661daa1cb701ce0e1d42eedd2ca5b32
     shared_preload_libraries:
       - vchord.so
     parameters:

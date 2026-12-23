@@ -45,6 +45,19 @@ In December 2026 the store still contained old VictoriaLogs, VictoriaMetrics,
 Blocky and Falcosidekick UI Redis backups. Check timestamps and volume IDs
 before using them. Their presence does not imply continued coverage.
 
+## Discovering local recovery points
+
+```sh
+mise run recovery:inventory --snapshots garage-meta
+mise run recovery:inventory --postgres default/immich-cnpg
+```
+
+Local snapshots need the original volume. Use only a ready snapshot.
+For PostgreSQL compare the completed base backup's stop time with the
+Garage index snapshot. The WAL filenames bound the base backup only.
+A live Backup record cannot establish that archived segments are present
+or continuous. Prove the intended replay point with a scratch restore.
+
 ## Choosing a generation
 
 - The [Longhorn jobs](../../kubernetes/apps/longhorn-system/longhorn/jobs/recurring-job.yaml)

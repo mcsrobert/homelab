@@ -61,6 +61,19 @@ reached, a known earlier change present and the unwanted change absent.
 An unreachable target or WAL gap is a failed drill. Do not silently retry
 without the target.
 
+To undo a change that is not backward compatible, such as an extension
+upgrade, pass `--target-immediate` with the last backup that **finished**
+before the change began. Replay stops where that backup ends, so writes made
+after it are lost.
+
+`--target-immediate` needs archived WAL after the end of the backup. Without
+it, PostgreSQL stops with `recovery ended before configured recovery target
+was reached`. On an idle database the next WAL segment may not be archived
+yet, so a rehearsal right after taking a backup can fail this way. Use an
+older backup for the rehearsal. In a real recovery, omit the target only if
+replaying all available WAL is safe. Otherwise the replay can include the
+change you meant to undo.
+
 ## Test a database upgrade
 
 The task works for any app with a `cnpg/` directory. To try a new
@@ -103,7 +116,7 @@ and the backup schedule before redirecting clients. Never prune the only
 copy. For a lost cluster use the original name only after confirming the old
 writers cannot restart. Use the bootstrap fields in
 [cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml).
-Use the verified backup ID and optional target time. Point the external
+Use the verified backup ID and target, if any. Point the external
 source at the original server name and the archiver at a **new, unused**
 server name. Confirm the production endpoint and credentials separately.
 Never promote the scratch database or direct its clients to production.

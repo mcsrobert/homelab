@@ -46,7 +46,7 @@ def api_rules(slices):
     return rules
 
 
-def recovery_target(backup, target_time):
+def recovery_target(backup, target_time, immediate=False):
     try:
         start = datetime.strptime(backup, "%Y%m%dT%H%M%S")
     except ValueError:
@@ -54,6 +54,10 @@ def recovery_target(backup, target_time):
     if start.strftime("%Y%m%dT%H%M%S") != backup:
         raise SystemExit("Expected YYYYMMDDTHHMMSS")
     target = {"backupID": backup}
+    if immediate:
+        if target_time is not None:
+            raise SystemExit("Choose a target time or the end of the base backup, not both")
+        target["targetImmediate"] = True
     if target_time is not None:
         try:
             stop = datetime.strptime(target_time, "%Y-%m-%dT%H:%M:%SZ")
@@ -67,9 +71,10 @@ def recovery_target(backup, target_time):
     return target
 
 
-def render(source, backup, get, *, store_source="drill", target_time=None):
-    target = recovery_target(backup, target_time)
-    print(f"Base backup: {backup}, replay through: {target_time or 'available WAL'}", file=sys.stderr)
+def render(source, backup, get, *, store_source="drill", target_time=None, immediate=False):
+    target = recovery_target(backup, target_time, immediate)
+    stop = "end of base backup" if immediate else target_time or "available WAL"
+    print(f"Base backup: {backup}, replay through: {stop}", file=sys.stderr)
 
     def load(name, kind):
         path = source / f"{name}.yaml"
@@ -409,10 +414,18 @@ def parse_args(argv):
         choices=sorted(CHECKS),
         help="SQL for verify: restore is read-only, upgrade waits for pinned extensions",
     )
-    parser.add_argument("--target-time", help="Inclusive UTC replay target YYYY-MM-DDTHH:MM:SSZ")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--target-time", help="Inclusive UTC replay target YYYY-MM-DDTHH:MM:SSZ")
+    target.add_argument(
+        "--target-immediate",
+        action="store_true",
+        help="Stop replay at the end of the base backup, before any later WAL",
+    )
     args = parser.parse_args(argv)
     if args.backup_id == "verify" and args.target_time is not None:
         parser.error("verify does not take --target-time")
+    if args.backup_id == "verify" and args.target_immediate:
+        parser.error("verify does not take --target-immediate")
     if args.backup_id != "verify" and not re.fullmatch(r"[0-9]{8}T[0-9]{6}", args.backup_id):
         parser.error("Expected YYYYMMDDTHHMMSS or verify")
     if args.backup_id == "verify" and args.store is not None:
@@ -434,5 +447,10 @@ if __name__ == "__main__":
         cluster.review(verification_plan(source, args.app, cluster.get, args.check))
     else:
         cluster.review(render(
-            source, args.backup_id, cluster.get, store_source=args.store, target_time=args.target_time
+            source,
+            args.backup_id,
+            cluster.get,
+            store_source=args.store,
+            target_time=args.target_time,
+            immediate=args.target_immediate,
         ))

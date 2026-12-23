@@ -9,6 +9,7 @@ resources:
 configMapGenerator:
   - name: mosquitto-config
     files:
+      - acl=./resources/acl
       - mosquitto.conf=./resources/mosquitto.conf
 generatorOptions:
   disableNameSuffixHash: true

@@ -6,6 +6,7 @@ metadata:
   name: ring-mqtt
 spec:
   interval: 30m
+  timeout: 10m
   chartRef:
     kind: OCIRepository
     name: app-template
@@ -34,12 +35,30 @@ spec:
               repository: tsightler/ring-mqtt
               tag: 5.9.3@sha256:4a4e0db460d7023aa5851ff25491401fd23b2fd153b7269af481f0953cd6f00a
             probes:
+              # ring-mqtt cannot disable streaming. go2rtc listens here once
+              # ring-mqtt has found a camera through Ring.
               liveness:
                 enabled: true
+                custom: true
+                spec:
+                  tcpSocket: &rtsp
+                    port: 8554
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
+                custom: true
+                spec:
+                  tcpSocket: *rtsp
+                  timeoutSeconds: 5
               startup:
                 enabled: true
+                custom: true
+                spec:
+                  tcpSocket: *rtsp
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
             resources:
               requests:
                 cpu: 10m
@@ -74,23 +93,10 @@ spec:
         sizeLimit: 256Mi
         globalMounts:
           - path: /run
-    service:
-      ring-mqtt:
-        ports:
-          rtsp:
-            port: &port 8554
-            protocol: TCP
     networkpolicies:
       ring-mqtt:
         controller: ring-mqtt
         policyTypes:
           - Ingress
         rules:
-          ingress:
-            - from:
-                - podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: home-assistant
-              ports:
-                - port: *port
-                  protocol: TCP
+          ingress: []

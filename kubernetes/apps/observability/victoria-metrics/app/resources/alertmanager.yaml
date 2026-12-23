@@ -12,8 +12,10 @@ route:
       matchers:
         - alertname = "Watchdog"
       group_wait: 0s
-      group_interval: 5m
-      repeat_interval: 4m
+      # Sends every 4m: set the Healthchecks.io period to 4m, grace 5m or more.
+      # group_interval is also the retry deadline.
+      group_interval: 2m
+      repeat_interval: 2m
     - receiver: blackhole
       matchers:
         - alertname = "InfoInhibitor"

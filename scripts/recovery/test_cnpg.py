@@ -63,24 +63,28 @@ class DatabaseTest(unittest.TestCase):
         backup = "20261218T000000"
         stop = "2026-12-18T00:15:00Z"
         for store in ("drill", "production"):
-            for options in ([], ["--target-time", stop]):
+            for options, extra in (
+                ([], {}),
+                (["--target-time", stop], {"targetTime": stop}),
+                (["--target-immediate"], {"targetImmediate": True}),
+            ):
                 with self.subTest(store=store, options=options):
                     args = task["parse_args"](["immich", backup, "--from", store, *options])
                     plan = render(
                         self.source, args.backup_id, lambda kind, *args: self.resources.get(kind),
                         store_source=args.store, target_time=args.target_time,
+                        immediate=args.target_immediate,
                     )
                     cluster = next(obj for obj in plan["items"] if obj["kind"] == "Cluster")
                     recovery = cluster["spec"]["bootstrap"]["recovery"]
-                    expected = {"backupID": backup}
-                    if options:
-                        expected["targetTime"] = stop
-                    self.assertEqual(recovery["recoveryTarget"], expected)
+                    self.assertEqual(recovery["recoveryTarget"], {"backupID": backup, **extra})
 
     def test_invalid_timestamps(self):
         for backup in ("20260230T000000", "2026121T000000"):
             with self.subTest(backup=backup), self.assertRaises(SystemExit):
                 task["recovery_target"](backup, None)
+        with self.assertRaises(SystemExit):
+            task["recovery_target"]("20261218T000000", "2026-12-18T00:15:00Z", immediate=True)
         for value in (
             "2026-12-18T00:00:00Z", "2026-12-17T23:59:59Z", "bad", "",
             "2026-12-18T0:15:00Z", "2026-12-18T00:15:00+00:00",
@@ -92,6 +96,11 @@ class DatabaseTest(unittest.TestCase):
     def test_invalid_arguments(self):
         for args, message in [
             (["immich", "verify", "--target-time", "2026-12-18T00:15:00Z"], "does not take --target-time"),
+            (["immich", "verify", "--target-immediate"], "does not take --target-immediate"),
+            (
+                ["immich", "20261218T000000", "--target-immediate", "--target-time", "2026-12-18T00:15:00Z"],
+                "not allowed with argument",
+            ),
             (["immich", "verify", "--from", "production"], "does not take --from"),
             (["immich", "verify", "--from", "drill"], "does not take --from"),
             (["immich", "20261218T000000", "--check", "upgrade"], "only applies to verify"),

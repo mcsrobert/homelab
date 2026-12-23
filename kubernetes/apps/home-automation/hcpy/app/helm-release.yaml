@@ -50,8 +50,9 @@ spec:
                       - awk
                       - $4 == "01" && $3 ~ /:075B$/ { found = 1 } END { exit !found }
                       - /proc/net/tcp
-                  periodSeconds: 30
+                  periodSeconds: 10
                   timeoutSeconds: 5
+                  failureThreshold: 6
             resources:
               requests:
                 cpu: 5m

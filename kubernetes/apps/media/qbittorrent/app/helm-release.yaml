@@ -10,6 +10,7 @@ spec:
     name: app-template
     namespace: flux-system
   interval: 30m
+  timeout: 10m
   values:
     controllers:
       qbittorrent:
@@ -76,15 +77,22 @@ spec:
                   periodSeconds: 2
                   timeoutSeconds: 5
                   failureThreshold: 150
-              liveness: &gluetunProbe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
                   exec: *gluetunHealthcheck
-                  periodSeconds: 60
+                  periodSeconds: 20
                   timeoutSeconds: 5
-                  failureThreshold: 10
-              readiness: *gluetunProbe
+                  failureThreshold: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec: *gluetunHealthcheck
+                  periodSeconds: 15
+                  timeoutSeconds: 5
+                  failureThreshold: 8
             resources:
               requests:
                 cpu: 50m
@@ -108,7 +116,8 @@ spec:
             image:
               repository: ghcr.io/home-operations/qbittorrent
               tag: 5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
-            # home-operations/qbittorrent's entrypoint ignores UMASK.
+            # home-operations/qbittorrent's entrypoint ignores UMASK. This mirrors
+            # the image's ENTRYPOINT, so recheck it on image updates.
             command:
               - /usr/bin/catatonit
               - --
@@ -121,6 +130,9 @@ spec:
             probes:
               liveness:
                 enabled: true
+                spec:
+                  timeoutSeconds: 5
+                  failureThreshold: 6
               readiness:
                 enabled: true
             securityContext:

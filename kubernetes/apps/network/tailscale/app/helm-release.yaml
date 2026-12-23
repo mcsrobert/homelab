@@ -51,14 +51,20 @@ spec:
               - secretRef:
                   name: tailscale-secret
             probes:
-              liveness: &probe
+              liveness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
+                  httpGet: &health
                     port: &port 9002
                     path: /healthz
-              readiness: *probe
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
             resources:
               requests:
                 cpu: 5m
