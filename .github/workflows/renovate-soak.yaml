@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # Soaks PRs instead of using Renovate's minimumReleaseAge, which blocks GHCR images that lack release timestamps.
-# A rebase preserves the soak start when the changed lines match.
+# A rebase or a merge of main preserves the soak start when the changed lines match.
 # A completed soak turns green during the merge window so GitHub can auto-merge it.
 name: Renovate Soak
 on:
@@ -36,28 +36,94 @@ jobs:
       - name: Set soak status
         shell: bash
         run: |
-          # Missing patches fall back to the commit SHA, so a rebase resets their soak.
-          # shellcheck disable=SC2016 # $sha is a jq variable
+          # Prints a hash of the changes on a branch, then its commits.
+          # Schema comments are ignored: a k3s update touches one in every new manifest on main.
+          # Missing patches fall back to the blob SHA. The API lists at most 300 files and 250 commits,
+          # so anything larger never matches another commit.
+          # shellcheck disable=SC2016 # $file is a jq variable
           fingerprint() {
-            gh api "repos/${GH_REPO}/commits/$1" --jq '[.sha as $sha | .files[] | .filename,
-              ((.patch // "+\($sha)") | split("\n")[]
-                | select(startswith("+") or startswith("-")))]
-              | join("\n")' | sha256sum
+            local comparison
+            comparison=$(gh api "repos/${GH_REPO}/compare/main...$1" --jq '([.commits[].sha] | join(" ")),
+              (.files[] | .filename as $file
+                | (.patch // "+\(.sha)") | split("\n")[]
+                | select(test("^[+-]") and (test("^[+-]# yaml-language-server:") | not))
+                | "\($file) \(.)"),
+              (select((.files | length) >= 300 or .total_commits > (.commits | length)) | .commits[-1].sha)') || return 1
+            echo "$(tail -n +2 <<< "${comparison}" | sha256sum | cut -d ' ' -f 1) $(head -n 1 <<< "${comparison}")"
+          }
+
+          # Prints the hash that all commits of a branch share, as after a merge of main, or "mixed".
+          branch_fingerprint() {
+            local tip other commit
+            tip=$(fingerprint "$1") || return 1
+            for commit in ${tip#* }; do
+              if [[ "${commit}" != "$1" ]]; then
+                other=$(fingerprint "${commit}") || return 1
+                if [[ "${other%% *}" != "${tip%% *}" ]]; then
+                  echo mixed
+                  return
+                fi
+              fi
+            done
+            echo "${tip%% *}"
+          }
+
+          # Prints the head after each force push. Normal pushes leave no event, so also print the head
+          # that the next force push replaced, if they changed it.
+          # Queried per PR: GitHub silently drops the newest events when one query spans many PRs.
+          # shellcheck disable=SC2016 # GraphQL and jq variables
+          push_history() {
+            gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -F number="$1" -f query='
+              query($owner: String!, $name: String!, $number: Int!) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) {
+                    createdAt
+                    headRefOid
+                    timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], last: 100) {
+                      pageInfo { hasPreviousPage }
+                      nodes {
+                        ... on HeadRefForcePushedEvent {
+                          createdAt
+                          beforeCommit { oid }
+                          afterCommit { oid }
+                        }
+                      }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest | .timelineItems as $t
+                | (if $t.pageInfo.hasPreviousPage then null
+                   elif ($t.nodes | length) == 0 then .headRefOid
+                   else $t.nodes[0].beforeCommit.oid end) as $original
+                | [[$original, .createdAt]] + [$t.nodes | to_entries[]
+                    | (select(.key > 0 and .value.beforeCommit.oid != $t.nodes[.key - 1].afterCommit.oid)
+                        | [.value.beforeCommit.oid, .value.createdAt]),
+                      [.value.afterCommit.oid, .value.createdAt]]
+                | map("\(.[0] // "")@\(.[1])") | join(",")'
           }
 
           soak_start() {
-            local sha=$1 head push start i
+            local number=$1 sha=$2 pushes head push found start i
             local -a history
-            IFS=, read -ra history <<< "$2"
-            head=$(fingerprint "${sha}") || return 1
+            pushes=$(push_history "${number}") || return 1
+            IFS=, read -ra history <<< "${pushes}"
+            head=$(branch_fingerprint "${sha}") || return 1
             start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            for (( i = ${#history[@]} - 1; i >= 0; i-- )); do
-              push=${history[i]%@*}
-              if [[ -z "${push}" ]] || { [[ "${push}" != "${sha}" ]] && [[ "$(fingerprint "${push}")" != "${head}" ]]; }; then
-                break
-              fi
-              start=${history[i]#*@}
-            done
+            if [[ "${head}" != mixed ]]; then
+              for (( i = ${#history[@]} - 1; i >= 0; i-- )); do
+                push=${history[i]%@*}
+                if [[ -z "${push}" ]]; then
+                  break
+                fi
+                if [[ "${push}" != "${sha}" ]]; then
+                  found=$(branch_fingerprint "${push}") || return 1
+                  if [[ "${found}" != "${head}" ]]; then
+                    break
+                  fi
+                fi
+                start=${history[i]#*@}
+              done
+            fi
             echo "${start}"
           }
 
@@ -68,31 +134,18 @@ jobs:
                 pullRequests(states: OPEN, baseRefName: "main", first: 100) {
                   nodes {
                     number
-                    createdAt
                     headRefName
                     headRefOid
                     labels(first: 20) { nodes { name } }
                     commits(last: 1) {
-                      totalCount
                       nodes { commit { status { context(name: "soak") { state description } } } }
-                    }
-                    timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], last: 100) {
-                      nodes {
-                        ... on HeadRefForcePushedEvent {
-                          createdAt
-                          afterCommit { oid }
-                        }
-                      }
                     }
                   }
                 }
               }
-            }' --jq '.data.repository.pullRequests.nodes[] | .timelineItems as $t
-              | (if .commits.totalCount != 1 then []
-                 elif ($t.nodes | length) == 0 then [[.headRefOid, .createdAt]]
-                 else [$t.nodes[] | [.afterCommit.oid, .createdAt]] end) as $pushes
+            }' --jq '.data.repository.pullRequests.nodes[]
               | .commits.nodes[0].commit.status.context as $soak
-              | [.number, .headRefOid, ($pushes | map("\(.[0] // "")@\(.[1])") | join(",")),
+              | [.number, .headRefOid,
                  (.headRefName | startswith("renovate/")), any(.labels.nodes[]; .name == "renovate/skip-soak"),
                  ($soak.state // "" | ascii_downcase), ($soak.description // "")]
               | map(tostring) | join("\u001f")')
@@ -105,7 +158,7 @@ jobs:
             echo "::error::#${number}: $1"
             failed=1
           }
-          while IFS=$'\x1f' read -r number sha history renovate skip state description; do
+          while IFS=$'\x1f' read -r number sha renovate skip state description; do
             if [[ -z "${number}" || "${state}" == success || (-n "${PR_NUMBER}" && "${number}" != "${PR_NUMBER}") ]]; then
               continue
             fi
@@ -119,8 +172,8 @@ jobs:
             else
               if [[ "${state}" == pending && "${description}" == "Soaking since "* ]]; then
                 start=${description#Soaking since }
-              elif ! start=$(soak_start "${sha}" "${history}"); then
-                fail "cannot fingerprint ${sha}"
+              elif ! start=$(soak_start "${number}" "${sha}"); then
+                fail "cannot determine the soak start of ${sha}"
                 continue
               fi
               if ! started=$(date -d "${start}" +%s); then
