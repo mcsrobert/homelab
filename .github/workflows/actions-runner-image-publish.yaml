@@ -1,0 +1,39 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Actions Runner Image Publish
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - containers/actions-runner/**
+      - .github/workflows/actions-runner-image-publish.yaml
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^FROM [^:]*:\([^@]*\)@.*/\1/p' containers/actions-runner/Dockerfile)
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER}/actions-runner:${version:?}
+          docker build --tag "$image" containers/actions-runner
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker push "$image"
