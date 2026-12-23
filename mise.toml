@@ -78,6 +78,14 @@ printf '%s' "$token" | bao login -
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
 
+[tasks."renovate-soak:test"]
+description = "Test the Renovate soak script without GitHub"
+run = "python3 -m unittest discover -s scripts/renovate-soak -p 'test_*.py'"
+
+[tasks."renovate-soak:dry-run"]
+description = "Recalculate the soak of open PRs without changing it (--pr <number> after --)"
+run = "scripts/renovate-soak/soak.py --dry-run"
+
 [tasks."ansible:install-collections"]
 description = "Install Ansible dependencies and collections"
 dir = "{{ config_root }}/ansible"

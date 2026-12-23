@@ -1,0 +1,43 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Renovate Soak Tests
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      renovate_soak: ${{ steps.filter.outputs.renovate_soak }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Filter Files
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            renovate_soak:
+              - '.github/workflows/renovate-soak-tests.yaml'
+              - 'scripts/renovate-soak/**'
+
+  tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.renovate_soak == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the Renovate soak script
+        run: python3 -m unittest discover -s scripts/renovate-soak -p 'test_*.py'
