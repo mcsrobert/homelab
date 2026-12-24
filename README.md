@@ -225,6 +225,7 @@ flowchart TD
 | Longhorn volumes | Backup to the NAS | 24 hours | 14 | December 2026 |
 | Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | December 2026 |
 | NAS | Hyper Backup to Hetzner, encrypted | 24 hours | 36 versions, Smart Recycle | December 2026, `cluster` task |
+| Hyper Backup copy | Hetzner Storage Box snapshots | 7 days | 12 | - |
 | etcd | k3s snapshots, local | 12 hours | 5 | Never; rebuild from Git |
 
 ## Acknowledgements
