@@ -10,10 +10,13 @@ eligible nodes and keep the scratch pod on its selected node.
 Confirm the credentials still match the restored Garage index.
 Stop if drill-db, its PVCs or drill-store already exist.
 
-1. Choose a completed base backup from before the index snapshot. Record its
-   ID and end LSN and the expected replay point. A production Backup object
-   alone cannot prove the copy contains the base backup. Verify that ID
-   during recovery. Stop if missing. No preflight S3 client is required.
+1. Choose a completed base backup from before the index snapshot. The log of
+   the scratch Garage's check container lists the IDs and server names in the
+   index, which also works on a replacement cluster. It can include failed
+   backups. In the original cluster,
+   `mise run recovery:inventory --postgres default/immich-cnpg` adds the
+   status and end LSN. Do not derive the ID from the schedule: it is the
+   actual start time, such as `20261224T000001`.
 2. Run `mise run recovery:cnpg immich YYYYMMDDTHHMMSS` from the repository
    root with the chosen Barman ID. Check the context, endpoint and ID.
    Record the printed image digest and confirm the PostgreSQL major version
@@ -30,19 +33,21 @@ Stop if drill-db, its PVCs or drill-store already exist.
    and `scripts/recovery/checks/immich/restore.sql` against the app database.
    Read the pod logs. The initial connection retries because the policy
    can refuse a new pod's first connections.
-   Require a promoted primary, replay through at least the base backup end
-   LSN and the expected recovery point. Compare the asset count with
-   Immich's Administration → Server Stats, and check sample `originalPath`
-   values in the copied `immich` share: Immich's `UPLOAD_LOCATION` is its
-   root. Record gaps
-   and elapsed time. Readiness alone does not establish a successful drill.
+   Require a promoted primary and the expected recovery point. The recovery
+   job's logs must show `completed backup recovery` and `consistent recovery
+   state reached`: the base backup was then replayed to its end. The replay
+   position in the SQL output can be empty, because CNPG restarts PostgreSQL
+   after recovery. Compare the asset count with Immich's Administration →
+   Server Stats, or with an earlier drill if Immich is not running. Check
+   sample `originalPath` values in the copied `immich` share: Immich's
+   `UPLOAD_LOCATION` is its root. Record gaps and elapsed time. Readiness
+   alone does not establish a successful drill.
 4. After recording results remove the scratch cluster, its claims, store
    and ExternalSecret before removing the policy and Garage.
    Check ownership before cleanup.
 
 Verify the printed archive name against the selected backup, especially
-after a production recovery. The disposable instance has no disruption
-budget. A node drain can interrupt the drill. Clean up before maintenance.
+after a production recovery.
 
 ## Point-in-time recovery
 

@@ -5,8 +5,10 @@ prints a manifest or resource list. Review the context, NAS path, generation
 and destination before each separately approved create operation. Never
 apply or replace. On a retry, inspect existing resources before resuming.
 
-This drill tests a Hetzner copy staged on the home NAS. Full site loss
-requires a separate bootstrap procedure. Before starting, verify the
+This tests a Hetzner copy staged on the home NAS. The off-site Job needs
+Longhorn's backup target in Git to be the production store. If the target is
+the staged copy itself, as in [a rebuild](rebuild.md), use the local backup
+steps. Before starting, verify the
 existing cluster has Longhorn, network policy enforcement, External Secrets
 with a working OpenBao store and matching Garage credentials, CNPG, the
 Barman Cloud plugin and the storage class in the Immich Cluster. Check nodes
@@ -38,10 +40,11 @@ volume. Require completed restore and detached state before binding it.
    read it otherwise. No second cluster or BackupTarget is needed.
 3. Mount the restored Longhorn store read-only on the workstation as STORE.
    Finder mounts SMB shares read/write; on macOS use
-   `mount_smbfs -o rdonly //USER@NAS/recovery DIR` instead.
+   `mount_smbfs -o rdonly //USER@NAS/recovery DIR` instead, which makes
+   STORE `DIR/longhorn`.
    Run `mise run recovery:longhorn list --store STORE --volume garage-meta`
-   to exclude unrelated or corrupt legacy volumes. Select by UTC
-   snapshot time and ID. Save the output of the following command as
+   and select by UTC snapshot time and ID. COMPLETED-UTC must be before the
+   Hyper Backup version started. Save the output of the following command as
    reviewed.json and check the Job, claim and namespace before creation.
 
    ```sh
