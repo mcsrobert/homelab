@@ -1,81 +1,45 @@
 # Recovery inventory
 
-Start by identifying the lost data and the surviving copy.
-A configured job alone does not establish that a restore works.
-
 ## Where the data lives
 
-Run `mise run recovery:inventory` for live claims, storage classes and
-Longhorn backup schedules. In the BACKUP column, `none` means no recurring
-backup applies and `-` means no matching Longhorn volume.
+`mise run recovery:inventory` lists live claims, their Longhorn volumes and
+every Longhorn backup. In the BACKUP column, `none` means no recurring backup
+applies and `-` means no matching Longhorn volume.
 
-The task lists claims only. Data outside them:
+Data outside those claims:
 
 - Garage: Longhorn volume `garage-meta` and NAS share `garage`, restored
   together.
 - Immich: PostgreSQL base backup and WAL in Garage, original files on NAS
   share `immich`.
 - Media apps: files, including downloads, on NAS share `media`.
-- Habitica MongoDB and OpenBao: verify database recovery separately.
 
-## Matching claims after a rebuild
+The Hetzner Hyper Backup tasks cover different shares. `cluster` includes
+`longhorn`, `garage` and `immich`. `personal` covers the personal shares,
+`homes` and `administration`. `media` covers `media`.
 
-Before a rebuild, save a dated copy of the live claim mapping offline. A
-replacement claim can have the same name and a different volume ID.
-
-```sh
-kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,CLAIM:.metadata.name,VOLUME:.spec.volumeName,CLASS:.spec.storageClassName
-```
-
-Compare the live claims with the names recorded at backup time. Search by
-volume ID first to include old claim names and backups with missing
-metadata.
+## Finding a backup
 
 ```sh
-mise run recovery:inventory garage-meta
-mise run recovery:inventory storage/garage-meta
-```
-
-The claim was `default/garage-meta` during the December 2026 drill.
-Search by volume ID across namespace changes.
-
-The task reads `status.labels.KubernetesStatus` on each Longhorn Backup,
-then tries `spec.labels.KubernetesStatus` if the first label has no usable
-mapping. A dash in the claim column means neither supplied a mapping.
-Filtering by claim omits those rows and any earlier names.
-
-In December 2026 the store still contained old VictoriaLogs, VictoriaMetrics,
-Blocky and Falcosidekick UI Redis backups. Check timestamps and volume IDs
-before using them. Their presence does not imply continued coverage.
-
-## Discovering local recovery points
-
-```sh
-mise run recovery:inventory --snapshots garage-meta
+mise run recovery:inventory VOLUME
+mise run recovery:inventory --snapshots VOLUME
 mise run recovery:inventory --postgres default/immich-cnpg
 ```
 
-Local snapshots need the original volume. Use only a ready snapshot.
-For PostgreSQL compare the completed base backup's stop time with the
-Garage index snapshot. The WAL filenames bound the base backup only.
-A live Backup record cannot establish that archived segments are present
-or continuous. Prove the intended replay point with a scratch restore.
+Search by volume. A search by claim misses backups from before a namespace
+change, such as `garage-meta` from before 21 December 2026.
 
-## Choosing a generation
-
-- The [Longhorn jobs](../../kubernetes/apps/longhorn-system/longhorn/jobs/recurring-job.yaml)
-  set the schedule and retention for each job.
-  Manual and older unrelated backups can remain beyond the retention count.
-  Snapshots depend on surviving cluster storage. Backups go to the NAS under
-  `/volume1/longhorn`. Check the completed backup for the exact volume and target.
-- [Immich's base backup](../../kubernetes/apps/default/immich/cnpg/scheduled-backup.yaml)
-  starts at 00:00 UTC. Check completion times against the Longhorn backup.
-  The restored Garage index limits which base backups and WAL are discoverable.
-  The [30-day retention policy](../../kubernetes/apps/default/immich/cnpg/object-store.yaml)
-  does not guarantee uninterrupted WAL coverage.
-- The Hetzner Hyper Backup tasks cover different data. `cluster` includes
-  `longhorn`, `garage` and `immich`. The `personal` task covers personal
-  shares, home directories and DSM settings. The `media` task covers media.
+- **Longhorn:** the [recurring jobs](../../kubernetes/apps/longhorn-system/longhorn/jobs/recurring-job.yaml)
+  set the schedule and retention. Snapshots need the original volume. Backups
+  are on the NAS under `/volume1/longhorn`.
+- **Immich:** the [base backup](../../kubernetes/apps/default/immich/cnpg/scheduled-backup.yaml)
+  starts at 00:00 UTC, before Longhorn backs up Garage's index. A restored
+  index only finds the base backups and WAL from before its snapshot. Only a
+  scratch restore proves that the WAL is complete.
+- **Hyper Backup damaged or deleted:** older copies are in the Storage Box
+  snapshots, under `.zfs/snapshot/` in the main account. Copy the task folders
+  out. [Rolling the box back](https://docs.hetzner.com/storage/storage-box/snapshots/)
+  deletes everything newer, including newer snapshots.
 
 ## Offline access
 
@@ -91,83 +55,14 @@ and repeat the affected check:
 
 Both checks passed in December 2026. They do not prove decryption or
 recovery on a laptop, and the December restore used the NAS. A
-[desktop restore](rebuild.md#independent-access) is optional. Keep the last
-verified Hyper Backup version locked.
+[desktop restore](rebuild.md#independent-access) is optional.
 
-Keep Git access, second factors and required age identities offline too.
-Keep custody details private.
+Keep these offline too, and keep custody details private:
 
-## Annual Immich restore
-
-Rely on automated notifications for failed or missed backups between tests.
-Once a year, repeat the [Immich drill](README.md) with a new locked
-Hetzner `cluster` version. Stage `longhorn`, `garage` and `immich` from
-that same version in separate scratch paths. Record the version and time
-zone. Check that the Longhorn backup finished before the NAS backup began.
-
-Trace the selected version through the restored Longhorn backup store to
-`garage-meta`. Pair it with a writable copy of the restored Garage blocks.
-Keep the test instance isolated from production peers and archives. Recover
-a scratch PostgreSQL cluster and compare its replay point and sample records
-with the restored media. Record the backup IDs, elapsed time and any gaps.
-
-After cleanup, remove the temporary NFS export and verify production
-workloads and backups are healthy. Keep the previous verified version
-locked until the new restore passes.
-
-The [20 December 2026 drill](https://github.com/mcsrobert/homelab/issues/1153)
-used the 03:00 CET (02:00 UTC) cluster version and 00:38:09 UTC Garage
-snapshot. In summer, 03:00 CEST is 01:00 UTC.
-The restore Job and Garage took about 30 seconds each. PostgreSQL took under
-two minutes and replayed to 34/86000028. All five sampled originals existed
-among 16,620 asset records. Download and staging time were not recorded.
-
-## When recovering other applications
-
-Use these checks as needed. For cluster loss, follow the
-[rebuild procedure](rebuild.md).
-
-### OpenBao and bootstrap keys
-
-- Match the restored OpenBao generation to its static seal key ID and the
-  corresponding encrypted bootstrap files in Git. Check the offline age
-  identity inventory against the recipients at that revision. Older backups
-  may require [previous identities](../../kubernetes/bootstrap/README.md).
-- Check the offline custody record for the separately provisioned OpenBao
-  recovery key. [Self-initialization](../../kubernetes/apps/security/openbao/app/helm-release.yaml)
-  creates zero recovery shares. A recovery key cannot replace the static seal
-  key needed to unseal the restored data.
-
-Record identifiers only. Verify actual unsealing in isolation before relying
-on the recovered instance.
-
-### Application data
-
-Restore independent writable copies with compatible pinned versions.
-Isolate peers, outbound mail, automations, radios and production archives.
-Do not start a writer against an empty replacement claim.
-
-- OpenBao first. Check the Raft data directory before startup, prevent
-  self-initialization, verify the expected seal generation and unsealed
-  status in isolation. Compare the expected mount names and non-secret
-  metadata with a dated inventory to rule out an empty store. Never
-  inspect stored secret values.
-- Vaultwarden, LLDAP and Authelia. Recover complete directories including
-  SQLite journals, run integrity checks offline, then verify a test login
-  and a known Vaultwarden test attachment. Keep dependencies and
-  credentials from the same generation.
-- Habitica. Restore the complete MongoDB data volume with its journal and
-  matching replica set identity. Check startup recovery, collection counts
-  and a test account. The separate logs claim currently inherits daily
-  backups. Keep it until diagnostic retention is decided.
-- Home Assistant and Zigbee2MQTT. Check configuration and history against
-  a known device and confirm the coordinator backup matches the inventory.
-  Keep radio hardware and production brokers disconnected during the drill.
-- Mealie and media apps. Check SQLite integrity with journals present,
-  then verify a known recipe, library entry and download configuration.
-  Keep downloads and external network access disabled.
-- Mosquitto and Ring MQTT. Check retained test messages and configuration
-  with an isolated broker. Keep production bridges and devices disconnected.
-- T3 Code home and Tailscale state, Maddy state and observability volumes
-  use classes without recurring backups. Unpublished work, queued mail
-  and history may be lost.
+- Git access, second factors and the age identities. Older backups may need
+  [previous identities](../../kubernetes/bootstrap/README.md).
+- The OpenBao static seal key for each generation you may restore. The
+  recovery key cannot replace it.
+- The output of `mise run recovery:inventory`, for the generated volume names
+  of OpenBao and Habitica. Save it again when one of those volumes is
+  recreated.

@@ -29,8 +29,9 @@ missing steps. Never replace an existing PV.
 
 The init container runs SQLite integrity_check and requires a non-empty
 object table, since an interrupted snapshot can be an empty database that
-still passes the integrity check. Garage then starts with a fresh RPC secret
-and loopback RPC. Inspect the check container exit status
+still passes the integrity check. Its log lists the PostgreSQL base backups
+in the index, with their IDs and server names. Garage then starts with a
+fresh RPC secret and loopback RPC. Inspect the check container exit status
 and the garage pod's readiness in recovery. A ready socket alone does not
 verify data. Require a successful database restore through this service.
 

@@ -1,35 +1,40 @@
-# Immich recovery drill
+# Recovery
 
-For cluster loss start with [the rebuild procedure](rebuild.md).
-Read the [recovery inventory](inventory.md) first. Keep the chosen
-generation locked. Record the context, backup IDs, UTC timestamps and image
-digests. The tasks render manifests or read metadata. Review each output
-and use the printed context explicitly for separately approved creates.
-Never replace an existing resource.
+| What happened | Start here |
+| --- | --- |
+| One app's data is damaged or deleted | [Restore one app](app.md) |
+| Immich's database is damaged | [Database](cnpg.md): point-in-time recovery, then returning to production |
+| Files on a NAS share are deleted | Hyper Backup's Backup Explorer on the NAS |
+| App data from more than 14 days ago | [Inspect another volume](longhorn.md#inspect-another-volume) from an older Hyper Backup version |
+| The NAS is lost, the cluster still runs | [Replace the NAS](nas.md) |
+| The cluster is lost | [Rebuild the cluster](rebuild.md) |
 
-## Before going offline
+Use the [inventory](inventory.md) to find a backup. The `mise run recovery:*`
+tasks only read the cluster and print manifests. Review each output and
+create it with the printed context. Never replace an existing resource.
 
-Run each task with `--help` while online to cache its dependencies. Install
-build tools if uv must build PyYAML from source. Repeat with
-`UV_OFFLINE=1 mise run recovery:longhorn --help` and likewise for garage,
-cnpg and hold. Keep the same checkout, interpreter and uv cache. Confirm the nodes
-can obtain the pinned images.
+## Yearly Immich drill
 
-## Order
+Restores Immich's database from a Hyper Backup version next to production.
+Next due in December 2027. Automated alerts cover failed or missed backups
+between drills.
 
-1. Use `mise run recovery:inventory garage-meta` for registered backups.
-   For a staged Hetzner store use the listing in [Longhorn](longhorn.md).
-2. Follow [Longhorn](longhorn.md) to create the local drill-meta volume or
-   the standalone restore Job and claim in recovery.
-3. Start [Garage](garage.md) with the same source and ID. Verify the
-   matching block copy and the garage service in recovery.
-4. Recover [drill-db](cnpg.md) and record SQL checks and replay position.
+1. Lock a new Hetzner `cluster` version. [Stage](longhorn.md) `longhorn`,
+   `garage` and `immich` from it on the NAS, and restore `garage-meta`.
+   Record the version, the start time in UTC and the selected backup IDs.
+2. Start a [scratch Garage](garage.md) on that metadata and the staged blocks.
+3. Restore the [scratch database](cnpg.md), then record the SQL checks and
+   the replay position. Check sample photos in the staged `immich` share.
+4. Clean up in this order: `drill-db` and its claims, its policy, store and
+   ExternalSecret, then Garage and its service, then the volume as described
+   in [Longhorn](longhorn.md). Delete the `recovery` namespace last, after
+   checking it holds only drill resources. Remove the NFS export and empty
+   the `recovery` share.
+5. Check production is healthy. Keep the previous verified version locked
+   until this drill has passed.
 
-## Cleanup
+Avoid node maintenance during a drill. The scratch database has one instance
+and no disruption budget.
 
-Avoid node maintenance during the drill. Single-replica storage can block
-drains and scratch PostgreSQL has no disruption budget. After verification,
-remove drill-db and its claims, database policy and credential references,
-then Garage and its service. Follow the source-specific volume cleanup in
-the linked guides. Remove the recovery namespace last after confirming it
-contains only drill resources. Keep the verified backup.
+The [first drill](https://github.com/mcsrobert/homelab/issues/1153) passed on
+20 December 2026 with 16,620 assets.
