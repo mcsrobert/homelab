@@ -14,7 +14,7 @@ repository. Never run two writers against the same disks, NAS or archive.
 2. Download a complete Hyper Backup task folder. Open it with Hyper Backup
    Explorer using independent decryption material. Recover an ordinary file
    to scratch and compare its checksum with a known good copy. Repeat for
-   each task. Keep rclone and the locked verified generation until this works.
+   each task. Keep the locked verified generation until this works.
 3. For NAS loss, provision replacement storage, restore share permissions
    and stage longhorn, garage and immich from one locked cluster version.
    Follow [the staging checks](longhorn.md). Verify NAS addresses, exports,
