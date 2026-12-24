@@ -1,4 +1,6 @@
 import builtins
+from contextlib import redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -97,7 +99,7 @@ class GarageTest(unittest.TestCase):
             (root / "config").mkdir()
             base = {**repo.garage()["config"], "metadata_dir": str(root)}
             db = sqlite3.connect(root / "db.sqlite")
-            db.execute("CREATE TABLE tree_object_COLON_table (k)")
+            db.execute("CREATE TABLE tree_object_COLON_table (k, v)")
             db.commit()
             real = builtins.open
 
@@ -115,12 +117,24 @@ class GarageTest(unittest.TestCase):
 
             with self.assertRaisesRegex(SystemExit, "no objects"):
                 run()
-            db.execute("INSERT INTO tree_object_COLON_table VALUES (1)")
+            for name, state in [
+                ("db/base/20260102T000001/backup.info", b"Complete"),
+                ("db/base/20260102T000001/data.tar.bz2", b"Complete"),
+                ("db/base/20260101T000001/backup.info", b"Complete DeleteMarker"),
+                ("db/wals/0000000100000000/000000010000000000000001.bz2", b"Complete"),
+            ]:
+                db.execute("INSERT INTO tree_object_COLON_table VALUES (?, ?)", (b"\xff" * 32 + name.encode(), state))
             db.commit()
             db.close()
             with self.assertRaisesRegex(SystemExit, "unexpected backup generation"):
                 run(json.dumps({"backup": "a", "snapshot": "then"}))
-            run(json.dumps({"backup": "a", "snapshot": "now"}))
+            output = io.StringIO()
+            with redirect_stdout(output):
+                run(json.dumps({"backup": "a", "snapshot": "now"}))
+            self.assertEqual(
+                output.getvalue().splitlines(),
+                ["Garage metadata ok: 4 objects", "PostgreSQL base backup: 20260102T000001 server: db"],
+            )
             config = tomllib.loads((root / "config/garage.toml").read_text())
             self.assertEqual(config["metadata_dir"], str(root))
             self.assertEqual(config["db_engine"], "sqlite")
