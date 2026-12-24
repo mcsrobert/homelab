@@ -77,9 +77,9 @@ options, as long as they offer enough features.
 - [NFS](https://en.wikipedia.org/wiki/Network_File_System) - Mounts large data
   sets that are not latency-sensitive directly from the NAS (e.g. Immich
   library, Garage data). Longhorn volumes are backed up via NFS too.
-- [rclone](https://rclone.org) - Syncs an encrypted copy of the NAS for off-site
-  disaster recovery. Used in combination with immutable snapshots to protect
-  against ransomware.
+- [Hyper Backup](https://www.synology.com/en-global/dsm/feature/hyper_backup) -
+  Sends encrypted, versioned backups of the NAS off-site for disaster recovery.
+  Used in combination with immutable snapshots to protect against ransomware.
 
 ### Databases
 
