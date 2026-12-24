@@ -11,10 +11,10 @@ repository. Never run two writers against the same disks, NAS or archive.
    Git access, Hetzner access and second factors from offline custody. Use
    [the inventory](inventory.md) to match age identities, OpenBao seal
    generation and recovery material. Keep keys out of Git, logs and reports.
-2. Download a complete Hyper Backup task folder. Open it with Hyper Backup
-   Explorer using independent decryption material. Recover an ordinary file
-   to scratch and compare its checksum with a known good copy. Repeat for
-   each task. Keep the locked verified generation until this works.
+2. Optionally test desktop recovery by downloading one complete task
+   folder. Open it with Hyper Backup Explorer using the offline password
+   or key. Restore a known file to scratch and compare its checksum with
+   the original.
 3. For NAS loss, provision replacement storage, restore share permissions
    and stage longhorn, garage and immich from one locked cluster version.
    Follow [the staging checks](longhorn.md). Verify NAS addresses, exports,
