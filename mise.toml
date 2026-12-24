@@ -9,6 +9,7 @@ age = "1.4.0"
 ansible = { version = "15.1.0", python = "3.14" }
 "aqua:cloudnative-pg/cloudnative-pg/kubectl-cnpg" = "1.31.0"
 "aqua:openbao/openbao/bao" = "2.7.4"
+bitwarden = "2026.11.2"
 flux2 = "2.10.2"
 gitleaks = "8.30.1"
 "github:home-operations/flate" = "0.8.0"
