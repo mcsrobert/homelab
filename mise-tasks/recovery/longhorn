@@ -43,11 +43,13 @@ def staged(store, volume):
             cfg = json.loads(path.read_text())
             if not isinstance(cfg, dict):
                 raise ValueError
-            if not cfg.get("CreatedTime"):
+            completed = cfg.get("CreatedTime")
+            if not completed:
                 continue
             name = cfg["Name"]
             stamp = cfg["SnapshotCreatedAt"]
-            datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+            for time in (stamp, completed):
+                datetime.strptime(time, "%Y-%m-%dT%H:%M:%SZ")
             source = path.parents[1]
             metadata = json.loads((source / "volume.cfg").read_text())
             if metadata["Name"] != source.name or not re.fullmatch("[a-z0-9][a-z0-9.-]*", source.name):
@@ -65,7 +67,7 @@ def staged(store, volume):
             or name in rows
         ):
             raise SystemExit(f"Unexpected or duplicate backup in {path}")
-        rows[name] = (stamp, size, source.name, original_claim(cfg))
+        rows[name] = (stamp, completed, size, source.name, original_claim(cfg))
     if not rows:
         raise SystemExit(f"No completed {volume or 'Longhorn'} backups in staged store")
     return rows
@@ -216,15 +218,15 @@ if __name__ == "__main__":
         if args.source == "list":
             if args.backup:
                 parser.error("list takes no backup ID")
-            print("BACKUP SNAPSHOT-UTC VOLUME-BYTES VOLUME ORIGINAL-CLAIM")
-            for name, (stamp, size, volume, claim) in sorted(rows.items(), key=lambda entry: entry[1]):
-                print(name, stamp, size, volume, claim)
+            print("BACKUP SNAPSHOT-UTC COMPLETED-UTC VOLUME-BYTES VOLUME ORIGINAL-CLAIM")
+            for name, row in sorted(rows.items(), key=lambda entry: entry[1]):
+                print(name, *row)
             sys.exit()
         if args.backup not in rows:
             parser.error("Backup missing from staged store")
-        snapshot, size, _, _ = rows[args.backup]
+        snapshot, completed, size, _, _ = rows[args.backup]
         garage["size"] = repo.checked_size(size, garage["size"])
-        print(f"Staged backup: {args.backup} snapshot: {snapshot}", file=sys.stderr)
+        print(f"Staged backup: {args.backup} snapshot: {snapshot} completed: {completed}", file=sys.stderr)
     if not re.fullmatch("backup-[a-z0-9-]+", args.backup or ""):
         parser.error("Invalid backup ID")
     cluster = Cluster()

@@ -20,14 +20,14 @@ class LonghornTest(unittest.TestCase):
                 "Labels": {"KubernetesStatus": json.dumps({"namespace": "default", "pvcName": "old"})},
                 "Name": "backup-a",
                 "VolumeName": "garage-meta",
-                "CreatedTime": "done",
+                "CreatedTime": "2026-01-02T00:00:05Z",
                 "SnapshotCreatedAt": "2026-01-02T00:00:00Z",
                 "Size": "42",
             }
             (directory / "backup_backup-a.cfg").write_text(json.dumps(cfg))
             (directory / "backup_backup-b.cfg").write_text("{}")
             self.assertEqual(
-                task["staged"](store, "garage-meta"), {"backup-a": (cfg["SnapshotCreatedAt"], 2**30, "garage-meta", "default/old")}
+                task["staged"](store, "garage-meta"), {"backup-a": (cfg["SnapshotCreatedAt"], cfg["CreatedTime"], 2**30, "garage-meta", "default/old")}
             )
             other = directory.parents[1] / "pvc-123" / "backups"
             other.mkdir(parents=True)
@@ -39,9 +39,12 @@ class LonghornTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     task["staged"](store, None)
             (other.parent / "volume.cfg").write_text(json.dumps({"Name": "pvc-123", "Size": "1073741824"}))
-            self.assertEqual(task["staged"](store, None)["backup-c"][2:], ("pvc-123", "-"))
+            self.assertEqual(task["staged"](store, None)["backup-c"][3:], ("pvc-123", "-"))
             (directory / "backup_backup-b.cfg").write_text(json.dumps(cfg))
             with self.assertRaises(SystemExit):
+                task["staged"](store, "garage-meta")
+            (directory / "backup_backup-b.cfg").write_text(json.dumps({**cfg, "Name": "backup-b", "CreatedTime": "done"}))
+            with self.assertRaisesRegex(SystemExit, "Unreadable"):
                 task["staged"](store, "garage-meta")
             incomplete = {**cfg, "Name": "backup-b"}
             del incomplete["Size"]
