@@ -33,11 +33,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/renovate-soak-tests.yaml
 
-  flate:
+  kubernetes:
     permissions:
       contents: read
       pull-requests: write
-    uses: ./.github/workflows/flate.yaml
+    uses: ./.github/workflows/kubernetes.yaml
 
   security:
     permissions:
@@ -62,7 +62,7 @@ jobs:
 
   ci:
     if: ${{ always() }}
-    needs: ["lint", "ansible", "recovery", "renovate-soak-tests", "flate", "security", "actions-runner-image", "t3-code-image", "armbian-image"]
+    needs: ["lint", "ansible", "recovery", "renovate-soak-tests", "kubernetes", "security", "actions-runner-image", "t3-code-image", "armbian-image"]
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
