@@ -172,13 +172,12 @@ a restore those can be old, so keep it stopped until they are checked.
 3. Take a safety backup and restore the volume, as in steps 3 and 4. After
    restoring a backup, [create its PV and
    claim](#volumes-with-a-generated-name).
-4. In Git, change OpenBao's `helm-release.yaml`:
+4. Change OpenBao's `helm-release.yaml` in Git:
    - Remove the `initialize` block, so an empty volume is not set up as a new
      store.
-   - If the static seal key changed since the backup, add the old one as
-     `previous_key`, with its original ID as `previous_key_id`. See [the
-     bootstrap
-     guide](../../kubernetes/bootstrap/README.md#rotate-the-sops-age-key).
+   - If the static seal key changed since the backup, put the old key from the
+     offline kit back in `secret.sops.yaml`, encrypted with SOPS. Point
+     `previous_key` at its file and set its original ID as `previous_key_id`.
 5. Start OpenBao. Check that it unseals and has the existing data. Then put the
    `initialize` block back.
 6. Update credentials that changed after the backup. Only then start External

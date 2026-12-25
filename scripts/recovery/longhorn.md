@@ -5,8 +5,8 @@ volume. By default this is Garage's index, `garage-meta`, for the
 [scratch Garage](garage.md).
 
 Use `default` for a backup in Longhorn's configured store, or `offsite` for a
-Hyper Backup version staged on the NAS. In a [rebuild](rebuild.md) the
-configured store is the staged copy itself, so use `default` there.
+Hyper Backup version staged on the NAS. In a [rebuild](rebuild.md), use
+`default`.
 
 The tasks need a cluster with Longhorn and no `recovery` namespace. The later
 Garage and database steps also need External Secrets with OpenBao, CloudNativePG

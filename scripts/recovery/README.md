@@ -74,9 +74,7 @@ turn it back into the app's volume.
 ### Immich's database
 
 Guide: [Database](cnpg.md). For when Garage still works. If Garage's data is
-damaged too, repair it first: stop Garage, restore the whole `garage` share from
-one Hetzner version, and follow [steps 3 and 4 of the NAS
-guide](nas.md#3-prove-the-garage-copy).
+damaged too, follow [these steps](cnpg.md#if-garage-is-damaged-too) instead.
 
 1. Stop Immich and pick a base backup with `recovery:inventory --postgres`.
 2. Restore it to a scratch database with `recovery:cnpg --from production`,
@@ -114,8 +112,8 @@ completed.
 
 ### Cluster
 
-Guide: [Rebuild the cluster](rebuild.md). Flux would start every app with empty
-volumes, so all apps are held back and released in stages.
+Guide: [Rebuild the cluster](rebuild.md). Flux would start every app
+before its data is back, so all apps are held back and released in stages.
 
 1. Get into GitHub and the backups with the
    [offline kit](inventory.md#offline-access), because Vaultwarden is down too.
