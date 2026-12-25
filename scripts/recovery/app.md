@@ -1,93 +1,180 @@
 # Restore one app
 
-Not rehearsed yet. Works for apps whose volume is named in Git, such as
-`mealie-data`. Do not use it for:
+Not rehearsed yet. Follows the [One app path](README.md#one-app).
 
-- **Immich:** its database has [its own guide](cnpg.md).
-- **Garage:** `garage-meta` must match the blocks on the NAS. See
-  [replacing the NAS](nas.md).
-- **OpenBao:** External Secrets would copy old credentials from it to every
-  app within an hour. First suspend the `external-secrets` Kustomization and
-  HelmRelease (namespace `security`) and scale its Deployment to 0. Then
-  stop OpenBao's StatefulSet and take the safety backup as in steps 2 and 3
-  below. Restore and check it as in
-  [the rebuild guide](rebuild.md#4-release-storage-and-restore-openbao). Resume
-  External Secrets only once the credentials in OpenBao are current.
+| App | How |
+| --- | --- |
+| Most apps | The steps below |
+| Habitica | The steps below, with [its own stop and start order](#habitica) |
+| OpenBao | [Its own order](#openbao), so apps do not get old credentials |
+| Immich | Its data is in [the database](cnpg.md) and on the NAS |
+| Garage | Its index must match the blocks. See [replacing the NAS](nas.md) |
+| Maddy, T3 Code, VictoriaLogs, VictoriaMetrics | No backups |
 
-Habitica's database works too, but has [its own order](#habiticas-database).
-T3 Code, Maddy, VictoriaLogs and VictoriaMetrics have no backups or snapshots.
+## 1. Pick a recovery point
 
-1. Find the volume and pick a recovery point. Local snapshots go back about
-   6 hours, backups 14 days.
+```sh
+mise run recovery:inventory NAMESPACE/CLAIM
+mise run recovery:inventory --snapshots VOLUME
+```
 
-   ```sh
-   mise run recovery:inventory NAMESPACE/CLAIM
-   mise run recovery:inventory --snapshots VOLUME
-   ```
+Snapshots go back about 6 hours, backups 14 days. Pick one from before the
+damage.
 
-2. Stop the app, and wait until the volume is detached.
+## 2. Stop the app
 
-   ```sh
-   flux suspend kustomization APP -n flux-system
-   flux suspend helmrelease APP -n NAMESPACE
-   kubectl scale deployment APP -n NAMESPACE --replicas=0
-   ```
+```sh
+flux suspend kustomization APP -n flux-system
+flux suspend helmrelease APP -n NAMESPACE
+kubectl scale deployment APP -n NAMESPACE --replicas=0
+```
 
-3. In the Longhorn UI, attach the volume in maintenance mode, take a backup
-   and wait until it completes. This is the way back if the restore is worse.
-   If Authelia or LLDAP is down, open the UI with
-   `kubectl port-forward -n longhorn-system svc/longhorn-frontend 8000:80`.
-4. Restore in the Longhorn UI.
-   - **Snapshot:** revert to the snapshot, then detach the volume.
-   - **Backup:** detach and delete the volume. This also deletes its PV and
-     PVC. Restore the chosen backup under the **same name** with 3 replicas.
-     Wait until the volume is detached and this prints `false`:
+Wait until the volume is detached in the Longhorn UI. If you cannot log in
+because Authelia or LLDAP is down, open the UI on <http://localhost:8000> with:
 
-     ```sh
-     kubectl get volumes.longhorn.io/VOLUME -n longhorn-system \
-       -o jsonpath='{.status.restoreRequired}'
-     ```
+```sh
+kubectl port-forward -n longhorn-system svc/longhorn-frontend 8000:80
+```
 
-     Then put it back in the nightly backup, which a restore does not do:
+## 3. Take a safety backup
 
-     ```sh
-     kubectl label volumes.longhorn.io/VOLUME -n longhorn-system \
-       recurring-job-group.longhorn.io/backup=enabled
-     ```
+In the Longhorn UI, attach the volume in maintenance mode, take a backup and
+wait until it completes. If the restore turns out worse, this is the way back.
 
-5. Start the app. Flux recreates a deleted PV and PVC.
+## 4. Restore the volume
+
+**From a snapshot:** revert to it, then detach the volume. Go to step 5.
+
+**From a backup:**
+
+1. Detach and delete the volume. This also deletes its PV and PVC.
+2. Restore the backup under the **same name** with 3 replicas.
+3. Wait until the volume is detached and this prints `false`:
 
    ```sh
-   flux resume kustomization APP -n flux-system
-   flux resume helmrelease APP -n NAMESPACE
+   kubectl get volumes.longhorn.io/VOLUME -n longhorn-system \
+     -o jsonpath='{.status.restoreRequired}'
    ```
 
-6. Check the app's data. The BACKUP column of `recovery:inventory` must show
-   the nightly job, and a new backup must exist the next day.
+4. Put it back in the nightly backup. A restore does not do that.
 
-## Habitica's database
+   ```sh
+   kubectl label volumes.longhorn.io/VOLUME -n longhorn-system \
+     recurring-job-group.longhorn.io/backup=enabled
+   ```
 
-An hourly job writes to the database, and the operator restarts a stopped
-StatefulSet. For step 2, stop them in this order:
+## 5. Start the app
 
-1. Suspend the `habitica` Kustomization and HelmRelease, then the job. Wait
-   until no `habitica-team-cron` Job is running.
+Flux recreates a deleted PV and PVC, and scales the app back up.
+
+```sh
+flux resume kustomization APP -n flux-system
+flux resume helmrelease APP -n NAMESPACE
+```
+
+## 6. Check it
+
+- The app shows the expected data.
+- `recovery:inventory` shows the nightly job in the BACKUP column.
+- A new backup exists the next day.
+
+## Volumes with a generated name
+
+The volumes of OpenBao and Habitica's database are not in Git. If their claim is
+missing, the StatefulSet creates an empty volume. So after restoring a backup of
+one of them, and before starting the app, create the PV and claim yourself.
+
+Restore the backup in step 4 under the new name from this table:
+
+| App | VOLUME | CLAIM | NAMESPACE |
+| --- | --- | --- | --- |
+| OpenBao | `openbao-data` | `data-openbao-0` | `security` |
+| Habitica | `habitica-mongodb-data` | `data-volume-habitica-mongodb-0` | `default` |
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: VOLUME
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: longhorn
+  claimRef:
+    namespace: NAMESPACE
+    name: CLAIM
+  csi:
+    driver: driver.longhorn.io
+    fsType: ext4
+    volumeHandle: VOLUME
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: NAMESPACE
+  name: CLAIM
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  volumeName: VOLUME
+  resources:
+    requests:
+      storage: 2Gi
+```
+
+Check that the size still matches the volume. Continue only once the claim is
+Bound to that volume. Then save a new
+[offline inventory](inventory.md#offline-access), because the name changed.
+
+## Habitica
+
+An hourly job writes to the database, and the MongoDB operator restarts a
+stopped StatefulSet.
+
+**Stop**, instead of step 2:
+
+1. Suspend the `habitica` Kustomization and HelmRelease (namespace `default`).
+2. Suspend the hourly job, and wait until no `habitica-team-cron` Job runs.
 
    ```sh
    kubectl patch cronjob habitica-team-cron -n default \
      -p '{"spec":{"suspend":true}}'
    ```
 
-2. Scale the `habitica` Deployment to 0.
-3. Suspend the `mongodb-operator` Kustomization and HelmRelease (namespace
+3. Scale the `habitica` Deployment to 0.
+4. Suspend the `mongodb-operator` Kustomization and HelmRelease (namespace
    `database`), and scale its Deployment to 0.
-4. Wait until the Habitica and operator pods are gone, then scale the
-   `habitica-mongodb` StatefulSet to 0.
+5. Once the Habitica and operator pods are gone, scale the `habitica-mongodb`
+   StatefulSet to 0.
 
-A snapshot needs nothing else in step 4. The volume has a generated name, so
-after restoring a backup, prebind its PV and PVC like OpenBao's in
-[the rebuild guide](rebuild.md#4-release-storage-and-restore-openbao). Otherwise
-the StatefulSet creates an empty volume.
+**Start**, instead of step 5:
 
-For step 5, scale the StatefulSet to 1, resume the operator and check the
-database. Then resume `habitica`, which also starts the hourly job again.
+1. After restoring a backup, [create its PV and
+   claim](#volumes-with-a-generated-name).
+2. Scale the `habitica-mongodb` StatefulSet to 1.
+3. Resume the `mongodb-operator` Kustomization and HelmRelease, and check the
+   database.
+4. Resume the `habitica` Kustomization and HelmRelease. This also starts the
+   hourly job again.
+
+## OpenBao
+
+External Secrets copies OpenBao's credentials to every app within an hour. After
+a restore those can be old, so keep it stopped until they are checked.
+
+1. Stop External Secrets as in [step 2](#2-stop-the-app). It is
+   `external-secrets` in namespace `security`.
+2. Stop OpenBao the same way. It is a StatefulSet, `openbao`, in namespace
+   `security`.
+3. Take a safety backup and restore the volume, as in steps 3 and 4. After
+   restoring a backup, [create its PV and
+   claim](#volumes-with-a-generated-name).
+4. The backup needs the static seal key it was made with. If the key changed
+   since, add the old one back as `previous_key` first. See [the bootstrap
+   guide](../../kubernetes/bootstrap/README.md#rotate-the-sops-age-key).
+5. Start OpenBao. Check that it unseals and has the existing data. Stop if the
+   volume is empty.
+6. Update credentials that changed after the backup. Only then start External
+   Secrets.

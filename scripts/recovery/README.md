@@ -10,14 +10,14 @@ from tests, every task must serve a path or the drill below.
 
 ## Choose a path
 
-| What happened | Path | Restores from | Rehearsed |
-| --- | --- | --- | --- |
-| One app's data is damaged or deleted | [One app](#one-app) | Longhorn snapshot or backup | No |
-| Immich's database is damaged | [Immich's database](#immichs-database) | Base backup and WAL in Garage | Partly |
-| Files on a NAS share are deleted | [NAS files](#nas-files) | Hetzner | Yes |
-| The NAS is lost, the cluster still runs | [NAS](#nas) | Hetzner | No |
-| The cluster is lost, the NAS survives | [Cluster](#cluster) | Git, the NAS and the offline kit | No |
-| Both are lost | [Cluster and NAS](#cluster-and-nas) | Git, Hetzner and the offline kit | No |
+| What happened | Path | Restores from | Data you can lose | Rehearsed |
+| --- | --- | --- | --- | --- |
+| One app's data is damaged or deleted | [One app](#one-app) | Longhorn snapshot or backup | 15 minutes to a day | No |
+| Immich's database is damaged | [Immich's database](#immichs-database) | Garage | Changes after the moment you pick | Partly |
+| Files on a NAS share are deleted | [NAS files](#nas-files) | Hetzner | Up to a day | Yes |
+| The NAS is lost, the cluster still runs | [NAS](#nas) | Hetzner | Files from the last day | No |
+| The cluster is lost, the NAS survives | [Cluster](#cluster) | Git, the NAS and the offline kit | Up to a day | No |
+| Both are lost | [Cluster and NAS](#cluster-and-nas) | Git, Hetzner and the offline kit | About a day | No |
 
 A failed node needs none of these. See the failure table in the
 [main README](../../README.md#failure-domains).
@@ -51,15 +51,18 @@ version or one staged copy.
 - Take `longhorn`, `garage` and `immich` from one Hyper Backup version, and
   lock that version.
 - Never let two clusters write to the same disks, NAS or archive.
-- The tasks only read the cluster and print manifests. Review the output and
-  create it with the printed context. Never replace an existing resource.
+- Never replace an existing resource. If one is in the way, find out why first.
+
+Two words the guides use:
+
+- **Scratch:** a temporary copy in the `recovery` namespace, next to production.
+- **Staged:** a Hyper Backup version copied to the `recovery` share on the NAS.
 
 ## The paths
 
 ### One app
 
-Guide: [Restore one app](app.md). Immich, Garage and OpenBao are exceptions,
-explained there.
+Guide: [Restore one app](app.md). It lists the apps that need another approach.
 
 1. Find a recovery point with `recovery:inventory`.
 2. Stop the app and take a safety backup.
@@ -143,24 +146,27 @@ copies on the NAS.
 
 ## Tasks
 
-| Task | What it does | Used by |
-| --- | --- | --- |
-| `recovery:inventory` | Lists volumes, their backups, snapshots and database backups | All paths except NAS files |
-| `recovery:longhorn` | Lists staged backups, or prints a scratch restore of one volume | NAS, Cluster, drill, older app data |
-| `recovery:garage` | Prints a scratch Garage on that restored volume | NAS, Cluster, drill |
-| `recovery:cnpg` | Prints a scratch database and its checks | Immich's database, NAS, Cluster, drill |
-| `recovery:hold` | Prints the Flux patches that hold apps back | Cluster |
-| `recovery:test` | Runs the offline tests for these tasks | Development |
+The tasks never change the cluster. `recovery:inventory` and
+`recovery:longhorn list` print a report. The others print a manifest or patch.
+To use a manifest:
 
-Cluster includes Cluster and NAS. `recovery:longhorn` and `recovery:garage`
-take `default` for a backup in Longhorn's configured store, or `offsite` for a
-Hyper Backup version staged next to production.
+1. Save it: `mise run recovery:cnpg ... > reviewed.json`.
+2. Check the file, and the context and backup details shown in the terminal.
+3. Run the `kubectl create` command shown in the terminal.
 
-## Guides
+| Task | Prints | Used by | Guide |
+| --- | --- | --- | --- |
+| `recovery:inventory` | Volumes and their backups, snapshots and database backups | All paths except NAS files | [Find a backup](inventory.md) |
+| `recovery:longhorn` | A scratch restore of one volume, or the staged backups | NAS, Cluster, drill, older app data | [Longhorn](longhorn.md) |
+| `recovery:garage` | A scratch Garage on that volume | NAS, Cluster, drill | [Garage](garage.md) |
+| `recovery:cnpg` | A scratch database and its checks | Immich's database, NAS, Cluster, drill | [Database](cnpg.md) |
+| `recovery:hold` | Flux patches that hold apps back | Cluster | [Rebuild](rebuild.md) |
 
-- **Paths:** [one app](app.md), [NAS](nas.md), [cluster](rebuild.md).
-- **Steps shared by several paths:** [Longhorn](longhorn.md),
-  [Garage](garage.md), [database](cnpg.md).
-- **Finding a backup and the offline kit:** [inventory](inventory.md).
-- **Practice:** [yearly Immich drill](drill.md) and
-  [testing a database upgrade](cnpg.md#test-a-database-upgrade).
+`recovery:test` runs the offline tests for these tasks.
+
+## Practice
+
+- [Yearly Immich drill](drill.md): restores the database from Hetzner next to
+  production.
+- [Testing a database upgrade](cnpg.md#test-a-database-upgrade): tries an upgrade
+  on a copy of production data.
