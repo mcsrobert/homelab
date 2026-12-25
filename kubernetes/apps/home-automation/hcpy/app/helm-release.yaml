@@ -71,3 +71,10 @@ spec:
         name: hcpy-config
         globalMounts:
           - path: /app/config
+    networkpolicies:
+      hcpy:
+        controller: hcpy
+        policyTypes:
+          - Ingress
+        rules:
+          ingress: []
