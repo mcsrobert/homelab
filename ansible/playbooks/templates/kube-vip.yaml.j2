@@ -7,6 +7,8 @@ metadata:
   annotations:
     kube-vip.home.arpa/manifest-sha256: "{{ kube_vip_manifest_sha256 }}"
 spec:
+  priority: 2000001000
+  priorityClassName: system-node-critical
   securityContext:
     seccompProfile:
       type: RuntimeDefault
