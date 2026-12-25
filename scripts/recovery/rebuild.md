@@ -98,15 +98,18 @@ Then restore production:
 1. Release `keda` and `keda-add-ons-http`. Restore `garage-meta` under its
    original name and start production Garage with a second copy of the same
    blocks.
-2. Hold Immich and remove `ScheduledBackup` from the CNPG component.
+2. Hold Immich and set `suspend: true` on its `ScheduledBackup`.
 3. In `cluster.yaml`, set `bootstrap.recovery` with the verified `backupID`,
    and `externalClusters` pointing to the old archive. Set the archiver
    plugin's `serverName` to a new, unused name.
-4. Release `immich-cnpg`. Stop if the rendered bootstrap is absent or the
-   archiver's destination matches the source.
-5. Put `ScheduledBackup` back once WAL lands in the new archive. Match the
-   original media to the replay point. Verify replication and the first new
-   base backup before starting Immich.
+4. Render the manifests and check them before releasing anything. Stop if the
+   recovery fields are missing, because CNPG then creates an empty database, or
+   if the archiver's destination matches the source.
+5. Release `immich-cnpg`. Match the original media to the replay point and
+   verify replication.
+6. Once WAL lands in the new archive, take a
+   [base backup](cnpg.md#returning-to-production). Resume the `ScheduledBackup`
+   and start Immich only after it completes.
 
 ## 6. Restore the remaining apps
 

@@ -15,13 +15,15 @@ The backup comes from one of two places:
 
 1. Pick a completed base backup. Its ID is the actual start time, such as
    `20261224T000001`, so do not guess it from the schedule.
-   - Production Garage: `mise run recovery:inventory --postgres default/immich-cnpg`.
+   - Production Garage:
+     `mise run recovery:inventory --postgres default/immich-cnpg`.
    - Scratch Garage: the log of its `check` container lists the IDs. It can
      include failed backups. Pick one from before the index snapshot.
-2. Print the restore:
+2. Print the restore for your source:
 
    ```sh
-   mise run recovery:cnpg immich BACKUP_ID --from production
+   mise run recovery:cnpg immich BACKUP_ID --from production  # production Garage
+   mise run recovery:cnpg immich BACKUP_ID                    # scratch Garage
    ```
 
    Check the backup ID and the archive name, which changes after every return to
@@ -29,13 +31,15 @@ The backup comes from one of two places:
    backup. Then create it. Print it again if the Kubernetes API endpoints have
    changed since.
 3. Follow it with `kubectl -n recovery get cluster.postgresql.cnpg.io drill-db`.
-   With `local-path`, the claim stays pending until a pod is scheduled. The
-   recovery job's logs must show `completed backup recovery` and `consistent
-   recovery state reached`, without WAL gaps.
+   With `local-path`, the claim stays pending until a pod is scheduled. The logs
+   of the pod's `bootstrap-instance` init container must show
+   `completed backup recovery`. If any WAL was replayed, they also show
+   `last completed transaction was at log time`. If that is earlier than the last
+   change you expect, WAL is missing and the restore failed, even if the database
+   starts.
 4. Create the check pod from `mise run recovery:cnpg immich verify` and read its
-   logs. Compare the asset count with Immich's Administration → Server Stats, or
-   with an earlier drill. The replay position can be empty, because CNPG
-   restarts PostgreSQL after recovery.
+   logs. `pg_is_in_recovery` must be `f`. Compare the asset count with Immich's
+   Administration → Server Stats, or with an earlier drill.
 5. Check that a few of the listed `originalPath` files exist in the `immich`
    share, or in its staged copy. `UPLOAD_LOCATION` is the root of the share.
 
@@ -77,23 +81,39 @@ Do this through Git, after the scratch restore passed. Never promote the scratch
 database or point Immich at it.
 
 1. Stop Immich as in [restoring one app](app.md#2-stop-the-app), scaling
-   `immich-server`. Hold back its `ScheduledBackup` through Git.
+   `immich-server`. Set `suspend: true` on its `ScheduledBackup` in Git.
 2. Keep the old database and archive until the new one is checked. Removing the
    old Cluster can delete its data, because `local-path` volumes use the Delete
    policy.
-   - **The old database still exists:** keep it isolated, and give the new
-     Cluster another name. Update everything that refers to the old one:
-     services, credentials, policies and the backup schedule.
+   - **The old database still exists:** leave its manifests as they are. Add a
+     second Cluster, Database and suspended ScheduledBackup next to them, under
+     a new name. The existing ones cannot be pointed at another Cluster. Also
+     allow the new name in `network-policy.yaml` and in Garage's NetworkPolicy,
+     or it cannot reach its backups.
    - **The cluster was lost:** reuse the name, once the old one cannot start
      again.
-3. In [cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml),
-   fill in the commented recovery fields:
+3. In the new Cluster, fill in the recovery fields that are commented out in
+   [cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml):
    - the backup ID and target that the scratch restore proved
    - the old server name as the source
    - a **new, unused** `serverName` for the archiver
-4. Check both instances, the records and the photos. WAL must arrive under the
-   new name, and a new base backup must complete.
-5. Start Immich and the backup schedule. Record the new server name.
+
+   Use the PostgreSQL image, extension images and pinned extension versions that
+   passed the scratch restore. Otherwise CNPG repeats an upgrade you are
+   undoing. Check all of this in the rendered manifests before merging. Without
+   the recovery fields, CNPG creates an empty database.
+4. Check both instances, the records and the photos. Once WAL arrives under the
+   new server name, take a base backup and wait until it completes:
+
+   ```sh
+   kubectl cnpg backup CLUSTER -n default --method=plugin \
+     --plugin-name=barman-cloud.cloudnative-pg.io
+   ```
+
+5. If the Cluster has a new name, use it in Immich's `helm-release.yaml` and in
+   the health check in `ks.yaml`.
+6. Start Immich and the backup schedule. Record the new server name. Remove an
+   old Cluster from Git only once you no longer need its data.
 
 If a check fails, keep Immich stopped and keep both databases.
 

@@ -90,4 +90,5 @@ Use the whole image and keep its file ownership.
 3. **`default`:** remove the claim, then the retained PV. Once the volume is
    detached, delete it in Longhorn.
 
-Keep the tested Hyper Backup version locked.
+Delete the `recovery` namespace last, once nothing else is in it. The next
+restore needs a fresh one. Keep the tested Hyper Backup version locked.

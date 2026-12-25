@@ -34,6 +34,7 @@ its location private:
   [previous ones](../../kubernetes/bootstrap/README.md).
 - The OpenBao static seal key for each backup you may restore. The recovery key
   cannot replace it.
+- The OpenBao recovery key, for admin access when the normal login fails
 - The output of `mise run recovery:inventory`, for the generated volume names of
   OpenBao and Habitica. Save it again when one of those volumes is recreated.
 

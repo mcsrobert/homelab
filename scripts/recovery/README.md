@@ -74,7 +74,9 @@ turn it back into the app's volume.
 ### Immich's database
 
 Guide: [Database](cnpg.md). For when Garage still works. If Garage's data is
-damaged too, start a scratch Garage as in the [yearly drill](drill.md).
+damaged too, repair it first: stop Garage, restore the whole `garage` share from
+one Hetzner version, and follow [steps 3 and 4 of the NAS
+guide](nas.md#3-prove-the-garage-copy).
 
 1. Stop Immich and pick a base backup with `recovery:inventory --postgres`.
 2. Restore it to a scratch database with `recovery:cnpg --from production`,
