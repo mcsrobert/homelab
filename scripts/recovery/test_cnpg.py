@@ -186,9 +186,10 @@ class DatabaseTest(unittest.TestCase):
             store["spec"]["configuration"]["endpointURL"],
             "http://garage.recovery.svc.cluster.local:3900",
         )
+        source = repo.manifest(self.source / "cluster.yaml", "Cluster")
         self.assertEqual(
             spec["externalClusters"][0]["plugin"]["parameters"]["serverName"],
-            "immich-cnpg",
+            source["spec"]["plugins"][0]["parameters"].get("serverName", source["metadata"]["name"]),
         )
 
     def test_verification_target(self):

@@ -20,7 +20,8 @@ cannot undo writes to a volume.
 - **The NAS survived:** lock the newest Hyper Backup `cluster` version. It is the
   way back if the rebuild damages something on the NAS.
 - **The NAS is lost too:** restore the shares to a new NAS, as in
-  [step 2 of replacing the NAS](nas.md#2-restore-the-shares).
+  [step 2 of replacing the NAS](nas.md#2-restore-the-shares). Longhorn can only
+  check the backups there once it runs, in step 4.
 
 In both cases, copy the contents of the `garage` share to `recovery/garage` for
 the scratch Garage, and export `recovery` as described under
@@ -110,6 +111,7 @@ Then restore production:
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
 3. Check login, media access, integrations and monitoring.
-4. Put OpenBao's `initialize` block back and release `longhorn-jobs`.
+4. Put OpenBao's `initialize` block back and release `longhorn-jobs`. On a new
+   NAS, enable the Hyper Backup schedules.
 5. Remove the temporary patches in a final PR once every remaining workload is
    safe to start. Confirm fresh backups. Record gaps and elapsed time.
