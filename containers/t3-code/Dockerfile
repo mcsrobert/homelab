@@ -1,16 +1,16 @@
 # The exporter uses this epoch with rewrite-timestamp to keep unchanged layer digests stable.
 ARG SOURCE_DATE_EPOCH=0
 
-FROM docker.io/library/node:26.15.1@sha256:f7efbd697621b9f37c18767f5e02f116b2301818fb967b56ee7c049fa5d64be4 AS build
+FROM docker.io/library/node:26.15.1@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS build
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 # renovate: datasource=github-release-attachments depName=pingdotgg/t3code
-ARG T3CODE_VERSION=v0.1.16
-ARG T3CODE_SHA256=44663d582c950774ef9fb1507349d96102dd3e71f5b728a88e20acf67b447c04
+ARG T3CODE_VERSION=v0.1.17
+ARG T3CODE_SHA256=16e3f22dcad0a3263d8c8908961ab085a7ccdfcbc69abd9400f262a7def0f931
 # renovate: datasource=github-release-attachments depName=jdx/mise
-ARG MISE_VERSION=v2026.12.11
-ARG MISE_SHA256=c24e812a8f39eddf46f8587f4713e9cff0cbde0803227f68d7928bf0f6267235
+ARG MISE_VERSION=v2026.12.17
+ARG MISE_SHA256=c1a0fa92aa8002c79511d26115eefe2663451b315323ba7107631e388d30f9ec
 # renovate: datasource=github-release-attachments depName=cli/cli
 ARG GH_VERSION=v2.108.0
 ARG GH_SHA256=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
@@ -58,7 +58,7 @@ RUN stray=$(find node_modules -mindepth 1 -maxdepth 1 ! -name @openai ! -name @a
 
 RUN chmod -R a+rX,go-w /opt/t3-code /etc/mise
 
-FROM docker.io/library/node:26.15.1@sha256:f7efbd697621b9f37c18767f5e02f116b2301818fb967b56ee7c049fa5d64be4
+FROM docker.io/library/node:26.15.1@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
 
 # Chromium runtime libraries and fonts for T3 Code preview browser and screenshots.
 RUN apt-get update \
