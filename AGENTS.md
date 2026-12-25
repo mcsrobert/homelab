@@ -26,6 +26,8 @@ was chosen.
   line above it. When a pin does not fit the annotation manager in
   `.github/renovate/custom-managers.json5`, extend that manager instead of
   adding one for a single file. Keep only what many parts share central.
+- Before reporting a problem, search the open GitHub issues. If one covers
+  it, reference that issue and add only what it misses.
 - Default to no comments. Add a brief comment only when surprising behavior
   would otherwise be easy to misread. Keep tool directives.
 - Add documentation only when the user asks or when an obscure behavior or
