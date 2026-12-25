@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-name: Flate
+name: Kubernetes
 on: workflow_call
 
 permissions: {}
@@ -28,7 +28,7 @@ jobs:
             kubernetes:
               - 'kubernetes/**'
               - 'scripts/flate.sh'
-              - '.github/workflows/flate.yaml'
+              - '.github/workflows/kubernetes.yaml'
               - 'mise.toml'
 
   falco-rules:
