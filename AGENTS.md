@@ -272,10 +272,13 @@ HelmReleases and Kustomizations as a comment.
   by your change on the same branch and wait again. Report unrelated or
   pre-existing failures to the user, or fix them in a separate PR, rather
   than in this one.
-- Get the PR reviewed in at least two rounds, each by a different model: Opus,
-  Neon or Astra. Match the reasoning effort to the PR's size and scope, and
-  address each round's findings before starting the next.
-- If the second round comes back clean, mark the PR ready for review.
+- Get the PR reviewed by Opus, Neon or Astra: one round for trivial or
+  docs-only PRs, otherwise at least two, each by a different model. Match the
+  reasoning effort to the PR's size and scope, and address each round's
+  findings before starting the next.
+- After a clean review, only edits that change behavior or meaning need
+  another round.
+- If the last required round comes back clean, mark the PR ready for review.
   Otherwise, leave it as a draft and tell the user what the reviews found and
   what you did about it.
 
