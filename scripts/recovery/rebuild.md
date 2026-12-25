@@ -17,31 +17,28 @@ cannot undo writes to a volume.
 
 ## 2. Prepare the data
 
-- **The NAS survived:** protect its existing copies before connecting a
-  replacement cluster.
-- **The NAS is lost too:** set up replacement storage and restore the share
-  permissions. Stage `longhorn`, `garage` and `immich` from one locked
-  `cluster` version, following [the staging checks](longhorn.md).
+- **The NAS survived:** lock the newest Hyper Backup `cluster` version. It is the
+  way back if the rebuild damages something on the NAS.
+- **The NAS is lost too:** restore the shares to a new NAS, as in
+  [step 2 of replacing the NAS](nas.md#2-restore-the-shares).
 
-Keep the staged copy separate from writable production targets.
+In both cases, copy the contents of the `garage` share to `recovery/garage` for
+the scratch Garage, and export `recovery` as described under
+[staging](longhorn.md#from-a-hyper-backup-version).
 
 ## 3. Bootstrap with every app on hold
 
 1. From a fresh checkout, install the mise tools and run workspace-setup.
    Rebuild the nodes and k3s with [Ansible](../../ansible/README.md). Check the
    new context, node identities, disks, time and DNS, and that the nodes reach
-   the NAS addresses and exports. Do not start Flux against normal `main`.
-2. Point `instance.sync.url`, `ref` and `path` in the [Flux instance
-   values](../../kubernetes/apps/flux-system/flux-operator/instance/helm-values.yaml)
-   at the fenced recovery repository, in both the bootstrap checkout and that
-   repository. Check them again before releasing `flux-instance`.
-3. Run `mise run recovery:hold`. Append the printed entries **inside**
+   the NAS addresses and exports.
+2. Run `mise run recovery:hold`. Append the printed entries **inside**
    `cluster-apps.spec.patches` in [ks.yaml](../../kubernetes/cluster/ks.yaml),
-   keeping its substitution patch. Merge this in the recovery repository.
-4. [Bootstrap Flux](../../kubernetes/bootstrap/README.md). Confirm the synced
+   keeping its substitution patch. Merge this to `main` before starting Flux, or
+   apps start before their data is back.
+3. [Bootstrap Flux](../../kubernetes/bootstrap/README.md). Confirm the synced
    revision and that every child Kustomization is suspended. Namespaces and
-   `cluster-meta` still reconcile. Suspension does not stop existing workloads
-   or HelmReleases.
+   `cluster-meta` still reconcile.
 
 From here on, release apps in stages. For each stage, run `recovery:hold` with
 the names of all earlier stages plus the new ones, and replace only the
@@ -57,28 +54,24 @@ so confirm that everything released is healthy before the next stage.
      external-snapshotter-crds kyverno kyverno-policies
    ```
 
-2. Point Longhorn's `defaultBackupStore.backupTarget` at an independent staged
-   store, and verify that the production exports are unreachable. Suspending
-   `longhorn-jobs` alone does not stop Longhorn using its configured target.
-3. Add `longhorn`, `local-path-provisioner` and `cert-manager`. Confirm that
-   the backup target is readable, the expected backup IDs exist and
-   cert-manager is ready. Keep `longhorn-jobs` suspended until production data
-   is verified.
-4. Restore the OpenBao volume and [create its PV and
+2. Add `longhorn`, `local-path-provisioner` and `cert-manager`. Keep
+   `longhorn-jobs` on hold until the end, so nothing is written to the old
+   backups. Confirm that the backup target is available, the expected backup IDs
+   exist and cert-manager is ready.
+3. Restore the OpenBao volume and [create its PV and
    claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
    releasing OpenBao, or it starts with an empty volume.
-5. Verify the CSI handle, filesystem, claim UID and Retain policy. Stop if the
-   directory is empty.
-6. In the recovery PR, remove self-initialization and match the seal key
-   generation. Release OpenBao and verify unsealing and the existing Raft data
-   in isolation. Never initialize a fresh store over the recovery attempt.
-7. Release `external-secrets`, `external-secrets-stores` and
+4. Make the changes in Git from [step 4 of the OpenBao section](app.md#openbao).
+   Then release OpenBao, and verify that it unseals and has the existing data.
+   Never initialize a new store over the restored one.
+5. Release `external-secrets`, `external-secrets-stores` and
    `cert-manager-issuers`. Verify the store and ExternalSecret status without
    printing values.
 
 Restore OpenBao's and every later production volume in the Longhorn UI, as in
 [step 4 of restoring one app](app.md#4-restore-the-volume). That includes the
-label for the nightly backup.
+label for the nightly backup. Until Traefik and the login are released, open the
+UI with the port-forward from [step 2](app.md#2-stop-the-app) there.
 
 ## 5. Restore Garage and Immich's database
 
@@ -86,18 +79,15 @@ First prove the copies with a scratch restore:
 
 1. Release `cloudnative-pg` and `plugin-barman-cloud`.
 2. Create `drill-meta` from the output of
-   `mise run recovery:longhorn default BACKUP_ID`. The `offsite` Job refuses a
-   staged target.
-3. Start a [scratch Garage](garage.md) with its own copy of the blocks, and
-   restore the [scratch database](cnpg.md). Garage is only validated once that
-   passes. Do not change `garage-meta`'s `volumeHandle` in Git before then,
-   because the tasks read the source volume from it.
+   `mise run recovery:longhorn default BACKUP_ID`.
+3. Start a [scratch Garage](garage.md) and restore the
+   [scratch database](cnpg.md). Garage is only validated once that passes.
+4. [Clean up](drill.md) the scratch database, Garage and volume.
 
 Then restore production:
 
 1. Release `keda` and `keda-add-ons-http`. Restore `garage-meta` under its
-   original name and start production Garage with a second copy of the same
-   blocks.
+   original name and release Garage.
 2. Hold Immich and set `suspend: true` on its `ScheduledBackup`.
 3. In `cluster.yaml`, set `bootstrap.recovery` with the verified `backupID`,
    and `externalClusters` pointing to the old archive. Set the archiver
@@ -120,6 +110,6 @@ Then restore production:
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
 3. Check login, media access, integrations and monitoring.
-4. Re-enable the backup schedules, only against the intended targets.
+4. Put OpenBao's `initialize` block back and release `longhorn-jobs`.
 5. Remove the temporary patches in a final PR once every remaining workload is
    safe to start. Confirm fresh backups. Record gaps and elapsed time.

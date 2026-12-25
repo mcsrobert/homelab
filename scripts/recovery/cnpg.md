@@ -33,7 +33,7 @@ The backup comes from one of two places:
 3. Follow it with `kubectl -n recovery get cluster.postgresql.cnpg.io drill-db`.
    With `local-path`, the claim stays pending until a pod is scheduled. The logs
    of the pod's `bootstrap-instance` init container must show
-   `completed backup recovery`. If any WAL was replayed, they also show
+   `completed backup recovery`. If any transactions were replayed, they also show
    `last completed transaction was at log time`. If that is earlier than the last
    change you expect, WAL is missing and the restore failed, even if the database
    starts.
@@ -85,11 +85,12 @@ database or point Immich at it.
 2. Keep the old database and archive until the new one is checked. Removing the
    old Cluster can delete its data, because `local-path` volumes use the Delete
    policy.
-   - **The old database still exists:** leave its manifests as they are. Add a
-     second Cluster, Database and suspended ScheduledBackup next to them, under
-     a new name. The existing ones cannot be pointed at another Cluster. Also
-     allow the new name in `network-policy.yaml` and in Garage's NetworkPolicy,
-     or it cannot reach its backups.
+   - **The old database still exists:** leave its manifests as they are, because
+     they cannot be pointed at another Cluster. Add a second Cluster, Database
+     and suspended ScheduledBackup under a new name, in new files such as
+     `cluster-v2.yaml`. The recovery task and CI accept only one Cluster in
+     `cluster.yaml`. Add a copy of `network-policy.yaml` for the new name, and
+     allow that name in Garage's NetworkPolicy so it can reach its backups.
    - **The cluster was lost:** reuse the name, once the old one cannot start
      again.
 3. In the new Cluster, fill in the recovery fields that are commented out in
@@ -112,10 +113,31 @@ database or point Immich at it.
 
 5. If the Cluster has a new name, use it in Immich's `helm-release.yaml` and in
    the health check in `ks.yaml`.
-6. Start Immich and the backup schedule. Record the new server name. Remove an
-   old Cluster from Git only once you no longer need its data.
+6. Start Immich and the backup schedule. Record the new server name.
+7. Once you no longer need the old database, remove its manifests and
+   NetworkPolicy entries, and move the new ones into the original files.
 
 If a check fails, keep Immich stopped and keep both databases.
+
+## If Garage is damaged too
+
+1. Stop Immich and Garage as in [restoring one app](app.md#2-stop-the-app).
+2. Run steps 1 to 3 of the [drill](drill.md) with a `cluster` version from before
+   the damage. Use one from the last 14 days, so Longhorn still has the matching
+   index, and [stop before the damage](#stop-before-the-damage) to the database.
+   Go on only when the scratch database is good, then clean up as in step 4 of the
+   drill.
+3. Fence the damaged database, so it cannot write to the restored archive:
+
+   ```sh
+   kubectl cnpg fencing on immich-cnpg '*' -n default
+   ```
+
+4. Keep a copy of the damaged `garage` share, then restore the whole share from
+   the version you tested. Replace the index and start Garage as in
+   [step 4 of the NAS guide](nas.md#4-replace-garages-index), but skip the base
+   backup there.
+5. [Return to production](#returning-to-production).
 
 ## Test a database upgrade
 
