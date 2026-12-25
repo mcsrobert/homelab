@@ -137,12 +137,10 @@ structure. Good references:
 - Put values inline under `spec.values` in `helm-release.yaml`.
 - Leave out `maxHistory`, install/upgrade strategy, remediation, cleanup and
   drift detection by default. The Kyverno policy `set-helmrelease-defaults`
-  sets `maxHistory` to `2`, `install.strategy.name` and `upgrade.strategy.name`
-  to `RetryOnFailure`, `upgrade.cleanupOnFail` to `false` and
-  `driftDetection.mode` to `enabled`, so a failed release retries in place
-  without automatic rollback, uninstall or deletion of newly created
-  resources. Opt into `RemediateOnFailure` only for stateless releases that
-  can safely roll back, and then set its `remediation` explicitly.
+  sets them so that a failed release retries in place, without rollback,
+  uninstall or cleanup. Opt into `RemediateOnFailure` only for stateless
+  releases that can safely roll back, and then set its `remediation`
+  explicitly.
 - Kyverno's webhooks skip the `kyverno` and `kube-system` namespaces. Spell
   out the `set-helmrelease-defaults` values in HelmReleases there; see
   `kube-system/coredns/` and `kyverno/policy-reporter/`.
@@ -223,11 +221,9 @@ zizmor --offline .
 the HTTPRoute API capability for offline validation. Use it for local builds
 and diffs too; it never decrypts SOPS files or reads OpenBao.
 
-CI on pull requests runs yamllint, markdownlint, actionlint, Renovate config
-validation, conventional commit and whitespace checks, ansible-lint,
-`flate test`, kubeconform against the rendered manifests, zizmor, gitleaks and
-unencrypted-secret checks, and posts a `flate diff` of the affected
-HelmReleases and Kustomizations as a comment.
+The PR checks are defined in `.github/workflows/`. When a PR changes
+Kubernetes manifests, CI posts a `flate diff` of the affected HelmReleases and
+Kustomizations as a comment.
 
 ## Git and pull requests
 
@@ -262,10 +258,9 @@ HelmReleases and Kustomizations as a comment.
   cross-reference it and explain what work remains.
 - Label the PR with the existing labels that match: `kind/bug` for fixes,
   `kind/feat` for features and `kind/chore` for maintenance and cleanup.
-  The labeler workflow adds `kind/documentation`, `area/ansible`, `area/ci`,
-  `area/network`, `area/observability`, `area/security` and `area/storage`
-  from the changed paths. Add an existing area label manually when the
-  change belongs to that area but its path is not covered by the labeler.
+  The labeler workflow adds `kind/documentation` and the `area/*` labels from
+  the changed paths. Add an existing area label manually when the change
+  belongs to that area but its path is not covered by `.github/labeler.yml`.
   Check `gh label list`. Do not create labels or apply the Renovate-managed
   `renovate/*` and `type/*` labels. Leave the PR unlabelled if nothing fits.
 - After opening the PR, wait for its CI checks to finish. Fix failures caused
