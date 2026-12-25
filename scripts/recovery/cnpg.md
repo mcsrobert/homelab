@@ -4,11 +4,6 @@ Restores a CloudNativePG database to a scratch cluster, `drill-db`, in the
 `recovery` namespace. The examples use Immich. For another app, use the name of
 its directory.
 
-- [Scratch restore](#scratch-restore): always first
-- [Stop before the damage](#stop-before-the-damage): undo a deletion or upgrade
-- [Returning to production](#returning-to-production)
-- [Test a database upgrade](#test-a-database-upgrade)
-
 ## Scratch restore
 
 The backup comes from one of two places:

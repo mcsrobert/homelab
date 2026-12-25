@@ -43,5 +43,4 @@ After a credential or key change, update the kit and check it away from home:
    are there.
 2. Confirm that the password or key of each task is readable.
 
-Both checks passed in December 2026. They do not prove that a restore on a
-laptop works. A [desktop restore](rebuild.md#2-prepare-the-data) is optional.
+Both checks passed in December 2026. A restore on a laptop is untested.

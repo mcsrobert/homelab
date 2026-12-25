@@ -1,12 +1,8 @@
 # Recovery
 
-How to get data back after losing an app's data, a database, the NAS or the
-whole cluster. This page defines the recovery paths. The guides describe each
-path step by step, and the `mise run recovery:*` tasks handle the parts that
-are easy to get wrong by hand.
-
-When a path changes, change this page first, then the guides and tasks. Apart
-from tests, every task must serve a path or the drill below.
+This page defines how to get data back. Each path has a guide with the exact
+steps, and `mise run recovery:*` tasks for the parts that are easy to get wrong.
+When a path changes, change this page first, then its guide and tasks.
 
 ## Choose a path
 
@@ -38,16 +34,14 @@ VictoriaMetrics have no backups.
 
 **Garage has two halves.** Its index is the Longhorn volume `garage-meta` and
 its blocks are the NAS share `garage`. Immich's database backups are only
-readable with both, from the same moment. That is why every path that loses
-the NAS or the cluster first starts a scratch Garage from one Hyper Backup
-version or one staged copy.
+readable with both, from the same moment. That is why paths that lose the NAS
+or the cluster first try the copy in a scratch Garage.
 
 ## Rules for every path
 
-- Use the nearest copy with good data: snapshot, then NAS, then Hetzner.
+- Use the nearest good copy: snapshot, then NAS, then Hetzner.
 - Keep the damaged data until the restored data is checked.
-- Restore a database to the scratch `recovery` namespace first. Only a
-  restore proves that a backup works.
+- Restore a database to scratch first. Only a restore proves a backup works.
 - Take `longhorn`, `garage` and `immich` from one Hyper Backup version, and
   lock that version.
 - Never let two clusters write to the same disks, NAS or archive.
@@ -74,8 +68,8 @@ completes.
 
 For data older than 14 days, stage an older Hyper Backup version and
 [extract the volume](longhorn.md#inspect-another-volume) with
-`recovery:longhorn`. This gives a disk image to copy files from. Turning it
-back into the app's volume is not covered yet.
+`recovery:longhorn`. You can copy files out of it, but there are no steps yet to
+turn it back into the app's volume.
 
 ### Immich's database
 
@@ -90,11 +84,8 @@ damaged too, start a scratch Garage as in the [yearly drill](drill.md).
    production database through Git from the same backup and stopping point.
 5. Start Immich.
 
-Done when Immich shows the expected photos and a new base backup completes
-under the new archive name.
-
-The scratch restore passed in the drill, from a Hetzner copy. Stopping at a
-point in time and returning to production are not rehearsed.
+Done when Immich shows the expected photos and a new base backup completes. Only
+the scratch restore is rehearsed.
 
 ### NAS files
 
@@ -102,8 +93,7 @@ No separate guide. In Hyper Backup on the NAS, open the matching task in
 Backup Explorer, pick a version and copy the files out. Do not use the restore
 wizard, which overwrites the live share.
 
-This is for ordinary files, such as photos, media and documents. `longhorn`
-and `garage` are backup stores, so never put back single files there.
+Never put back single files in `longhorn` or `garage`. They are backup stores.
 
 ### NAS
 
@@ -146,27 +136,17 @@ copies on the NAS.
 
 ## Tasks
 
-The tasks never change the cluster. `recovery:inventory` and
-`recovery:longhorn list` print a report. The others print a manifest or patch.
-To use a manifest:
+The tasks never change the cluster. They print a report or a manifest. To use a
+manifest, save it with `> reviewed.json`, check it, and run the `kubectl create`
+command shown in the terminal.
 
-1. Save it: `mise run recovery:cnpg ... > reviewed.json`.
-2. Check the file, and the context and backup details shown in the terminal.
-3. Run the `kubectl create` command shown in the terminal.
+| Task | Prints | Used by |
+| --- | --- | --- |
+| [`recovery:inventory`](inventory.md) | Volumes and their backups | All paths except NAS files |
+| [`recovery:longhorn`](longhorn.md) | A scratch restore of one volume | NAS, Cluster, drill, older app data |
+| [`recovery:garage`](garage.md) | A scratch Garage on that volume | NAS, Cluster, drill |
+| [`recovery:cnpg`](cnpg.md) | A scratch database and its checks | Immich's database, NAS, Cluster, drill |
+| [`recovery:hold`](rebuild.md) | Flux patches that hold apps back | Cluster |
 
-| Task | Prints | Used by | Guide |
-| --- | --- | --- | --- |
-| `recovery:inventory` | Volumes and their backups, snapshots and database backups | All paths except NAS files | [Find a backup](inventory.md) |
-| `recovery:longhorn` | A scratch restore of one volume, or the staged backups | NAS, Cluster, drill, older app data | [Longhorn](longhorn.md) |
-| `recovery:garage` | A scratch Garage on that volume | NAS, Cluster, drill | [Garage](garage.md) |
-| `recovery:cnpg` | A scratch database and its checks | Immich's database, NAS, Cluster, drill | [Database](cnpg.md) |
-| `recovery:hold` | Flux patches that hold apps back | Cluster | [Rebuild](rebuild.md) |
-
-`recovery:test` runs the offline tests for these tasks.
-
-## Practice
-
-- [Yearly Immich drill](drill.md): restores the database from Hetzner next to
-  production.
-- [Testing a database upgrade](cnpg.md#test-a-database-upgrade): tries an upgrade
-  on a copy of production data.
+`recovery:test` runs their offline tests. The [yearly drill](drill.md) practises
+the restore from Hetzner.

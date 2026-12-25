@@ -91,8 +91,3 @@ Use the whole image and keep its file ownership.
    detached, delete it in Longhorn.
 
 Keep the tested Hyper Backup version locked.
-
-## Test the restore Job
-
-A round trip with made-up data in Docker:
-`uv run --with pyyaml scripts/recovery/offsite_roundtrip.py`.
