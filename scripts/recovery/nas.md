@@ -17,7 +17,7 @@ Garage's index and Immich's database. Do not roll these back up front.
 4. Export the shares with their previous permissions. Check that Longhorn
    lists the old backups again.
 5. Garage's live index is newer than the restored blocks. Before touching it,
-   run steps 1 to 4 of the [yearly drill](README.md#yearly-immich-drill) with
+   run steps 1 to 4 of the [yearly drill](drill.md) with
    the version you just restored. If that passes, replace `garage-meta` with
    the backup the drill used, following the backup steps in
    [restoring one app](app.md). Garage only holds Immich's database backups,

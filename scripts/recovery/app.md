@@ -10,8 +10,8 @@ Not rehearsed yet. Works for apps whose volume is named in Git, such as
   app within an hour. First suspend the `external-secrets` Kustomization and
   HelmRelease (namespace `security`) and scale its Deployment to 0. Then
   stop OpenBao's StatefulSet and take the safety backup as in steps 2 and 3
-  below. Restore and check it as in step 3 of
-  [the rebuild guide](rebuild.md#hold-applications-before-bootstrap). Resume
+  below. Restore and check it as in
+  [the rebuild guide](rebuild.md#4-release-storage-and-restore-openbao). Resume
   External Secrets only once the credentials in OpenBao are current.
 
 Habitica's database works too, but has [its own order](#habiticas-database).
@@ -85,8 +85,8 @@ StatefulSet. For step 2, stop them in this order:
    `habitica-mongodb` StatefulSet to 0.
 
 A snapshot needs nothing else in step 4. The volume has a generated name, so
-after restoring a backup, prebind its PV and PVC like OpenBao's in step 3 of
-[the rebuild guide](rebuild.md#hold-applications-before-bootstrap). Otherwise
+after restoring a backup, prebind its PV and PVC like OpenBao's in
+[the rebuild guide](rebuild.md#4-release-storage-and-restore-openbao). Otherwise
 the StatefulSet creates an empty volume.
 
 For step 5, scale the StatefulSet to 1, resume the operator and check the
