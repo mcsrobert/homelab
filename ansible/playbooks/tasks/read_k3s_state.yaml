@@ -13,6 +13,7 @@
     - /etc/systemd/system/{{ k3s_unit }}.service
     - /etc/systemd/system/{{ k3s_unit }}.service.d/wait-ipv4.conf
     - /etc/systemd/system/{{ k3s_unit }}.service.env
+    - /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-shutdown.conf
   register: k3s_state_files
   check_mode: false
   tags: always
