@@ -121,18 +121,18 @@ If a check fails, keep Immich stopped and keep both databases.
 
 ## If Garage is damaged too
 
-1. Stop Immich and Garage as in [restoring one app](app.md#2-stop-the-app).
+1. Stop Immich and Garage as in [restoring one app](app.md#2-stop-the-app). For
+   Immich, scale `immich-server`.
 2. Run steps 1 to 3 of the [drill](drill.md) with a `cluster` version from before
-   the damage. Use one from the last 14 days, so Longhorn still has the matching
-   index, and [stop before the damage](#stop-before-the-damage) to the database.
-   Go on only when the scratch database is good, then clean up as in step 4 of the
-   drill.
-3. Fence the damaged database, so it cannot write to the restored archive:
-
-   ```sh
-   kubectl cnpg fencing on immich-cnpg '*' -n default
-   ```
-
+   the damage, and [stop before the damage](#stop-before-the-damage) to the
+   database. The index backup you pick must also be `Completed` in
+   `mise run recovery:inventory garage-meta`, because step 4 restores it from
+   there. Longhorn keeps only 14. Go on only when the scratch database is good,
+   then clean up as in step 4 of the drill.
+3. Shut down the damaged database, so it cannot change the restored archive. In
+   Git, add the annotation `cnpg.io/hibernation: "on"` to its Cluster and
+   `suspend: true` to its `ScheduledBackup`. Wait until its pods are gone. This
+   keeps its data.
 4. Keep a copy of the damaged `garage` share, then restore the whole share from
    the version you tested. Replace the index and start Garage as in
    [step 4 of the NAS guide](nas.md#4-replace-garages-index), but skip the base
