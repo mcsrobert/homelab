@@ -39,8 +39,8 @@ known file and compare its checksum with the original.
    Rebuild the nodes and k3s with [Ansible](../../ansible/README.md). Check the
    new context, node identities, disks, time and DNS, and that the nodes reach
    the NAS addresses and exports. Do not start Flux against normal `main`.
-2. Point `instance.sync.url`, `ref` and `path` in the
-   [Flux instance values](../../kubernetes/apps/flux-system/flux-operator/instance/helm-values.yaml)
+2. Point `instance.sync.url`, `ref` and `path` in the [Flux instance
+   values](../../kubernetes/apps/flux-system/flux-operator/instance/helm-values.yaml)
    at the fenced recovery repository, in both the bootstrap checkout and that
    repository. Check them again before releasing `flux-instance`.
 3. Run `mise run recovery:hold`. Append the printed entries **inside**
@@ -72,10 +72,9 @@ so confirm that everything released is healthy before the next stage.
    the backup target is readable, the expected backup IDs exist and
    cert-manager is ready. Keep `longhorn-jobs` suspended until production data
    is verified.
-4. Restore the OpenBao volume under a new name, as described in
-   [restoring volumes](#restoring-volumes). Prebind a retained PV and the
-   `security/data-openbao-0` PVC, matching the StatefulSet template. Both must
-   be Bound before releasing OpenBao, or it can provision an empty directory.
+4. [Restore the OpenBao volume](#restoring-volumes) and [create its PV and
+   claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
+   releasing OpenBao, or it starts with an empty volume.
 5. Verify the CSI handle, filesystem, claim UID and Retain policy. Stop if the
    directory is empty.
 6. In the recovery PR, remove self-initialization and match the seal key
@@ -116,8 +115,9 @@ Then restore production:
 ## 6. Restore the remaining apps
 
 1. Restore each volume before releasing its app. Under the original name, the
-   PVs in Git bind unchanged. Habitica's volumes have generated names: match
-   them by the offline inventory and prebind them like OpenBao's.
+   PVs in Git bind unchanged. For Habitica's database, find the backup by the
+   volume name in the offline inventory and
+   [create its PV and claim](app.md#volumes-with-a-generated-name).
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
 3. Check login, media access, integrations and monitoring.
@@ -127,9 +127,9 @@ Then restore production:
 
 ## Restoring volumes
 
-Restore production volumes in the Longhorn UI with 3 replicas, as in step 4 of
-[restoring one app](app.md). `mise run recovery:longhorn default` only renders
-single-replica scratch volumes.
+Restore production volumes in the Longhorn UI with 3 replicas, as in [step 4 of
+restoring one app](app.md#4-restore-the-volume). `mise run recovery:longhorn
+default` only renders single-replica scratch volumes.
 
 A restored volume is not backed up until it is in the `backup` group. Label
 every production volume you restore, including OpenBao's and `garage-meta`, as

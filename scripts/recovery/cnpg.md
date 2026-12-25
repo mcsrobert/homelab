@@ -81,7 +81,7 @@ See [CNPG's recovery docs](https://cloudnative-pg.io/docs/1.31/recovery/).
 Do this through Git, after the scratch restore passed. Never promote the scratch
 database or point Immich at it.
 
-1. Stop Immich as in step 2 of [restoring one app](app.md), scaling
+1. Stop Immich as in [restoring one app](app.md#2-stop-the-app), scaling
    `immich-server`. Hold back its `ScheduledBackup` through Git.
 2. Keep the old database and archive until the new one is checked. Removing the
    old Cluster can delete its data, because `local-path` volumes use the Delete
