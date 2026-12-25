@@ -19,7 +19,8 @@ mise run recovery:inventory --snapshots VOLUME
 ```
 
 Snapshots go back about 6 hours, backups 14 days. Pick one from before the
-damage.
+damage, for the volume the app uses now: a snapshot with READY `yes`, or a
+backup with STATE `Completed`.
 
 ## 2. Stop the app
 
@@ -171,10 +172,14 @@ a restore those can be old, so keep it stopped until they are checked.
 3. Take a safety backup and restore the volume, as in steps 3 and 4. After
    restoring a backup, [create its PV and
    claim](#volumes-with-a-generated-name).
-4. The backup needs the static seal key it was made with. If the key changed
-   since, add the old one back as `previous_key` first. See [the bootstrap
-   guide](../../kubernetes/bootstrap/README.md#rotate-the-sops-age-key).
-5. Start OpenBao. Check that it unseals and has the existing data. Stop if the
-   volume is empty.
+4. In Git, change OpenBao's `helm-release.yaml`:
+   - Remove the `initialize` block, so an empty volume is not set up as a new
+     store.
+   - If the static seal key changed since the backup, add the old one as
+     `previous_key`, with its original ID as `previous_key_id`. See [the
+     bootstrap
+     guide](../../kubernetes/bootstrap/README.md#rotate-the-sops-age-key).
+5. Start OpenBao. Check that it unseals and has the existing data. Then put the
+   `initialize` block back.
 6. Update credentials that changed after the backup. Only then start External
    Secrets.

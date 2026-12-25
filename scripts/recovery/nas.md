@@ -45,8 +45,8 @@ restored. Do not touch `garage-meta` before that passes.
    kubectl scale deployment garage -n storage --replicas=1
    ```
 
-3. Take a new base backup of `immich-cnpg`. Check that it completes and that WAL
-   is archived.
+3. Take a new [base backup](cnpg.md#returning-to-production) of `immich-cnpg`.
+   Check that it completes and that WAL is archived.
 
 ## 5. Start the apps
 
