@@ -5,7 +5,7 @@ kind: RenovateJob
 metadata:
   name: renovate-github
 spec:
-  image: renovate/renovate:45.41.1@sha256:4fc8260d2d73f811c9e18b0feb6fca4fd5045c22736ac6ca93c6f934fe28a708
+  image: renovate/renovate:45.51.3@sha256:076da48788ecb91a399721106282a453fbf6d4b1013730e3f88ed3bcf1a6f27e
   extraEnv:
     - name: RENOVATE_X_GITHUB_HOST_RULES
       value: "true"
