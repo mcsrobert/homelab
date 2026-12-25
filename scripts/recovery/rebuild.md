@@ -5,10 +5,6 @@ Not rehearsed yet. The sections match the steps of the
 copies and isolate any started writers before retrying. Reverting a patch
 cannot undo writes to a volume.
 
-For a rehearsal, use a separate repository and network. Block production peers,
-webhooks, DNS updates and backup targets, and point the bootstrap Flux instance
-at that repository.
-
 ## 1. Get access and fence the old cluster
 
 1. From a clean workstation without the NAS, phone or Vaultwarden, get into
@@ -28,10 +24,6 @@ at that repository.
   `cluster` version, following [the staging checks](longhorn.md).
 
 Keep the staged copy separate from writable production targets.
-
-Desktop recovery is an optional extra test. Download one complete task folder,
-open it with Hyper Backup Explorer using the offline password or key, restore a
-known file and compare its checksum with the original.
 
 ## 3. Bootstrap with every app on hold
 
@@ -72,7 +64,7 @@ so confirm that everything released is healthy before the next stage.
    the backup target is readable, the expected backup IDs exist and
    cert-manager is ready. Keep `longhorn-jobs` suspended until production data
    is verified.
-4. [Restore the OpenBao volume](#restoring-volumes) and [create its PV and
+4. Restore the OpenBao volume and [create its PV and
    claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
    releasing OpenBao, or it starts with an empty volume.
 5. Verify the CSI handle, filesystem, claim UID and Retain policy. Stop if the
@@ -83,6 +75,10 @@ so confirm that everything released is healthy before the next stage.
 7. Release `external-secrets`, `external-secrets-stores` and
    `cert-manager-issuers`. Verify the store and ExternalSecret status without
    printing values.
+
+Restore OpenBao's and every later production volume in the Longhorn UI, as in
+[step 4 of restoring one app](app.md#4-restore-the-volume). That includes the
+label for the nightly backup.
 
 ## 5. Restore Garage and Immich's database
 
@@ -124,13 +120,3 @@ Then restore production:
 4. Re-enable the backup schedules, only against the intended targets.
 5. Remove the temporary patches in a final PR once every remaining workload is
    safe to start. Confirm fresh backups. Record gaps and elapsed time.
-
-## Restoring volumes
-
-Restore production volumes in the Longhorn UI with 3 replicas, as in [step 4 of
-restoring one app](app.md#4-restore-the-volume). `mise run recovery:longhorn
-default` only renders single-replica scratch volumes.
-
-A restored volume is not backed up until it is in the `backup` group. Label
-every production volume you restore, including OpenBao's and `garage-meta`, as
-in the same step.

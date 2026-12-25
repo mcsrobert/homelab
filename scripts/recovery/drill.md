@@ -21,7 +21,7 @@ next to production and does not change it. Next due in December 2027.
 Record the Hyper Backup version, backup IDs, replay position, check results, any
 gaps and the time each step took, including staging.
 
-Avoid node maintenance during the drill, because a node drain can interrupt it.
+Avoid node maintenance during the drill.
 
 ## Results
 
