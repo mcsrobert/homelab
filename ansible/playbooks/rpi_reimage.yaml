@@ -409,7 +409,7 @@
             host: "{{ ansible_host }}"
             port: 22
             state: stopped
-            timeout: 120
+            timeout: 300
 
         - name: Delete the Kubernetes node
           delegate_to: localhost
