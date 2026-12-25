@@ -1,76 +1,68 @@
-# Stage a Garage metadata volume
+# Restore a scratch volume from Longhorn
 
-Run from the repository root. The script only reads the current context and
-prints a manifest or resource list. Review the context, NAS path, generation
-and destination before each separately approved create operation. Never
-apply or replace. On a retry, inspect existing resources before resuming.
+Restores one Longhorn backup next to production, without touching the original
+volume. By default this is Garage's index, `garage-meta`, for the
+[scratch Garage](garage.md).
 
-This tests a Hetzner copy staged on the home NAS. The off-site Job needs
-Longhorn's backup target in Git to be the production store. If the target is
-the staged copy itself, as in [a rebuild](rebuild.md), use the local backup
-steps. Before starting, verify the
-existing cluster has Longhorn, network policy enforcement, External Secrets
-with a working OpenBao store and matching Garage credentials, CNPG, the
-Barman Cloud plugin and the storage class in the Immich Cluster. Check nodes
-can mount the scratch exports from the configured NAS. For a local drill
-also prepare an independent writable copy of the Garage blocks.
+Use `default` for a backup in Longhorn's configured store, or `offsite` for a
+Hyper Backup version staged on the NAS. In a [rebuild](rebuild.md) the
+configured store is the staged copy itself, so use `default` there.
 
-Record the Garage and PostgreSQL image digests in use at backup time.
-Compare them with the rendered images. Stop on a format or major version
-mismatch and use compatible pinned images before starting either workload.
+The tasks need a cluster with Longhorn and no `recovery` namespace. The later
+Garage and database steps also need External Secrets with OpenBao, CloudNativePG
+and its Barman plugin.
 
-## Local backup
+## From Longhorn's store
 
-Run `mise run recovery:longhorn default BACKUP_ID`. Check the URL
-and snapshot timestamp. After creation inspect the drill-meta Longhorn
-volume. Require completed restore and detached state before binding it.
+1. Find the backup ID with `mise run recovery:inventory garage-meta`.
+2. Run `mise run recovery:longhorn default BACKUP_ID`. Check the URL and
+   snapshot time, then create it.
+3. Wait until the Longhorn volume `drill-meta` is restored and detached.
 
-## Hetzner backup
+## From a Hyper Backup version
 
-1. Create a `recovery` shared folder without a recycle bin, with
-   `longhorn`, `garage` and `immich` folders in it. In Backup Explorer,
-   open one locked `cluster` version, select the contents of each share
-   and copy them into the matching folder. Shares themselves cannot be
-   copied. Never use the restore wizard: it overwrites the live shares.
-   Check that `/volume1/recovery/longhorn` contains `backupstore/` and
-   `/volume1/recovery/garage` contains `garage-marker`.
-2. Export `recovery` over NFS to every node, read/write, squash
-   "Map all users to admin", with access to mounted subfolders. The copy
-   belongs to the DSM user who made it, so Garage's UID and GID cannot
-   read it otherwise. No second cluster or BackupTarget is needed.
-3. Mount the restored Longhorn store read-only on the workstation as STORE.
-   Finder mounts SMB shares read/write; on macOS use
-   `mount_smbfs -o rdonly //USER@NAS/recovery DIR` instead, which makes
-   STORE `DIR/longhorn`.
-   Run `mise run recovery:longhorn list --store STORE --volume garage-meta`
-   and select by UTC snapshot time and ID. COMPLETED-UTC must be before the
-   Hyper Backup version started. Save the output of the following command as
-   reviewed.json and check the Job, claim and namespace before creation.
+Stage the version once:
+
+1. On the NAS, create a shared folder `recovery` without a recycle bin, with
+   the folders `longhorn`, `garage` and `immich`.
+2. In Backup Explorer, open one locked `cluster` version. Copy the contents of
+   each share into the matching folder. Never use the restore wizard, which
+   overwrites the live shares.
+3. Check that `recovery/longhorn` contains `backupstore/` and
+   `recovery/garage` contains `garage-marker`.
+4. Export `recovery` over NFS to every node: read/write, squash "Map all users
+   to admin", with access to mounted subfolders. Without that squash setting,
+   Garage cannot read the copy.
+
+Then restore the volume:
+
+1. Mount the staged `longhorn` folder read-only on the workstation. On macOS,
+   Finder mounts read/write, so use
+   `mount_smbfs -o rdonly //USER@NAS/recovery DIR`. STORE is then
+   `DIR/longhorn`.
+2. List the backups. Pick one with a COMPLETED-UTC before the Hyper Backup
+   version started.
+
+   ```sh
+   mise run recovery:longhorn list --store STORE --volume garage-meta
+   ```
+
+3. Print the restore Job, check it and create it.
 
    ```sh
    mise run recovery:longhorn offsite BACKUP_ID --store STORE
    ```
 
-4. After creation wait for the drill-meta Job in recovery to complete.
-   Record the snapshot timestamp and ID from its logs. Compare them with
-   the staged generation before starting Garage. On failure delete the
-   recovery namespace and render again. The task refuses an existing
-   namespace. Never reuse a partially populated claim.
-5. After the drill remove Garage and the Job before deleting the disposable
-   claim and namespace. Check the backing volume was removed. Keep the
-   tested version locked and empty `recovery` on the NAS.
+4. Wait for the `drill-meta` Job in `recovery`. Its logs must show the backup ID
+   and snapshot time you picked. If it fails, delete the namespace and start
+   again. Never reuse a half-filled claim.
 
 ## Inspect another volume
 
-`list --store STORE` shows historical claim names and volume IDs from every
-staged backup. A dash means no usable claim label. Match a dated inventory
-by ID, especially for dynamic OpenBao and MongoDB claims. The size comes
-from the store's volume.cfg. Backup Size counts data blocks, not capacity.
-After a resize, the stored capacity may exceed the original filesystem.
-
-For a separate inspection use the exact volume ID and a capacity ceiling.
-Omitting both options keeps the Garage workflow. These examples are
-alternatives, each requiring an empty recovery destination.
+For any volume other than `garage-meta`, pass its exact volume ID and a maximum
+size. Without `--volume`, `list` shows every staged backup with its volume ID
+and original claim. A dash means the claim is unknown: look the volume ID up in
+the [offline inventory](inventory.md#offline-access).
 
 ```sh
 mise run recovery:longhorn offsite BACKUP_ID --volume VOLUME_ID --max-size 2Gi \
@@ -78,21 +70,29 @@ mise run recovery:longhorn offsite BACKUP_ID --volume VOLUME_ID --max-size 2Gi \
 mise run recovery:longhorn default BACKUP_ID --volume VOLUME_ID --max-size 2Gi
 ```
 
-The off-site Job checks and repairs a disposable ext4 image and writes
-`volume.raw` and `generation.json` to the drill-inspect claim. Mount it
-read-only in an isolated inspection environment after the Job completes.
-Check the generation before opening the image. Use read-only debugfs
-`ls -l /path` and `dump /path/file /scratch/file` for known non-secret files.
-Never print credentials. Do not boot a database from individually extracted
-files. For a database drill preserve the whole image and filesystem ownership.
+- **`offsite`** writes a disk image, `volume.raw`, and `generation.json` to the
+  claim `drill-inspect`. Check the generation, then mount the claim read-only
+  in an isolated pod. Copy files out with `debugfs`: `ls -l /path` and
+  `dump /path/file /scratch/file`.
+- **`default`** creates a detached Longhorn volume `drill-inspect`. Wait for the
+  restore, then bind it to a new PV with the Retain policy and a new claim.
+  Never reuse a production claim name.
 
-The local command only renders a detached Longhorn volume named
-drill-inspect. Confirm restoration completed before binding a separate
-retained PV and claim to that handle. Never reuse production claim names.
-After inspection remove the consumer, scratch claim and any retained PV,
-then check detachment before removing the local drill volume. Remove the
-off-site Job and policy, and revoke the temporary NFS export after cleanup.
+Never print credentials. Do not start a database from separately copied files.
+Use the whole image and keep its file ownership.
 
-The Job uses Longhorn's standalone raw restore and extracts ext4 in userspace.
-For a synthetic Docker round trip run
+## Clean up
+
+1. Remove whatever uses the volume first, such as the scratch Garage.
+2. **`offsite`:** remove the Job, its policy and the claim. Check that the
+   backing volume is gone. Empty `recovery` on the NAS and remove its NFS
+   export.
+3. **`default`:** remove the claim, then the retained PV. Once the volume is
+   detached, delete it in Longhorn.
+
+Keep the tested Hyper Backup version locked.
+
+## Test the restore Job
+
+A round trip with made-up data in Docker:
 `uv run --with pyyaml scripts/recovery/offsite_roundtrip.py`.
