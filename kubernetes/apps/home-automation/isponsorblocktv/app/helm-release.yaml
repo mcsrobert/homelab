@@ -50,3 +50,10 @@ spec:
         globalMounts:
           - path: /app/data/config.json
             subPath: config.json
+    networkpolicies:
+      isponsorblocktv:
+        controller: isponsorblocktv
+        policyTypes:
+          - Ingress
+        rules:
+          ingress: []
