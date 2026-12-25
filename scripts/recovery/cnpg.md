@@ -1,127 +1,160 @@
-# Restore a CNPG database in a scratch namespace
+# Restore a database
 
-The examples use Immich. Substitute the app directory name for other apps.
-Use the recovery namespace and isolated Garage service from the Garage drill.
-Check the current context, the service endpoints and the selected generation.
-Require CNPG, the Barman plugin, OpenBao and the storage class printed by
-the renderer. It inherits the checked-out app manifest. With local-path
-the claim can stay pending until a pod is scheduled. Check free space on
-eligible nodes and keep the scratch pod on its selected node.
-Confirm the credentials still match the restored Garage index.
-Stop if drill-db, its PVCs or drill-store already exist.
+Restores a CloudNativePG database to a scratch cluster, `drill-db`, in the
+`recovery` namespace. The examples use Immich. For another app, use the name of
+its directory.
 
-1. Choose a completed base backup from before the index snapshot. Record its
-   ID and end LSN and the expected replay point. A production Backup object
-   alone cannot prove the copy contains the base backup. Verify that ID
-   during recovery. Stop if missing. No preflight S3 client is required.
-2. Run `mise run recovery:cnpg immich YYYYMMDDTHHMMSS` from the repository
-   root with the chosen Barman ID. Check the context, endpoint and ID.
-   Record the printed image digest and confirm the PostgreSQL major version
-   and extensions match the selected backup before starting. Create only
-   the rendered resources in a separately approved operation. Confirm the
-   policy matches the operator and DNS labels and current API endpoints.
-   Regenerate if the endpoints change. The source plugin reads the scratch
-   archive. No WAL archiver or retention policy is configured for the
-   recovered instance.
-3. Check `kubectl -n recovery get cluster.postgresql.cnpg.io drill-db`.
-   Inspect recovery logs for the selected base backup, any WAL gaps and
-   the final replay position. Create the pod from
-   `mise run recovery:cnpg immich verify` to run `scripts/recovery/verify.sql`
-   and `scripts/recovery/checks/immich/restore.sql` against the app database.
-   Read the pod logs. The initial connection retries because the policy
-   can refuse a new pod's first connections.
-   Require a promoted primary, replay through at least the base backup end
-   LSN and the expected recovery point. Compare the asset count with
-   Immich's Administration → Server Stats, and check sample `originalPath`
-   values in the copied `immich` share: Immich's `UPLOAD_LOCATION` is its
-   root. Record gaps
-   and elapsed time. Readiness alone does not establish a successful drill.
-4. After recording results remove the scratch cluster, its claims, store
-   and ExternalSecret before removing the policy and Garage.
-   Check ownership before cleanup.
+## Scratch restore
 
-Verify the printed archive name against the selected backup, especially
-after a production recovery. The disposable instance has no disruption
-budget. A node drain can interrupt the drill. Clean up before maintenance.
+The backup comes from one of two places:
 
-## Point-in-time recovery
+- **Production Garage**, if it still works: add `--from production`. This
+  creates the `recovery` namespace, so none may exist yet.
+- **[Scratch Garage](garage.md)**, for a drill or if production Garage is lost.
+  This is the default.
 
-By default the selected base backup replays to the end of available WAL.
-For an accidental deletion, choose a UTC instant before the bad transaction
-and after the base backup **finished**. The ID checks only the start time.
-Use [CNPG time recovery](https://cloudnative-pg.io/docs/1.31/recovery/)
-with an inclusive target, for example
+1. Pick a completed base backup. Its ID is the actual start time, such as
+   `20261224T000001`, so do not guess it from the schedule.
+   - Production Garage:
+     `mise run recovery:inventory --postgres default/immich-cnpg`.
+   - Scratch Garage: the log of its `check` container lists the IDs. It can
+     include failed backups. Pick one from before the index snapshot.
+2. Print the restore for your source:
 
-```sh
-mise run recovery:cnpg immich 20261220T000000 --target-time 2026-12-20T00:15:00Z
-```
+   ```sh
+   mise run recovery:cnpg immich BACKUP_ID --from production  # production Garage
+   mise run recovery:cnpg immich BACKUP_ID                    # scratch Garage
+   ```
 
-Check the rendered backup ID and target. Require logs showing the target was
-reached, a known earlier change present and the unwanted change absent.
-An unreachable target or WAL gap is a failed drill. Do not silently retry
-without the target.
+   Check the backup ID and the archive name, which changes after every return to
+   production. The PostgreSQL major version and extensions must match the
+   backup. Then create it. Print it again if the Kubernetes API endpoints have
+   changed since.
+3. Follow it with `kubectl -n recovery get cluster.postgresql.cnpg.io drill-db`.
+   With `local-path`, the claim stays pending until a pod is scheduled. The logs
+   of the pod's `bootstrap-instance` init container must show
+   `completed backup recovery`. If any transactions were replayed, they also show
+   `last completed transaction was at log time`. If that is earlier than the last
+   change you expect, WAL is missing and the restore failed, even if the database
+   starts.
+4. Create the check pod from `mise run recovery:cnpg immich verify` and read its
+   logs. `pg_is_in_recovery` must be `f`. Compare the asset count with Immich's
+   Administration → Server Stats, or with an earlier drill.
+5. Check that a few of the listed `originalPath` files exist in the `immich`
+   share, or in its staged copy. `UPLOAD_LOCATION` is the root of the share.
 
-To undo a change that is not backward compatible, such as an extension
-upgrade, pass `--target-immediate` with the last backup that **finished**
-before the change began. Replay stops where that backup ends, so writes made
-after it are lost.
+A ready database alone proves nothing. The scratch database never writes to the
+archive. When you are done, delete the `recovery` namespace. With a scratch
+Garage, follow the [drill's cleanup order](drill.md) instead.
 
-`--target-immediate` needs archived WAL after the end of the backup. Without
-it, PostgreSQL stops with `recovery ended before configured recovery target
-was reached`. On an idle database the next WAL segment may not be archived
-yet, so a rehearsal right after taking a backup can fail this way. Use an
-older backup for the rehearsal. In a real recovery, omit the target only if
-replaying all available WAL is safe. Otherwise the replay can include the
-change you meant to undo.
+## Stop before the damage
 
-## Test a database upgrade
+By default, a restore replays all WAL, including the damage. Add one of these:
 
-The task works for any app with a `cnpg/` directory. To try a new
-PostgreSQL or extension image on production data before merging, check out
-the upgrade branch with this tooling and read the archive of production
-Garage directly. No scratch Garage is needed.
+- **`--target-time`** for a deletion. Pick a UTC time before the deletion and
+  after the base backup **finished**.
 
-1. Take an on-demand backup and wait for it to complete.
-2. Run `mise run recovery:cnpg APP BACKUP_ID --from production`. It adds a
-   fresh `recovery` namespace and the branch's `Database` resources, so the
-   operator can apply pinned extension updates. The scratch Cluster
-   has no WAL archiver or retention policy and reads the archive with the
-   read-only Garage key in OpenBao at `garage/keys/recovery`, properties
-   `ACCESS_KEY_ID` and `SECRET_ACCESS_KEY`. Use one shared recovery key.
-   Grant it only `--read` on each participating app's backup bucket.
-   Garage admits only `drill-db` in
-   `recovery`. Plain drills leave out the `Database` resources, so the
-   operator does not change the restored copy.
-3. Once the Cluster is healthy, create the pod from
-   `mise run recovery:cnpg APP verify --check upgrade` and read its logs.
-   Use the same checkout as the restore. Verification rejects a different
-   app, PostgreSQL image, extension image or set of extension pins.
-   It waits for the pinned versions and warns when there are none to
-   check. Immich requires a `vchord` version in the Database manifest
-   before upgrade verification can run. The task then runs
-   `scripts/recovery/checks/APP/upgrade.sql` if present. Immich rebuilds
-   both indexes and checks that each uses `vchordrq`. For populated
-   tables the executed plan must show rows from the expected index.
-   Check the logs for skipped scans on empty tables.
-4. Delete the `recovery` namespace.
+  ```sh
+  mise run recovery:cnpg immich 20261220T000000 --from production \
+    --target-time 2026-12-20T00:15:00Z
+  ```
+
+- **`--target-immediate`** for a change that cannot be undone, such as an
+  extension upgrade. Use the last backup that **finished** before the change.
+  Everything written after that backup is lost. With `--from production`, run
+  it from a checkout before the upgrade, because it also applies the extension
+  versions pinned there.
+
+The logs must show that the target was reached. Check that a change from before
+it is there and the damage is not. If the target is not reached, the restore
+failed. Do not retry without a target, because that can replay the damage.
+
+`--target-immediate` can fail with `recovery ended before configured recovery
+target was reached` when no WAL was archived after the backup yet. Use an older
+backup.
+
+See [CNPG's recovery docs](https://cloudnative-pg.io/docs/1.31/recovery/).
 
 ## Returning to production
 
-Keep Immich writers and ScheduledBackup held back through Git. Preserve the
-old data and archive until the replacement passes verification. The local-path
-class uses Delete. Pruning the old Cluster can destroy its claims and node
-directories. If it survives, keep it fenced and restore under a new Cluster
-name with distinct claims. Review service references, credentials, policies
-and the backup schedule before redirecting clients. Never prune the only
-copy. For a lost cluster use the original name only after confirming the old
-writers cannot restart. Use the bootstrap fields in
-[cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml).
-Use the verified backup ID and target, if any. Point the external
-source at the original server name and the archiver at a **new, unused**
-server name. Confirm the production endpoint and credentials separately.
-Never promote the scratch database or direct its clients to production.
+Do this through Git, after the scratch restore passed. Never promote the scratch
+database or point Immich at it.
 
-Before releasing writers, check both instances, the restored records and
-media, successful WAL archiving to the new prefix and a completed new base
-backup. Record the new server name for future restores. If a check fails,
-keep writers stopped and retain both generations.
+1. Stop Immich as in [restoring one app](app.md#2-stop-the-app), scaling
+   `immich-server`. Set `suspend: true` on its `ScheduledBackup` in Git.
+2. Keep the old database and archive until the new one is checked. Removing the
+   old Cluster can delete its data, because `local-path` volumes use the Delete
+   policy.
+   - **The old database still exists:** leave its manifests as they are, because
+     they cannot be pointed at another Cluster. Add a second Cluster, Database
+     and suspended ScheduledBackup under a new name, in new files such as
+     `cluster-v2.yaml`. The recovery task and CI accept only one Cluster in
+     `cluster.yaml`. Add a copy of `network-policy.yaml` for the new name, and
+     allow that name in Garage's NetworkPolicy so it can reach its backups.
+   - **The cluster was lost:** reuse the name, once the old one cannot start
+     again.
+3. In the new Cluster, fill in the recovery fields that are commented out in
+   [cluster.yaml](../../kubernetes/apps/default/immich/cnpg/cluster.yaml):
+   - the backup ID and target that the scratch restore proved
+   - the old server name as the source
+   - a **new, unused** `serverName` for the archiver
+
+   Use the PostgreSQL image, extension images and pinned extension versions that
+   passed the scratch restore. Otherwise CNPG repeats an upgrade you are
+   undoing. Check all of this in the rendered manifests before merging. Without
+   the recovery fields, CNPG creates an empty database.
+4. Check both instances, the records and the photos. Once WAL arrives under the
+   new server name, take a base backup and wait until it completes:
+
+   ```sh
+   kubectl cnpg backup CLUSTER -n default --method=plugin \
+     --plugin-name=barman-cloud.cloudnative-pg.io
+   ```
+
+5. If the Cluster has a new name, use it in Immich's `helm-release.yaml` and in
+   the health check in `ks.yaml`.
+6. Start Immich and the backup schedule. Record the new server name.
+7. Once you no longer need the old database, remove its manifests and
+   NetworkPolicy entries, and move the new ones into the original files.
+
+If a check fails, keep Immich stopped and keep both databases.
+
+## If Garage is damaged too
+
+1. Stop Immich and Garage as in [restoring one app](app.md#2-stop-the-app). For
+   Immich, scale `immich-server`.
+2. Run steps 1 to 3 of the [drill](drill.md) with a `cluster` version from before
+   the damage, and [stop before the damage](#stop-before-the-damage) to the
+   database. The index backup you pick must also be `Completed` in
+   `mise run recovery:inventory garage-meta`, because step 4 restores it from
+   there. Longhorn keeps only 14. Go on only when the scratch database is good,
+   then clean up as in step 4 of the drill.
+3. Shut down the damaged database, so it cannot change the restored archive. In
+   Git, add the annotation `cnpg.io/hibernation: "on"` to its Cluster and
+   `suspend: true` to its `ScheduledBackup`. Wait until its pods are gone. This
+   keeps its data.
+4. Keep a copy of the damaged `garage` share, then restore the whole share from
+   the version you tested. Replace the index and start Garage as in
+   [step 4 of the NAS guide](nas.md#4-replace-garages-index), but skip the base
+   backup there.
+5. [Return to production](#returning-to-production).
+
+## Test a database upgrade
+
+Tries a new PostgreSQL or extension image on production data before merging.
+
+1. Take an on-demand backup and wait until it completes.
+2. Check out the upgrade branch and restore with
+   `mise run recovery:cnpg APP BACKUP_ID --from production`.
+3. Once the database is healthy, create the pod from
+   `mise run recovery:cnpg APP verify --check upgrade`, from the same checkout.
+   Its logs show whether the pinned extension versions arrived. For Immich it
+   also rebuilds both vector indexes and checks that queries use them. Look for
+   checks that were skipped on empty tables.
+4. Delete the `recovery` namespace.
+
+App-specific checks are in `scripts/recovery/checks/APP/`.
+
+`--from production` reads the archive with the Garage key at
+`garage/keys/recovery` in OpenBao. For a new app, give that key `--read`, and
+nothing more, on the app's backup bucket.

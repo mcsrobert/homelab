@@ -16,9 +16,9 @@ can also hold old identities and keys for other projects.
 4. Give every credential in those files a new value. Git history keeps the
    old values encrypted to the old identity, so re-encrypting them is not
    enough.
-   - OpenBao seal key: add a new key with a new ID as `current_key` and keep
-     the old one as `previous_key`. Remove the old key in a later change,
-     after OpenBao unseals with the new one alone.
+   - OpenBao seal key: add a new key with a new ID as `current_key` and keep the
+     old one as `previous_key`, with its ID as `previous_key_id`. Remove the old
+     key in a later change, after OpenBao unseals with the new one alone.
    - k3s token: after merging, run `mise run ansible:rotate-token` instead of
      editing the value.
 5. Merge, and confirm Flux and Ansible decrypt with the new identity.

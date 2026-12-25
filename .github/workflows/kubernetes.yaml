@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-name: Flate
+name: Kubernetes
 on: workflow_call
 
 permissions: {}
@@ -28,8 +28,74 @@ jobs:
             kubernetes:
               - 'kubernetes/**'
               - 'scripts/flate.sh'
-              - '.github/workflows/flate.yaml'
+              - '.github/workflows/kubernetes.yaml'
               - 'mise.toml'
+
+  falco-rules:
+    needs: changes
+    runs-on: ubuntu-26.04
+    if: ${{ needs.changes.outputs.any_changed == 'true' }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Flate
+        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
+        with:
+          cache: true
+
+      - name: Install yq
+        run: |
+          version=$(sed -n 's/^yq = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64" \
+            -o "$RUNNER_TEMP/yq"
+          chmod +x "$RUNNER_TEMP/yq"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Install oras
+        run: |
+          version=$(sed -n 's/^oras = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/oras-project/oras/releases/download/v${version}/oras_${version}_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" oras
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Extract Falco rules
+        env:
+          # The Flate action limits builds to changed resources, but this check needs all of them.
+          FLATE_BASE: ""
+        run: |
+          mkdir "$RUNNER_TEMP/rules"
+          bash scripts/flate.sh build all --path kubernetes --no-progress > "$RUNNER_TEMP/manifests.yaml"
+          cd "$RUNNER_TEMP/rules"
+          # Falco loads rules by priority, and exceptions can only append to rules that are already loaded.
+          # shellcheck disable=SC2016 # yq variables
+          yq -s '(.spec.priority // 50 | tostring | sub("^(.)$", "0${1}")) + "-" + .metadata.name + "-" + .metadata.namespace + "-" + $index + ".yml"' \
+            'select(.kind == "Rulesfile")' "$RUNNER_TEMP/manifests.yaml"
+          for file in *.yml; do
+            image=$(yq '.spec.ociArtifact.image | select(.) | "ghcr.io/" + .repository + ":" + .tag' "$file")
+            if [[ -n "$image" ]]; then
+              oras pull "$image" -o "$RUNNER_TEMP/upstream/$file"
+              tar -xzOf "$RUNNER_TEMP/upstream/$file"/*.tar.gz > "$file"
+            else
+              yq -ei '.spec.inlineRules' "$file"
+            fi
+          done
+
+      - name: Validate Falco rules
+        env:
+          # The operator chart selects the deployed version without exposing it in the manifests.
+          # renovate: datasource=docker depName=falcosecurity/falco
+          FALCO_VERSION: 0.44.1@sha256:d0cfe422d6ac0e0f20857798f46c7d7273210e1b064b22821e4e6e7f843cde6b
+        run: |
+          args=()
+          for file in "$RUNNER_TEMP"/rules/*.yml; do
+            args+=(-V "/rules/${file##*/}")
+          done
+          docker run --rm -v "$RUNNER_TEMP/rules:/rules:ro" "falcosecurity/falco:${FALCO_VERSION}" falco "${args[@]}"
 
   flate-test:
     needs: changes
@@ -158,3 +224,50 @@ jobs:
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
               -schema-location 'https://raw.githubusercontent.com/SchemaStore/schemastore/master/src/schemas/json/{{.ResourceKind}}.json'
+
+  alert-rules:
+    needs: changes
+    runs-on: ubuntu-26.04
+    if: ${{ needs.changes.outputs.any_changed == 'true' }}
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Flate
+        uses: home-operations/flate/action@4e07f351352d235a335e5a1f0a088eab7ec40997 # v0.8.0
+        with:
+          cache: true
+
+      - name: Install yq
+        run: |
+          version=$(sed -n 's/^yq = "\(.*\)"/\1/p' mise.toml)
+          curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64" \
+            -o "$RUNNER_TEMP/yq"
+          chmod +x "$RUNNER_TEMP/yq"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Extract alert rules
+        env:
+          # The Flate action limits builds to changed resources, but this check needs all of them.
+          FLATE_BASE: ""
+        run: |
+          mkdir "$RUNNER_TEMP/rules"
+          bash scripts/flate.sh build all --path kubernetes --no-progress > "$RUNNER_TEMP/manifests.yaml"
+          cd "$RUNNER_TEMP/rules"
+          # shellcheck disable=SC2016 # yq variable
+          yq -s '.kind + "-" + .metadata.namespace + "-" + .metadata.name + "-" + $index + ".yml"' \
+            'select(.kind == "PrometheusRule" or .kind == "VMRule")' "$RUNNER_TEMP/manifests.yaml"
+          for file in *.yml; do
+            yq -i '.spec' "$file"
+          done
+
+      - name: Validate alert rules with the deployed vmalert version
+        run: |
+          version=$(yq ea -N '[select(.kind == "VMAlert")] | .[0].spec.image.tag // ""' "$RUNNER_TEMP/manifests.yaml")
+          test -n "$version"
+          docker run --rm -v "$RUNNER_TEMP/rules:/rules:ro" "victoriametrics/vmalert:${version}" \
+            -dryRun -rule='/rules/*.yml'

@@ -77,9 +77,9 @@ options, as long as they offer enough features.
 - [NFS](https://en.wikipedia.org/wiki/Network_File_System) - Mounts large data
   sets that are not latency-sensitive directly from the NAS (e.g. Immich
   library, Garage data). Longhorn volumes are backed up via NFS too.
-- [rclone](https://rclone.org) - Syncs an encrypted copy of the NAS for off-site
-  disaster recovery. Used in combination with immutable snapshots to protect
-  against ransomware.
+- [Hyper Backup](https://www.synology.com/en-global/dsm/feature/hyper_backup) -
+  Sends encrypted, versioned backups of the NAS off-site for disaster recovery.
+  Used in combination with immutable snapshots to protect against ransomware.
 
 ### Databases
 
@@ -140,7 +140,7 @@ options, as long as they offer enough features.
 - **Home automation:** Home Assistant, Zigbee2MQTT, Mosquitto, Ring-MQTT,
   iSponsorBlockTV.
 - **Media:** Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent.
-- **Development:** T3 Code, Renovate Operator.
+- **Development:** T3 Code, Renovate Operator, Actions Runner Controller.
 
 ## Cloud Dependencies
 
@@ -224,7 +224,8 @@ flowchart TD
 | Longhorn volumes | Snapshots | 15 minutes | 24 | - |
 | Longhorn volumes | Backup to the NAS | 24 hours | 14 | December 2026 |
 | Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | December 2026 |
-| NAS | Hyper Backup to Hetzner, encrypted | 24 hours | 36 versions, Smart Recycle | December 2026, `cluster` task |
+| NAS | Hyper Backup to Hetzner, encrypted | 24 hours | 36 versions, Smart Recycle | December 2026, NAS-staged `cluster` task. Desktop restore untested |
+| Hyper Backup copy | Hetzner Storage Box snapshots | 7 days | 12 | - |
 | etcd | k3s snapshots, local | 12 hours | 5 | Never; rebuild from Git |
 
 ## Acknowledgements

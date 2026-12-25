@@ -1,95 +1,117 @@
-# Rebuilding a lost cluster
+# Rebuild the cluster
 
-This is an unverified replacement-cluster procedure. For a drill use a
-separate repository and network, block production peers, webhooks, DNS
-updates and backup targets, and point the bootstrap Flux instance at that
-repository. Never run two writers against the same disks, NAS or archive.
+Not rehearsed yet. The sections match the steps of the
+[Cluster path](README.md#cluster). If a check fails, stop there. Keep the
+copies and isolate any started writers before retrying. Reverting a patch
+cannot undo writes to a volume.
 
-## Independent access
+## 1. Get access and fence the old cluster
 
-1. From a clean workstation without the NAS, phone or Vaultwarden, recover
-   Git access, Hetzner access and second factors from offline custody. Use
-   [the inventory](inventory.md) to match age identities, OpenBao seal
-   generation and recovery material. Keep keys out of Git, logs and reports.
-2. Download a complete Hyper Backup task folder. Open it with Hyper Backup
-   Explorer using independent decryption material. Recover an ordinary file
-   to scratch and compare its checksum with a known good copy. Repeat for
-   each task. Keep rclone and the locked verified generation until this works.
-3. For NAS loss, provision replacement storage, restore share permissions
-   and stage longhorn, garage and immich from one locked cluster version.
-   Follow [the staging checks](longhorn.md). Verify NAS addresses, exports,
-   time and DNS from replacement nodes. Keep the staged copy separate from
-   writable production targets. With an intact NAS, protect its existing
-   copies before connecting a replacement cluster.
+1. From a clean workstation without the NAS, phone or Vaultwarden, get into
+   Git and Hetzner with the [offline kit](inventory.md#offline-access). Keep
+   keys out of Git, logs and reports.
+2. Match the age identities, OpenBao seal key and recovery material to the
+   backups you will restore.
+3. Make sure the old cluster cannot start again. Never run two writers against
+   the same disks, NAS or archive.
 
-## Hold applications before bootstrap
+## 2. Prepare the data
 
-Only on a replacement with the previous cluster fenced, start from a
-fresh checkout, install mise tools and run workspace-setup. Rebuild nodes
-and k3s following [Ansible](../../ansible/README.md). Check the new context,
-node identities, disks, time and DNS. Do not start Flux against normal main.
+- **The NAS survived:** lock the newest Hyper Backup `cluster` version. It is the
+  way back if the rebuild damages something on the NAS.
+- **The NAS is lost too:** restore the shares to a new NAS, as in
+  [step 2 of replacing the NAS](nas.md#2-restore-the-shares). Longhorn can only
+  check the backups there once it runs, in step 4.
 
-1. Check instance.sync.url, ref and path in the
-   [Flux instance values](../../kubernetes/apps/flux-system/flux-operator/instance/helm-values.yaml).
-   Change the production main defaults in both the bootstrap checkout and
-   the replacement Git source to the fenced recovery repository. Check the
-   source again before releasing flux-instance. Run `mise run recovery:hold`.
-   Append the printed entries **inside**
+In both cases, copy the contents of the `garage` share to `recovery/garage` for
+the scratch Garage, and export `recovery` as described under
+[staging](longhorn.md#from-a-hyper-backup-version).
+
+## 3. Bootstrap with every app on hold
+
+1. From a fresh checkout, install the mise tools and run workspace-setup.
+   Rebuild the nodes and k3s with [Ansible](../../ansible/README.md). Check the
+   new context, node identities, disks, time and DNS, and that the nodes reach
+   the NAS addresses and exports.
+2. Run `mise run recovery:hold`. Append the printed entries **inside**
    `cluster-apps.spec.patches` in [ks.yaml](../../kubernetes/cluster/ks.yaml),
-   preserving its substitution patch. Merge this temporary change in the
-   replacement's source before
-   [bootstrapping Flux](../../kubernetes/bootstrap/README.md).
-   Confirm the synced revision and check every child Kustomization is
-   suspended. Namespaces and cluster-meta still reconcile. Suspension
-   does not stop existing workloads or previously created HelmReleases.
-2. For each stage replace only the temporary entries in a reviewed PR.
-   Pass the cumulative list including earlier stages. The task checks
-   declared dependencies only. Confirm all released components are healthy
-   before proceeding. Start with the first six names below and confirm
-   Kyverno policies are active. Before adding Longhorn, point its
-   defaultBackupStore.backupTarget at an independent staged store and
-   verify production exports are unreachable. Suspending longhorn-jobs
-   alone does not stop Longhorn accessing its configured target.
+   keeping its substitution patch. Merge this to `main` before starting Flux, or
+   apps start before their data is back.
+3. [Bootstrap Flux](../../kubernetes/bootstrap/README.md). Confirm the synced
+   revision and that every child Kustomization is suspended. Namespaces and
+   `cluster-meta` still reconcile.
+
+From here on, release apps in stages. For each stage, run `recovery:hold` with
+the names of all earlier stages plus the new ones, and replace only the
+temporary entries in a reviewed PR. The task checks declared dependencies only,
+so confirm that everything released is healthy before the next stage.
+
+## 4. Release storage and restore OpenBao
+
+1. Release the base components and confirm the Kyverno policies are active:
 
    ```sh
    mise run recovery:hold coredns prometheus-operator-crds gateway-api-crds \
-     external-snapshotter-crds kyverno kyverno-policies \
-     longhorn local-path-provisioner cert-manager
+     external-snapshotter-crds kyverno kyverno-policies
    ```
 
-3. Confirm the restored backup target is readable and the expected IDs
-   exist. Keep longhorn-jobs suspended until production data is verified.
-   Confirm cert-manager is ready. Restore the OpenBao volume under a new
-   name. Prebind a retained PV and security/data-openbao-0 PVC matching
-   the StatefulSet template. Both must be Bound before releasing OpenBao
-   or it can dynamically provision an empty directory. Verify the CSI
-   handle, filesystem, claim UID and Retain policy. Stop if the directory
-   is empty. Remove self-initialization in the recovery PR, match the seal
-   generation, and verify unsealing and existing Raft data in isolation.
-   Never initialize a fresh store over the recovery attempt.
-4. Release external-secrets, external-secrets-stores and cert-manager-issuers.
-   Release keda and keda-add-ons-http before Garage. For static PVs match
-   the restored volume ID to spec.csi.volumeHandle in Git before binding,
-   including garage-meta. Change the handle in the recovery PR if needed.
-   Verify the store and ExternalSecret status without printing values.
-   Recover Garage metadata and matching blocks. Validate [scratch Garage](garage.md)
-   before starting its production counterpart. Keep recovered peers isolated.
-5. Release database operators. Follow [the database drill](cnpg.md) before
-   restoring Immich. Hold the application and remove ScheduledBackup from
-   the CNPG component. Before releasing immich-cnpg, require an explicit
-   bootstrap.recovery with the verified backupID and externalClusters
-   pointing to the old archive in cluster.yaml. Set the archiver plugin
-   serverName to a new unused prefix. Stop if the rendered bootstrap is
-   absent or the destination matches the source. Restore ScheduledBackup
-   once WAL lands in the new archive.
-   Match original media to the replay point. Verify replication and the first
-   new base backup before allowing application writes.
-6. Restore remaining claims and application data before releasing each
-   writer. Compare original IDs against the offline inventory. Check login,
-   media access, integrations and monitoring. Re-enable backup schedules
-   only against the intended targets. Remove temporary patches in a final
-   PR once every remaining workload is safe to start. Confirm fresh backups
-   and record gaps and elapsed time.
+2. Add `longhorn`, `local-path-provisioner` and `cert-manager`. Keep
+   `longhorn-jobs` on hold until the end, so nothing is written to the old
+   backups. Confirm that the backup target is available, the expected backup IDs
+   exist and cert-manager is ready.
+3. Restore the OpenBao volume and [create its PV and
+   claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
+   releasing OpenBao, or it starts with an empty volume.
+4. Make the changes in Git from [step 4 of the OpenBao section](app.md#openbao).
+   Then release OpenBao, and verify that it unseals and has the existing data.
+   Never initialize a new store over the restored one.
+5. Release `external-secrets`, `external-secrets-stores` and
+   `cert-manager-issuers`. Verify the store and ExternalSecret status without
+   printing values.
 
-If any gate fails, stop advancing. Preserve copies and isolate any started
-writers before retrying. Reverting a patch cannot undo writes to a volume.
+Restore OpenBao's and every later production volume in the Longhorn UI, as in
+[step 4 of restoring one app](app.md#4-restore-the-volume). That includes the
+label for the nightly backup. Until Traefik and the login are released, open the
+UI with the port-forward from [step 2](app.md#2-stop-the-app) there.
+
+## 5. Restore Garage and Immich's database
+
+First prove the copies with a scratch restore:
+
+1. Release `cloudnative-pg` and `plugin-barman-cloud`.
+2. Create `drill-meta` from the output of
+   `mise run recovery:longhorn default BACKUP_ID`.
+3. Start a [scratch Garage](garage.md) and restore the
+   [scratch database](cnpg.md). Garage is only validated once that passes.
+4. [Clean up](drill.md) the scratch database, Garage and volume.
+
+Then restore production:
+
+1. Release `keda` and `keda-add-ons-http`. Restore `garage-meta` under its
+   original name and release Garage.
+2. Hold Immich and set `suspend: true` on its `ScheduledBackup`.
+3. In `cluster.yaml`, set `bootstrap.recovery` with the verified `backupID`,
+   and `externalClusters` pointing to the old archive. Set the archiver
+   plugin's `serverName` to a new, unused name.
+4. Render the manifests and check them before releasing anything. Stop if the
+   recovery fields are missing, because CNPG then creates an empty database, or
+   if the archiver's destination matches the source.
+5. Release `immich-cnpg`. Match the original media to the replay point and
+   verify replication.
+6. Once WAL lands in the new archive, take a
+   [base backup](cnpg.md#returning-to-production). Resume the `ScheduledBackup`
+   and start Immich only after it completes.
+
+## 6. Restore the remaining apps
+
+1. Restore each volume before releasing its app. Under the original name, the
+   PVs in Git bind unchanged. For Habitica's database, find the backup by the
+   volume name in the offline inventory and
+   [create its PV and claim](app.md#volumes-with-a-generated-name).
+2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
+   still run.
+3. Check login, media access, integrations and monitoring.
+4. Put OpenBao's `initialize` block back and release `longhorn-jobs`. On a new
+   NAS, enable the Hyper Backup schedules.
+5. Remove the temporary patches in a final PR once every remaining workload is
+   safe to start. Confirm fresh backups. Record gaps and elapsed time.

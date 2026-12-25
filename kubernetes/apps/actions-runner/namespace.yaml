@@ -1,0 +1,13 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.3-standalone-strict/namespace-v1.json
+# Keep other apps out of this namespace. The runner controller can read and
+# change every Secret in it, and its pods run code from pull requests.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: actions-runner
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

@@ -8,7 +8,7 @@ actionlint = "1.7.12"
 age = "1.4.0"
 ansible = { version = "15.1.0", python = "3.14" }
 "aqua:cloudnative-pg/cloudnative-pg/kubectl-cnpg" = "1.31.0"
-"aqua:openbao/openbao/bao" = "2.7.3"
+"aqua:openbao/openbao/bao" = "2.7.4"
 flux2 = "2.10.2"
 gitleaks = "8.30.1"
 "github:home-operations/flate" = "0.8.0"
@@ -19,12 +19,12 @@ jq = "1.8.2"
 kubeconform = "0.8.0"
 kubectl = "1.37.4"
 kustomize = "5.8.3"
-oras = "1.4.0"
+oras = "1.5.0"
 "pipx:ansible-lint" = "26.11.1"
 python = "3.15.3"
 shellcheck = "0.12.0"
 sops = "3.13.3"
-uv = "0.13.15"
+uv = "0.14.0"
 yq = "4.55.1"
 zizmor = "1.33.1"
 
@@ -77,6 +77,14 @@ printf '%s' "$token" | bao login -
 [tasks.pbkdf2-hash]
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
+
+[tasks."renovate-soak:test"]
+description = "Test the Renovate soak script without GitHub"
+run = "python3 -m unittest discover -s scripts/renovate-soak -p 'test_*.py'"
+
+[tasks."renovate-soak:dry-run"]
+description = "Recalculate the soak of open PRs without changing it (--pr <number> after --)"
+run = "scripts/renovate-soak/soak.py --dry-run"
 
 [tasks."ansible:install-collections"]
 description = "Install Ansible dependencies and collections"

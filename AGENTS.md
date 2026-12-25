@@ -185,12 +185,14 @@ structure. Good references:
 
 ### Recovery
 
-`mise-tasks/recovery/` and the guides in `scripts/recovery/` restore Garage
-and the Immich database from backups. The tasks read cluster details from
+[scripts/recovery/README.md](./scripts/recovery/README.md) defines the
+recovery paths. Keep the guides next to it and the tasks in
+`mise-tasks/recovery/` in line with it, and change it first when a path
+changes. The tasks read cluster details from
 the manifests through `scripts/recovery/repo.py`. Extend it instead of
 hard-coding a value. When a change to Garage, Longhorn, CloudNativePG or
 Immich's database breaks the recovery tests, fix the tooling in the same PR.
-List a new NAS mount in `scripts/recovery/inventory.md`.
+Add data on a new NAS share to "Where the copies are" in the README.
 
 ### Falco exceptions
 

@@ -1,0 +1,91 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrelease-helm-v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: home-assistant-config
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set
+  values:
+    # Never point this at a public repository: anyone could run code here through a pull request.
+    githubConfigUrl: https://github.com/mcsrobert/home-assistant-config
+    githubConfigSecret: actions-runner
+    # Workflows select these runners with this name in runs-on.
+    runnerScaleSetName: home-assistant-config
+    minRunners: 0
+    maxRunners: 3
+    controllerServiceAccount:
+      name: actions-runner-controller
+      namespace: actions-runner
+    listenerTemplate:
+      spec:
+        # Setting listenerTemplate drops the controller's own default of 60 seconds.
+        terminationGracePeriodSeconds: 60
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: listener
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+    template:
+      spec:
+        automountServiceAccountToken: false
+        enableServiceLinks: false
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: NotIn
+                      values:
+                        - raspberrypi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1001
+          runAsGroup: 1001
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: runner
+            image: ghcr.io/mcsrobert/actions-runner:2.339.1@sha256:960f202eee17617407a7ac9d5677cd1fd70d893bc8ff64520db552ffaeae3311
+            command: ["/home/runner/run.sh"]
+            env:
+              # Falco flags binaries that run from the container's writable layer, so keep downloaded ones on the volume.
+              - name: UV_PYTHON_INSTALL_DIR
+                value: /home/runner/_work/_uv-python
+              # uv can only hardlink from a cache on the same volume as the virtualenv.
+              - name: UV_CACHE_DIR
+                value: /home/runner/_work/_uv-cache
+            securityContext:
+              <<: *securityContext
+              # The runner writes its registration and logs to its install directory.
+              readOnlyRootFilesystem: false
+            resources:
+              requests:
+                cpu: 500m
+                memory: 512Mi
+                ephemeral-storage: 2Gi
+              limits:
+                memory: 2Gi
+                ephemeral-storage: 10Gi
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+        volumes:
+          - name: work
+            emptyDir: {}
