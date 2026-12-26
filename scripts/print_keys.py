@@ -1,6 +1,11 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# dependencies = ["qrcode==8.2", "reportlab==4.4.4"]
+# dependencies = [
+#   "charset-normalizer==3.5.3",
+#   "pillow==13.0.0",
+#   "qrcode==8.2",
+#   "reportlab==4.4.4",
+# ]
 # ///
 
 import argparse
@@ -12,7 +17,6 @@ import sys
 import textwrap
 
 import qrcode
-from qrcode.exceptions import DataOverflowError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen.canvas import Canvas
@@ -66,34 +70,45 @@ def draw_page(pdf, name, value):
     pdf.setFont(font, size)
     pdf.drawCentredString(WIDTH / 2, HEIGHT - 25 * mm, name)
 
+    bottom = HEIGHT - 35 * mm - SIZE
+    original = value.splitlines()
+    available = bottom - MARGIN - 5 * mm
+    longest = max(map(len, original))
+    size = min(
+        16,
+        int(SIZE / pdf.stringWidth("M", "Courier", 1) / longest),
+        int(available / (1.3 * len(original))),
+    )
+    if size >= 9:
+        lines = original
+    else:
+        for size in range(16, 8, -1):
+            columns = int(SIZE / pdf.stringWidth("M", "Courier", size))
+            lines = [
+                chunk
+                for line in original
+                for chunk in (
+                    textwrap.wrap(
+                        line, columns, drop_whitespace=False, break_on_hyphens=False
+                    )
+                    or [""]
+                )
+            ]
+            if len(lines) * size * 1.3 <= available:
+                break
+        else:
+            raise ValueError("Key text too long for one page.")
+
     qr = qrcode.QRCode()
     qr.add_data(value.encode("ascii"), optimize=0)
     matrix = qr.get_matrix()
     unit = SIZE / len(matrix)
-    bottom = HEIGHT - 35 * mm - SIZE
     path = pdf.beginPath()
     for row, cells in enumerate(reversed(matrix)):
         for col, dark in enumerate(cells):
             if dark:
                 path.rect(MARGIN + col * unit, bottom + row * unit, unit, unit)
     pdf.drawPath(path, stroke=0, fill=1)
-
-    for size in range(16, 8, -1):
-        columns = int(SIZE / pdf.stringWidth("M", "Courier", size))
-        lines = [
-            chunk
-            for line in value.split("\n")
-            for chunk in (
-                textwrap.wrap(
-                    line, columns, drop_whitespace=False, break_on_hyphens=False
-                )
-                or [""]
-            )
-        ]
-        if len(lines) * size * 1.3 <= bottom - MARGIN - 5 * mm:
-            break
-    else:
-        raise ValueError("Key text too long for one page.")
 
     pdf.setFont("Courier", size)
     for index, line in enumerate(lines, 1):
@@ -107,10 +122,17 @@ def prompt_keys():
         if name in keys:
             print("That name is already in use.")
             continue
-        value = getpass.getpass("Key (hidden): ")
+        value = getpass.getpass("Key (one line only, hidden): ")
         if not value.strip() or not value.isascii() or not value.isprintable():
             print("Enter a nonempty printable ASCII key.")
             continue
+        if (
+            getpass.getpass(
+                f"Read {len(value)} characters. Type yes to confirm (hidden): "
+            )
+            != "yes"
+        ):
+            raise ValueError("Key not confirmed. No PDF written.")
         keys[name] = value
     return keys
 
@@ -142,14 +164,17 @@ def main():
             if args.bitwarden:
                 keys = bitwarden_keys(keys)
         else:
+            if os.path.lexists(args.output):
+                parser.error("Output already exists.")
+            parent = os.path.dirname(args.output) or "."
+            if not os.path.isdir(parent) or not os.access(parent, os.W_OK | os.X_OK):
+                parser.error("Output directory is missing or inaccessible.")
             keys = prompt_keys()
         if not isinstance(keys, dict) or not keys:
             parser.error("Expected at least one named key.")
         for page, (name, value) in enumerate(keys.items(), 1):
             try:
                 draw_page(pdf, name, value)
-            except DataOverflowError:
-                parser.error(f"Page {page} exceeds QR code capacity.")
             except ValueError as error:
                 parser.error(f"Page {page} - {error}")
         pdf.save()
