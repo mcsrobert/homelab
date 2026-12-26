@@ -1,0 +1,90 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-5.4.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: nut-exporter
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  values:
+    controllers:
+      nut-exporter:
+        strategy: RollingUpdate
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: &nobody 65534
+            runAsGroup: *nobody
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          nut-exporter:
+            image:
+              repository: ghcr.io/druggeri/nut_exporter
+              tag: 3.3.0@sha256:276460d141c732772f8b1fcd785a7de272473e6d39fd85c32b163efc2999cb9a
+            args:
+              - --nut.server=${NAS_IP}
+              - --nut.vars_enable=battery.charge,battery.charge.low,battery.runtime,battery.runtime.low,battery.voltage,battery.voltage.nominal,input.voltage,input.voltage.nominal,ups.load,ups.realpower,ups.realpower.nominal,ups.status
+            probes:
+              # Probe /metrics rather than /ups_metrics so a NAS outage does not mark the pod unready.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &health
+                    path: /metrics
+                    port: &port 9199
+                  timeoutSeconds: 5
+                  failureThreshold: 6
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  timeoutSeconds: 5
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 64Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    service:
+      nut-exporter:
+        ports:
+          http:
+            port: *port
+            protocol: HTTP
+    serviceMonitor:
+      nut-exporter:
+        service:
+          identifier: nut-exporter
+        endpoints:
+          - port: http
+            path: /ups_metrics
+            interval: 15s
+            scrapeTimeout: 10s
+    networkpolicies:
+      nut-exporter:
+        controller: nut-exporter
+        policyTypes:
+          - Ingress
+        rules:
+          ingress:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: vmagent
+                      app.kubernetes.io/instance: victoria-metrics
+              ports:
+                - port: *port
+                  protocol: TCP

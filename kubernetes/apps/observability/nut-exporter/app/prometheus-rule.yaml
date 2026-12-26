@@ -1,0 +1,57 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nut-exporter
+spec:
+  groups:
+    - name: ups
+      rules:
+        - alert: UPSOnBattery
+          expr: max(network_ups_tools_ups_status{flag="OB"}) == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              The UPS is running on battery
+            description: >-
+              The UPS has been on battery for more than a minute, so mains power is probably
+              out.
+        - alert: UPSLowBattery
+          expr: >-
+            max(
+              network_ups_tools_ups_status{flag="LB"} == 1
+              and ignoring(flag) network_ups_tools_ups_status{flag="OB"} == 1
+            )
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              The UPS battery is almost empty
+            description: >-
+              The UPS is on battery and reports a low charge. Shut down the RK1 nodes and the NAS now if they are not already stopping.
+        - alert: UPSDataMissing
+          expr: absent(network_ups_tools_ups_status)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              UPS metrics are missing
+            description: >-
+              No UPS status metrics have been scraped for 5 minutes. Either nut-exporter is
+              down or it cannot reach the NUT server on the NAS. Power outage and low-battery
+              alerts cannot fire until scraping recovers.
+        - alert: UPSBatteryReplace
+          expr: max(network_ups_tools_ups_status{flag="RB"}) == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              UPS battery needs replacing
+            description: >-
+              The UPS is reporting the RB (replace battery) status flag. Inspect the battery
+              and plan a replacement.
