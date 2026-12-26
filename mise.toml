@@ -159,7 +159,7 @@ echo "Token rotated. Commit ansible/$file."
 """
 
 [tasks."ansible:test-filters"]
-description = "Test Ansible filter plugins without a cluster"
+description = "Test Ansible filter plugins and scripts without a cluster"
 run = "python3 -m unittest discover -s ansible/tests -p 'test_*.py'"
 
 [tasks."ansible:flash-rk1"]

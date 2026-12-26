@@ -1,0 +1,55 @@
+[Unit]
+Description=Shut down cleanly on UPS battery and start k3s once mains is back
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/ups-guard \
+  --ups {{ ups_guard_ups }}@{{ ups_guard_nas_ip }} \
+  --agent-node {{ groups['raspberry_pi'] | first }} \
+  --marker {{ ups_guard_marker }} \
+  --state /run/ups-guard/state.json \
+  --evict-after {{ ups_guard_evict_after }} \
+  --reboot-after {{ ups_guard_reboot_after }} \
+  --min-charge {{ ups_guard_min_charge }} \
+  --contact-lost-after {{ ups_guard_contact_lost_after }} \
+  --resume-after {{ ups_guard_resume_after }} \
+  --fallback-after {{ ups_guard_fallback_after }}{{ ' --active' if ups_guard_active | bool else '' }}
+Restart=always
+RestartSec=5
+OOMPolicy=continue
+StateDirectory=ups-guard
+StateDirectoryMode=0700
+RuntimeDirectory=ups-guard
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateDevices=yes
+PrivateTmp=yes
+KeyringMode=private
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+IPAddressAllow=localhost {{ ups_guard_nas_ip }}
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target

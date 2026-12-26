@@ -42,6 +42,57 @@ service files changed. Force a restart with
 servers were down at once: that restores embedded registry peering, because k3s
 checks for peers only at startup.
 
+## UPS shutdown
+
+`ups-guard` runs on every RK1 and polls the UPS through the NAS every 5
+seconds. The Raspberry Pi stays up to serve DNS.
+
+| When | What happens |
+| --- | --- |
+| 8 min on battery | The Pi is cordoned and its pods with Longhorn volumes are deleted |
+| 10 min on battery | The RK1s reboot, and `/var/lib/ups-guard/hold` then keeps k3s down |
+| 2 min on mains | The file is removed, k3s starts and the Pi is uncordoned |
+
+If mains returns within 10 minutes, nothing reboots, and the Pi is uncordoned
+after 2 minutes. Mains for less than that only pauses the 10 minutes and does not
+end the outage.
+
+The RK1s cordon the Pi and reboot after 20 seconds when the UPS reports a low
+battery or forced shutdown, when the charge is 20% or less, or when the NAS has
+not answered for 30 seconds during an outage. If the NAS does not answer for 6
+hours while k3s is held, k3s starts anyway.
+
+The thresholds are in
+[turingpi_rk1.yaml](./inventory/group_vars/turingpi_rk1.yaml). By default,
+`ups-guard` only logs what it would do. Set `ups_guard_active` to `true` and run
+`mise run ansible:site` to turn it on. Follow it on a node with
+`journalctl -fu ups-guard`.
+
+Do not run the Ansible playbooks or change `ups_guard_active` during an outage.
+They restart services and expect k3s to come up.
+
+To start k3s by hand before `ups-guard` does, run this on at least two RK1s,
+because etcd needs a majority:
+
+```bash
+sudo systemctl stop ups-guard
+sudo rm /var/lib/ups-guard/hold
+sudo systemctl start --no-block k3s
+```
+
+Then check that the nodes become `Ready`. Run `sudo systemctl start ups-guard`
+once mains is back, which also uncordons the Pi. Only uncordon it by hand if it
+has the annotation `ups-guard.home.arpa/cordoned`, and remove that as well. If
+you only remove the file, `ups-guard` starts k3s, but reboots the node again
+after another 10 minutes on battery.
+
+After an outage in which all RK1s were down, force a k3s restart to
+[restore registry peering](#rotate-the-cluster-token):
+
+```bash
+mise run ansible:site -- -e k3s_force_restart=true
+```
+
 ## Flash an RK1
 
 Both RK1 tasks erase eMMC and NVMe. Pass the published image as

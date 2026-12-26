@@ -20,6 +20,16 @@ rk1_fan_trips:
   - temp: 70
     pwm: 255
 
+ups_guard_active: false  # Only log until this is true.
+ups_guard_ups: ups
+ups_guard_nas_ip: 192.168.178.8
+ups_guard_evict_after: 480
+ups_guard_reboot_after: 600
+ups_guard_min_charge: 20
+ups_guard_contact_lost_after: 30
+ups_guard_resume_after: 120
+ups_guard_fallback_after: 21600
+
 # renovate: datasource=github-releases depName=tsukumijima/libmali-rockchip
 mali_version: v1.9-1-20260121-6167409
 mali_deb_url: https://github.com/tsukumijima/libmali-rockchip/releases/download/{{ mali_version }}/libmali-valhall-g610-g24p0-gbm_1.9-1_arm64.deb
