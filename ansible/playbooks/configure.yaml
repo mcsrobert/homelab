@@ -175,6 +175,55 @@
             group: root
             mode: "0600"
 
+    - name: Configure graceful node shutdown
+      block:
+
+        - name: Ensure the kubelet drop-in directory exists
+          ansible.builtin.file:
+            path: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Stop apps, then Longhorn, then system pods when a node shuts down
+          ansible.builtin.copy:
+            dest: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-shutdown.conf
+            owner: root
+            group: root
+            mode: "0600"
+            content: |
+              apiVersion: kubelet.config.k8s.io/v1beta1
+              kind: KubeletConfiguration
+              shutdownGracePeriodByPodPriority:
+                - priority: 0
+                  shutdownGracePeriodSeconds: 90
+                - priority: 1000000000
+                  shutdownGracePeriodSeconds: 45
+                - priority: 2000000000
+                  shutdownGracePeriodSeconds: 15
+
+        - name: Ensure the logind drop-in directory exists
+          ansible.builtin.file:
+            path: /etc/systemd/logind.conf.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        # Must sort after unattended-upgrades-logind-maxdelay.conf, which also overrides
+        # the kubelet's own 99-kubelet.conf and so turns graceful shutdown off.
+        - name: Let logind wait for the kubelet
+          ansible.builtin.copy:
+            dest: /etc/systemd/logind.conf.d/zz-kubelet.conf
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Login]
+              InhibitDelayMaxSec=160
+          notify: Reload logind
+
     - name: Raise inotify instance limit
       ansible.posix.sysctl:
         name: fs.inotify.max_user_instances
@@ -293,6 +342,10 @@
       ansible.builtin.service:
         name: sshd
         state: restarted
+
+    - name: Reload logind
+      ansible.builtin.command: systemctl kill --signal=HUP systemd-logind.service
+      changed_when: true
 
     - name: Restart armbian-ramlog
       ansible.builtin.service:
