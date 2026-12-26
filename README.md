@@ -48,6 +48,9 @@ My homelab consists of a small k3s cluster and a NAS.
   for the three RK1s, with the BMC, power and network switch.
 - [ConBee II](https://phoscon.de/en/conbee2): USB Zigbee coordinator, plugged
   into the Raspberry Pi 4B.
+- [CyberPower
+  CP1600EPFCLCD](https://www.cyberpower.com/eu/en/product/sku/cp1600epfclcd):
+  UPS (1600 VA / 1000 W, pure sine), connected to the NAS over USB.
 
 ## Software
 
