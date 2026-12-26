@@ -38,7 +38,7 @@
     managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/'],
   },
   pep723: {
-    managerFilePatterns: ['/^mise-tasks/recovery/[^/]+$/'],
+    managerFilePatterns: ['/^mise-tasks/recovery/[^/]+$/', '/^scripts/[^/]+\\.py$/'],
   },
   packageRules: [
     {
