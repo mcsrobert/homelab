@@ -1,0 +1,86 @@
+---
+- name: Configure the UPS guard
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: true
+  vars:
+    ups_guard_marker: /var/lib/ups-guard/hold
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Restart ups-guard
+      ansible.builtin.systemd_service:
+        name: ups-guard.service
+        state: restarted
+      when: not ansible_check_mode
+
+  tasks:
+    # ups-guard needs upsc from this package, but not its upsmon.
+    - name: Mask the NUT monitoring service
+      ansible.builtin.file:
+        src: /dev/null
+        dest: /etc/systemd/system/nut-monitor.service
+        state: link
+      notify: Reload systemd
+
+    - name: Install the NUT client
+      ansible.builtin.apt:
+        name: nut-client
+        state: present
+        update_cache: false
+        install_recommends: false
+        lock_timeout: 300
+
+    - name: Install the ups-guard script
+      ansible.builtin.copy:
+        src: ups-guard.py
+        dest: /usr/local/bin/ups-guard
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart ups-guard
+
+    - name: Install the ups-guard systemd unit
+      ansible.builtin.template:
+        src: ups-guard.service.j2
+        dest: /etc/systemd/system/ups-guard.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: ups_guard_unit
+      notify:
+        - Reload systemd
+        - Restart ups-guard
+
+    - name: Ensure the k3s drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/k3s.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Not ConditionPathExists, which systemd ignores when it restarts a crashed unit.
+    - name: Keep k3s down while ups-guard holds it
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/k3s.service.d/ups-guard.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Service]
+          ExecCondition=/usr/bin/test ! -e {{ ups_guard_marker }}
+      notify: Reload systemd
+
+    - name: Flush handlers before enabling the service
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start ups-guard
+      ansible.builtin.systemd_service:
+        name: ups-guard.service
+        enabled: true
+        state: started
+      when: not (ansible_check_mode and ups_guard_unit is changed)

@@ -20,6 +20,16 @@ rk1_fan_trips:
   - temp: 70
     pwm: 255
 
+ups_guard_active: false  # Only log until this is true.
+ups_guard_ups: ups
+ups_guard_nas_ip: 192.168.178.8
+ups_guard_evict_after: 1680
+ups_guard_reboot_after: 1800
+ups_guard_min_charge: 25
+ups_guard_contact_lost_after: 30
+ups_guard_resume_after: 120
+ups_guard_fallback_after: 21600
+
 # renovate: datasource=github-release-attachments depName=tsukumijima/libmali-rockchip versioning=regex:^v1\.9-1-(?<patch>\d{8})-[0-9a-f]+$
 mali_version: v1.9-1-20260121-6167409
 mali_deb_sha256: 32ffe853e8d56295284637252f1da15dd868a8f7c6b8da6b9f77616ba285eb1a

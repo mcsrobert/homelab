@@ -40,6 +40,54 @@ Before restoring a snapshot with `k3s server --cluster-reset`, remove
 service files changed. Force a restart with
 `mise run ansible:site -- -e k3s_force_restart=true`.
 
+## UPS shutdown
+
+`ups-guard` runs on every RK1 and polls the UPS through the NAS every 5
+seconds. The Raspberry Pi stays up to serve DNS.
+
+| When | What happens |
+| --- | --- |
+| 28 min on battery | The Pi is cordoned and its pods with Longhorn volumes are deleted |
+| 30 min on battery | The RK1s reboot, and `/var/lib/ups-guard/hold` then keeps k3s down |
+| 2 min on mains | The file is removed, k3s starts and the Pi is uncordoned |
+
+If mains returns within 30 minutes and stays for 2 minutes, nothing reboots and
+the Pi is uncordoned. If it goes away sooner, or the NAS is silent for more than
+15 seconds in those 2 minutes, the same outage goes on. The time on mains only
+pauses the 30 minutes.
+
+The RK1s cordon the Pi and reboot after 20 seconds when the UPS reports a low
+battery or forced shutdown, when the charge is 25% or less, or when the NAS has
+not answered for 30 seconds during an outage. If the NAS answers again in those
+20 seconds, the reboot is called off. A low battery counts until the outage is
+over, even if the UPS stops reporting it. If the NAS does not answer for 6 hours
+while k3s is held, k3s starts anyway.
+
+The thresholds are in
+[turingpi_rk1.yaml](./inventory/group_vars/turingpi_rk1.yaml). By default,
+`ups-guard` only logs what it would do. Set `ups_guard_active` to `true` and run
+`mise run ansible:site` to turn it on. After you set it back to `false`, it still
+ends a hold and removes a cordon from before. Follow it on a node with
+`journalctl -fu ups-guard`.
+
+Do not run the Ansible playbooks or change `ups_guard_active` during an outage.
+They restart services and expect k3s to come up.
+
+To start k3s by hand before `ups-guard` does, run this on at least two RK1s,
+because etcd needs a majority:
+
+```bash
+sudo systemctl stop ups-guard
+sudo rm /var/lib/ups-guard/hold
+sudo systemctl start --no-block k3s
+```
+
+Then check that the nodes become `Ready`. Run `sudo systemctl start ups-guard`
+once mains is back, which also uncordons the Pi. Only uncordon it by hand if it
+has the annotation `ups-guard.home.arpa/cordoned`, and remove that as well. If
+you only remove the file, `ups-guard` starts k3s, but reboots the node again
+after another 30 minutes on battery.
+
 ## Flash an RK1
 
 Both RK1 tasks erase eMMC and NVMe. Pass the published image as

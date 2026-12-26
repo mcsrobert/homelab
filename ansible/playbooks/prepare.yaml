@@ -14,5 +14,8 @@
 - name: Configure RK1 NPU metrics
   ansible.builtin.import_playbook: ./rk1_npu_metrics.yaml
 
+- name: Configure the UPS guard
+  ansible.builtin.import_playbook: ./ups_guard.yaml
+
 - name: Configure kube-vip
   ansible.builtin.import_playbook: ./kube-vip.yaml
