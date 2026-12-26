@@ -20,7 +20,7 @@ WORKDIR /download
 
 RUN curl -fsSLo t3.tar.gz "https://github.com/pingdotgg/t3code/releases/download/${T3CODE_VERSION}/t3-${T3CODE_VERSION#v}-linux-arm64.tar.gz" \
     && echo "${T3CODE_SHA256}  t3.tar.gz" | sha256sum -c - \
-    && mkdir -p /opt/t3-code/bin /opt/t3-code/server \
+    && mkdir -p /opt/t3-code/bin /opt/t3-code/libexec /opt/t3-code/server \
     && tar -xzf t3.tar.gz -C /opt/t3-code/server --strip-components=1 --no-same-owner
 
 RUN curl -fsSLo mise "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-arm64" \
@@ -30,7 +30,7 @@ RUN curl -fsSLo mise "https://github.com/jdx/mise/releases/download/${MISE_VERSI
 RUN curl -fsSLo gh.tar.gz "https://github.com/cli/cli/releases/download/${GH_VERSION}/gh_${GH_VERSION#v}_linux_arm64.tar.gz" \
     && echo "${GH_SHA256}  gh.tar.gz" | sha256sum -c - \
     && tar -xzf gh.tar.gz --strip-components=2 --no-same-owner "gh_${GH_VERSION#v}_linux_arm64/bin/gh" \
-    && install -m 0755 gh /opt/t3-code/bin/gh
+    && install -m 0755 gh /opt/t3-code/libexec/gh
 
 COPY mise.toml /tmp/homelab/mise.toml
 RUN --mount=type=secret,id=github_token \
@@ -45,6 +45,7 @@ RUN --mount=type=secret,id=github_token \
     MISE_USE_VERSIONS_HOST=0 \
     MISE_DATA_DIR=/opt/t3-code/mise MISE_CACHE_DIR=/tmp/mise/cache MISE_STATE_DIR=/tmp/mise/state \
     /opt/t3-code/bin/mise install \
+    && printf '\n[settings.github]\ncredential_command = "/opt/t3-code/bin/github-token"\n' >> /etc/mise/config.toml \
     && rm -rf /opt/t3-code/mise/downloads /tmp/mise /tmp/tools.toml
 
 WORKDIR /opt/t3-code/npm
@@ -87,7 +88,7 @@ RUN apt-get update \
       /var/cache/debconf/*-old
 
 # Keep frequently updated tools in later layers to reduce unpacking after an update.
-COPY --from=build /opt/t3-code/bin/gh /opt/t3-code/bin/gh
+COPY --from=build /opt/t3-code/libexec/gh /opt/t3-code/libexec/gh
 COPY --from=build /etc/mise /etc/mise
 COPY --from=build /opt/t3-code/mise /opt/t3-code/mise
 COPY --from=build /opt/t3-code/server /opt/t3-code/server
@@ -96,6 +97,8 @@ COPY --from=build /opt/t3-code/npm/node_modules/@openai /opt/t3-code/npm/node_mo
 COPY --from=build /opt/t3-code/npm/node_modules/@anthropic-ai /opt/t3-code/npm/node_modules/@anthropic-ai
 COPY --chmod=0755 containers/t3-code/codex.sh /opt/t3-code/bin/codex
 COPY --chmod=0755 containers/t3-code/entrypoint.sh /opt/t3-code/entrypoint.sh
+COPY --chmod=0755 containers/t3-code/gh.sh /opt/t3-code/bin/gh
+COPY --chmod=0755 containers/t3-code/github-token.sh /opt/t3-code/bin/github-token
 COPY --chmod=0644 containers/t3-code/kubeconfig.yaml /opt/t3-code/kubeconfig.yaml
 COPY --chmod=0644 containers/t3-code/gitconfig /etc/gitconfig
 

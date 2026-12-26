@@ -56,9 +56,16 @@ Python, Ansible, SOPS and other tools outside the baseline are installed by
 ## Runtime defaults
 
 - [`gitconfig`](./gitconfig) lives at `/etc/gitconfig`. Its GitHub credential
-  helper reads `GH_TOKEN` at runtime, and both GitHub SSH URL forms are
+  helper gets its token from `github-token`, and both GitHub SSH URL forms are
   rewritten to HTTPS. Git user, repository and command configuration can
   customize these defaults.
+- [`github-token`](./github-token.sh) prints `GH_TOKEN` if set, otherwise the
+  content of `GITHUB_TOKEN_FILE` (default `/etc/github-token/token`). Git, mise
+  and the [`gh` wrapper](./gh.sh) call it each time, so a rotated token needs no
+  restart. `GH_TOKEN`, `GITHUB_TOKEN` (`gh` and mise) and `MISE_GITHUB_TOKEN`
+  override the file. T3 Code prefers an account saved by `gh auth login` or a
+  token saved in its settings. Mount the Secret as a directory: `subPath` mounts
+  do not update.
 - `MISE_TRUSTED_CONFIG_PATHS` trusts `/home/node/homelab` and
   `/home/node/.t3/worktrees/homelab`, including future homelab worktrees. Other
   locations retain mise's normal trust checks.
