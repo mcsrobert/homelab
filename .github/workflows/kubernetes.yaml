@@ -89,7 +89,7 @@ jobs:
         env:
           # The operator chart selects the deployed version without exposing it in the manifests.
           # renovate: datasource=docker depName=falcosecurity/falco
-          FALCO_VERSION: 0.44.1@sha256:d0cfe422d6ac0e0f20857798f46c7d7273210e1b064b22821e4e6e7f843cde6b
+          FALCO_VERSION: 0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e
         run: |
           args=()
           for file in "$RUNNER_TEMP"/rules/*.yml; do
