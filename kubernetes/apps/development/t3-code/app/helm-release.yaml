@@ -45,6 +45,8 @@ spec:
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
+          # The mounted token updates in place.
+          secrets.exclude.reloader.stakater.com/reload: &githubSecret t3-code-github
         serviceAccount:
           identifier: t3-code
         containers:
@@ -61,16 +63,6 @@ spec:
                   secretKeyRef:
                     name: t3-code-claude
                     key: CLAUDE_CODE_OAUTH_TOKEN
-              GH_TOKEN:
-                valueFrom:
-                  secretKeyRef:
-                    name: t3-code-github
-                    key: GH_TOKEN
-              MISE_GITHUB_TOKEN:
-                valueFrom:
-                  secretKeyRef:
-                    name: t3-code-github
-                    key: GH_TOKEN
               GIT_CONFIG_COUNT: "2"
               GIT_CONFIG_KEY_0: user.name
               GIT_CONFIG_VALUE_0: Maurice Robert
@@ -514,6 +506,18 @@ spec:
           t3-code:
             t3-code:
               - path: /home/node/.npm
+      github-token:
+        type: secret
+        name: *githubSecret
+        defaultMode: 288
+        items:
+          - key: token
+            path: token
+        advancedMounts:
+          t3-code:
+            t3-code:
+              - path: /etc/github-token
+                readOnly: true
       tailscale-state:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
