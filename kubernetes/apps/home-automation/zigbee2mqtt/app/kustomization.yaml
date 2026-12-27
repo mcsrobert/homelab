@@ -10,5 +10,8 @@ configMapGenerator:
   - name: zigbee2mqtt-external-converters
     files:
       - alab-co2-sensor.js=./resources/alab-co2-sensor.js
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
 generatorOptions:
   disableNameSuffixHash: true
