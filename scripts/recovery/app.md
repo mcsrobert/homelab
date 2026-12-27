@@ -85,7 +85,9 @@ The volumes of OpenBao and Habitica's database are not in Git. If their claim is
 missing, the StatefulSet creates an empty volume. So after restoring a backup of
 one of them, and before starting the app, create the PV and claim yourself.
 
-Restore the backup in step 4 under the new name from this table:
+Longhorn stores the claim with each backup, so
+`mise run recovery:inventory NAMESPACE/CLAIM` also finds the backups on a new
+cluster. Restore one as in step 4, under the new name from this table:
 
 | App | VOLUME | CLAIM | NAMESPACE |
 | --- | --- | --- | --- |
@@ -126,8 +128,7 @@ spec:
 ```
 
 Check that the size still matches the volume. Continue only once the claim is
-Bound to that volume. Then save a new
-[offline inventory](inventory.md#offline-access), because the name changed.
+Bound to that volume.
 
 ## Habitica
 
