@@ -90,6 +90,13 @@ spec:
         volumeName: *dataVolume
         globalMounts:
           - path: /app/data
+      external-converters:
+        type: configMap
+        name: zigbee2mqtt-external-converters
+        globalMounts:
+          - path: /app/data/external_converters/alab-co2-sensor.js
+            subPath: alab-co2-sensor.js
+            readOnly: true
     service:
       zigbee2mqtt:
         ports:

@@ -6,3 +6,9 @@ resources:
   - ./external-secret.yaml
   - ./helm-release.yaml
   - ./persistent-volume.yaml
+configMapGenerator:
+  - name: zigbee2mqtt-external-converters
+    files:
+      - alab-co2-sensor.js=./resources/alab-co2-sensor.js
+generatorOptions:
+  disableNameSuffixHash: true
