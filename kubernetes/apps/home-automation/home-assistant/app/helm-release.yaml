@@ -112,7 +112,7 @@ spec:
                 cpu: 100m
                 memory: 500Mi
               limits:
-                memory: 1Gi
+                memory: 1536Mi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
