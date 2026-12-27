@@ -59,7 +59,7 @@ so confirm that everything released is healthy before the next stage.
    `longhorn-jobs` on hold until the end, so nothing is written to the old
    backups. Confirm that the backup target is available, the expected backup IDs
    exist and cert-manager is ready.
-3. Restore the OpenBao volume and [create its PV and
+3. [Find the OpenBao backup by its claim, restore it and create the PV and
    claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
    releasing OpenBao, or it starts with an empty volume.
 4. Make the changes in Git from [step 4 of the OpenBao section](app.md#openbao).
@@ -105,9 +105,8 @@ Then restore production:
 ## 6. Restore the remaining apps
 
 1. Restore each volume before releasing its app. Under the original name, the
-   PVs in Git bind unchanged. For Habitica's database, find the backup by the
-   volume name in the offline inventory and
-   [create its PV and claim](app.md#volumes-with-a-generated-name).
+   PVs in Git bind unchanged. For Habitica's database, [find the backup by
+   its claim and create the PV and claim](app.md#volumes-with-a-generated-name).
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
 3. Check login, media access, integrations and monitoring.
