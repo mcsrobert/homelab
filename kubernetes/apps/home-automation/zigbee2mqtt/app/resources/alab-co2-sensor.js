@@ -15,8 +15,10 @@ const definition = {
             valueStep: 1,
             cluster: 'msCO2',
             label: 'CO2',
-            attribute: 'measuredValue',
-            reporting: { min: '10_SECONDS', max: '1_HOUR', change: 50 },
+            // Alab-CO2-1.0/1.1 reports raw uint16 ppm on 0x0000 instead of ZCL singlePrec (0x39);
+            // passing 'measuredValue' makes configReport send 0x39 and fail with INVALID_DATA_TYPE.
+            attribute: { ID: 0x0000, type: 0x21 },
+            reporting: { min: '10_SECONDS', max: '5_MINUTES', change: 10 },
             description: 'Measured value',
             unit: 'ppm',
             scale: 1,
@@ -44,7 +46,7 @@ const definition = {
             valueOff: ['Disabled', 0],
             cluster: "msCO2",
             attribute: { ID: 0x1002, type: 0x21 },
-            description: 'Perform background calibration. For best results, the device should be placed in fresh air for 3-5 minutes.',
+            description: 'Automatic Baseline Correction (ABC). Recalibrates periodically to the minimum observed CO2 level.',
         }),
         numeric({
             name: "abc_period",
@@ -53,7 +55,7 @@ const definition = {
             valueStep: 1,
             cluster: "msCO2",
             attribute: { ID: 0x1003, type: 0x21 },
-            description: 'Perform background calibration. For best results, the device should be placed in fresh air for 3-5 minutes.',
+            description: 'Automatic Baseline Correction period (default 7 days).',
         }),
         numeric({
             name: "altitude",
