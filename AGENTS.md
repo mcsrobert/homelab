@@ -279,6 +279,9 @@ Kustomizations as a comment.
   report the findings and your fixes.
 - Start further rounds only if the user asks. Tell them if later edits change
   behavior or meaning.
+- The T3 Code pod uses a GitHub App. It cannot merge a PR here without the
+  owner's approval, nor push changes to `.github/workflows/` in any repository.
+  Leave both to the user.
 
 ## Troubleshooting
 
