@@ -32,7 +32,7 @@
       addLabels: ['renovate/skip-soak'],
     },
     {
-      description: 'Review my releases from repositories that do not require an approval',
+      description: 'Do not auto-merge releases from my other repositories, where changes can land without my approval',
       matchPackageNames: [
         'ghcr.io/mcsrobert/charts/openbao-rotation-reminders',
         'ghcr.io/mcsrobert/ha-git-sync',
