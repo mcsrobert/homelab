@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/policies.kyverno.io/deletingpolicy_v1.json
+apiVersion: policies.kyverno.io/v1
+kind: DeletingPolicy
+metadata:
+  name: delete-shutdown-pods
+  annotations:
+    policies.kyverno.io/title: Delete pods stopped by a node shutdown
+    policies.kyverno.io/description: >-
+      Deletes the failed and completed Deployment pods that a graceful node
+      shutdown leaves behind. Evicted and crashed pods stay. Kyverno's
+      resourceFilters exclude kube-system and kyverno.
+spec:
+  schedule: "0 * * * *"
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["*"]
+  conditions:
+    # Kyverno deletes by name, which could hit the replacement of a StatefulSet's pod.
+    - name: name-is-never-reused
+      expression: >-
+        object.metadata.?ownerReferences.orValue([]).exists(o, o.kind == "ReplicaSet")
+    - name: stopped-by-node-shutdown
+      expression: >-
+        object.?status.?phase.orValue("") in ["Failed", "Succeeded"] &&
+        object.?status.?conditions.orValue([]).exists(c,
+          c.type == "DisruptionTarget" &&
+          c.status == "True" &&
+          c.?message.orValue("").contains("node shutdown")
+        )
