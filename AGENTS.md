@@ -19,6 +19,9 @@ was chosen.
   content, or the values behind an `ExternalSecret`.
 - Do not bump image, chart or GitHub Action versions by hand unless asked.
   Renovate manages them.
+- Start a new dependency on its latest stable release, looked up upstream
+  rather than recalled from memory. If something requires an older one, say
+  why in the PR.
 - Keep related things close together when the tooling allows it, rather
   than in a central file that lists them by path. An app's alerts,
   NetworkPolicies and Falco exceptions live in its directory. A version pin
