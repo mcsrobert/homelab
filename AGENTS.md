@@ -270,14 +270,14 @@ Kustomizations as a comment.
   pre-existing failures to the user, or fix them in a separate PR, rather
   than in this one.
 - Get the PR reviewed by Opus, Neon or Astra: one round for trivial or
-  docs-only PRs, otherwise at least two, each by a different model. Match the
-  reasoning effort to the PR's size and scope, and address each round's
-  findings before starting the next.
-- After a clean review, only edits that change behavior or meaning need
-  another round.
-- If the last required round comes back clean, mark the PR ready for review.
+  docs-only PRs, otherwise two, each by a different model. Match the reasoning
+  effort to the PR's size and scope, and address each round's findings before
+  starting the next.
+- If the last of these rounds comes back clean, mark the PR ready for review.
   Otherwise, leave it as a draft and tell the user what the reviews found and
   what you did about it.
+- Do not start more rounds than that unless the user asks. If later edits
+  change behavior or meaning, tell the user and let them decide.
 
 ## Troubleshooting
 
