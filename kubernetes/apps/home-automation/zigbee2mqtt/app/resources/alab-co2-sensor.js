@@ -67,6 +67,9 @@ const definition = {
             attribute: {ID: 0x1001, type: 0x21},
             description: 'Calibrate baseline to 400 ppm after 3–5 minutes in fresh outdoor air.',
         }),
+        // 0x1002 can read 0 (Disabled) while automatic baseline correction appears active: some
+        // sensors reading 0 still step from below 400 ppm back to ~400 ppm within a minute.
+        // 'Disabled' alone does not prove ABC is off; check CO2 history before toggling it.
         binary({
             name: 'abc',
             label: 'ABC',
