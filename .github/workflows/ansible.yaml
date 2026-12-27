@@ -44,6 +44,8 @@ jobs:
         env:
           # Syntax checks do not need decrypted cluster credentials.
           ANSIBLE_VARS_ENABLED: host_group_vars
+          # Fails on a dependency that requirements.yml does not list.
+          ANSIBLE_GALAXY_SERVER: http://127.0.0.1:9
         with:
           working_directory: ansible
 

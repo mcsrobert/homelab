@@ -26,7 +26,7 @@
       addLabels: ['renovate/container']
     },
     {
-      matchDatasources: ['galaxy', 'galaxy-collection'],
+      matchFileNames: ['ansible/requirements.yml'],
       addLabels: ['renovate/ansible']
     },
     {
