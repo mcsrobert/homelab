@@ -34,7 +34,7 @@ spec:
               TZ: ${TIME_ZONE}
               SIGNUPS_ALLOWED: false
               SMTP_HOST: maddy
-              SMTP_PORT: 2525
+              SMTP_PORT: &smtpPort 2525
               SMTP_SECURITY: "off"
               SMTP_FROM_NAME: Vaultwarden
               SMTP_FROM: noreply@mail.${CLUSTER_DOMAIN}
@@ -125,6 +125,7 @@ spec:
         controller: vaultwarden
         policyTypes:
           - Ingress
+          - Egress
         rules:
           ingress:
             - from:
@@ -136,4 +137,45 @@ spec:
                       app.kubernetes.io/name: traefik
               ports:
                 - port: *port
+                  protocol: TCP
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: maddy
+              ports:
+                - port: *smtpPort
+                  protocol: TCP
+            - to:
+                - ipBlock:
+                    cidr: 0.0.0.0/0
+                    except:
+                      - 10.0.0.0/8
+                      - 100.64.0.0/10
+                      - 169.254.0.0/16
+                      - 172.16.0.0/12
+                      - 192.168.0.0/16
+                - ipBlock:
+                    cidr: 2000::/3
+                    except:
+                      - 2001::/32
+                      - 2001:db8::/32
+                      - 2002::/16
+                      - ${ISP_CIDRv6}
+              ports:
+                - port: 80
+                  protocol: TCP
+                - port: 443
                   protocol: TCP
