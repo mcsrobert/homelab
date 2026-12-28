@@ -345,6 +345,60 @@ spec:
           enabled: false
         kubernetes-system-controller-manager:
           enabled: false
+        alertmanager.rules:
+          rules:
+            # Single-replica Alertmanager runs with --cluster.listen-address= (clustering disabled).
+            AlertmanagerMembersInconsistent:
+              enabled: false
+            AlertmanagerClusterFailedPeers:
+              enabled: false
+            AlertmanagerConfigInconsistent:
+              enabled: false
+            # Upstream treats every integration as critical, so the warning variant's integration!~".*" never matches.
+            'AlertmanagerClusterFailedToSendAlerts{severity="warning"}':
+              enabled: false
+        kube-state-metrics:
+          rules:
+            # Single unsharded replica; sharding metrics are constant.
+            KubeStateMetricsShardingMismatch:
+              enabled: false
+            KubeStateMetricsShardsMissing:
+              enabled: false
+        kubernetes-system-kubelet:
+          rules:
+            # k3s manages node certificates internally and does not expose kubelet certificate manager metrics.
+            KubeletClientCertificateExpiration:
+              enabled: false
+            KubeletServerCertificateExpiration:
+              enabled: false
+            KubeletClientCertificateRenewalErrors:
+              enabled: false
+            KubeletServerCertificateRenewalErrors:
+              enabled: false
+        node-exporter:
+          rules:
+            # Nodes have no mdadm RAID arrays, no Linux network bonding and no --collector.systemd.
+            NodeRAIDDegraded:
+              enabled: false
+            NodeRAIDDiskFailure:
+              enabled: false
+            NodeBondingDegraded:
+              enabled: false
+            NodeSystemdServiceFailed:
+              enabled: false
+            NodeSystemdServiceCrashlooping:
+              enabled: false
+        vmagent:
+          rules:
+            # Series limits and stream aggregation are not configured on vmagent.
+            SeriesLimitHourReached:
+              enabled: false
+            SeriesLimitDayReached:
+              enabled: false
+            StreamAggrFlushTimeout:
+              enabled: false
+            StreamAggrDedupFlushTimeout:
+              enabled: false
         etcd:
           enabled: true
           rules:
