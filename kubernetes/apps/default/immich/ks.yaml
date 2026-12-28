@@ -72,19 +72,3 @@ spec:
     - kind: StatefulSet
       name: *name
       namespace: *namespace
----
-# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/kustomization-kustomize-v1.json
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: immich-rocket-test
-  namespace: flux-system
-spec:
-  path: /kubernetes/apps/default/immich/rocket-test
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  targetNamespace: default
-  prune: true
-  interval: 30m
-  timeout: 5m
