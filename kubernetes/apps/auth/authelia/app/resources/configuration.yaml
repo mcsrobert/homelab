@@ -60,10 +60,12 @@ identity_providers:
       user:
         default_policy: deny
         rules:
+          - policy: two_factor
+            subject:
+              - group:id_admin
           - policy: one_factor
             subject:
               - group:id_user
-              - group:id_admin
     clients:
       - client_id: flux-web
         client_name: Flux
@@ -223,7 +225,7 @@ identity_providers:
           - authorization_code
         access_token_signed_response_alg: none
         userinfo_signed_response_alg: none
-        token_endpoint_auth_method: client_secret_post
+        token_endpoint_auth_method: client_secret_basic
     claims_policies:
       immich:
         custom_claims:
