@@ -21,3 +21,81 @@ spec:
               {{ $value }} blocks have failed their last resync attempt for over an hour. This
               should return to zero quickly; persistent errors point to data loss or a failing
               disk.
+        - alert: GarageClusterUnhealthy
+          expr: |
+            min by (namespace, job) (cluster_healthy{job="garage"}) == 0
+            or
+            min by (namespace, job) (cluster_storage_nodes_ok{job="garage"})
+              < max by (namespace, job) (cluster_storage_nodes{job="garage"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Garage cluster is unhealthy
+            description: >-
+              Garage has reported an unhealthy cluster or fewer healthy storage nodes than
+              configured for over 5 minutes. S3 backups and object storage may fail; check the
+              Garage pod logs and cluster status.
+        - alert: GarageDataDiskSpaceLow
+          expr: |
+            min by (namespace, job, volume) (
+              garage_local_disk_avail{job="garage", volume="data"}
+              / (garage_local_disk_total{job="garage", volume="data"} > 0)
+            ) < 0.15
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Garage data volume is low on disk space
+            description: >-
+              Garage data volume (NAS /volume1) has {{ $value | humanizePercentage }} free space
+              remaining (below 15%). Check S3 usage, retention policies and NAS storage capacity.
+        - alert: GarageDataDiskSpaceLow
+          expr: |
+            min by (namespace, job, volume) (
+              garage_local_disk_avail{job="garage", volume="data"}
+              / (garage_local_disk_total{job="garage", volume="data"} > 0)
+            ) < 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Garage data volume is critically low on disk space
+            description: >-
+              Garage data volume (NAS /volume1) has {{ $value | humanizePercentage }} free space
+              remaining (below 5%). Writes and backups will fail once it fills; free space or
+              expand NAS storage capacity.
+        - alert: GarageMetadataDiskSpaceLow
+          expr: |
+            min by (namespace, job, volume) (
+              garage_local_disk_avail{job="garage", volume="metadata"}
+              / (garage_local_disk_total{job="garage", volume="metadata"} > 0)
+            ) < 0.15
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Garage metadata volume is low on disk space
+            description: >-
+              Garage metadata volume (Longhorn PVC) has {{ $value | humanizePercentage }} free
+              space remaining (below 15%). Check Garage metadata usage and PVC capacity.
+        - alert: GarageMetadataDiskSpaceLow
+          expr: |
+            min by (namespace, job, volume) (
+              garage_local_disk_avail{job="garage", volume="metadata"}
+              / (garage_local_disk_total{job="garage", volume="metadata"} > 0)
+            ) < 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Garage metadata volume is critically low on disk space
+            description: >-
+              Garage metadata volume (Longhorn PVC) has {{ $value | humanizePercentage }} free
+              space remaining (below 5%). Writes and backups will fail once it fills; expand the
+              Garage metadata PVC.
