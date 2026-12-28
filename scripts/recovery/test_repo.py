@@ -29,6 +29,7 @@ class SourcesTest(unittest.TestCase):
 
     def test_immich_database(self):
         self.assertTrue((repo.component("immich", "cnpg") / "cluster.yaml").is_file())
+        self.assertEqual(repo.namespace("immich", "cnpg"), "default")
 
 
 class HelpersTest(unittest.TestCase):
@@ -92,6 +93,32 @@ class HelpersTest(unittest.TestCase):
                     repo.component("garage")
                 with self.assertRaisesRegex(SystemExit, "found 0"):
                     repo.component("missing")
+
+    def test_namespace_selects_component(self):
+        with tempfile.TemporaryDirectory() as root:
+            apps = Path(root)
+            (apps / "ns/demo/app").mkdir(parents=True)
+            (apps / "ns/demo/cnpg").mkdir(parents=True)
+            (apps / "ns/demo/ks.yaml").write_text(
+                "apiVersion: kustomize.toolkit.fluxcd.io/v1\n"
+                "kind: Kustomization\n"
+                "metadata:\n"
+                "  name: demo\n"
+                "spec:\n"
+                "  path: /kubernetes/apps/ns/demo/app\n"
+                "  targetNamespace: app-ns\n"
+                "---\n"
+                "apiVersion: kustomize.toolkit.fluxcd.io/v1\n"
+                "kind: Kustomization\n"
+                "metadata:\n"
+                "  name: demo-cnpg\n"
+                "spec:\n"
+                "  path: /kubernetes/apps/ns/demo/cnpg\n"
+                "  targetNamespace: db-ns\n"
+            )
+            with mock.patch.object(repo, "APPS", apps):
+                self.assertEqual(repo.namespace("demo"), "app-ns")
+                self.assertEqual(repo.namespace("demo", "cnpg"), "db-ns")
 
 
 if __name__ == "__main__":

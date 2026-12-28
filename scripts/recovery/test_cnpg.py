@@ -2,6 +2,7 @@ import io
 import re
 from contextlib import redirect_stderr
 import runpy
+import subprocess
 import tempfile
 import shutil
 import unittest
@@ -92,6 +93,158 @@ class DatabaseTest(unittest.TestCase):
         ):
             with self.subTest(value=value), self.assertRaises(SystemExit):
                 task["recovery_target"]("20261218T000000", value)
+        for bad_completed in ("not-a-time", "2026-12-28T00:00:34", ""):
+            with self.subTest(completed_at=bad_completed), self.assertRaisesRegex(
+                SystemExit, "Invalid backup completion timestamp"
+            ):
+                task["recovery_target"](
+                    "20261228T000000", "2026-12-28T00:01:00Z", completed_at=bad_completed
+                )
+
+    def test_target_time_against_backup_completion(self):
+        backup = "20261228T000000"
+        completed = "2026-12-28T00:00:34Z"
+        for value in ("2026-12-28T00:00:00Z", "2026-12-28T00:00:10Z", "2026-12-28T00:00:34Z"):
+            with self.subTest(rejected=value), self.assertRaisesRegex(
+                SystemExit, re.escape(completed)
+            ):
+                task["recovery_target"](backup, value, completed_at=completed)
+        for value in ("2026-12-28T00:00:35Z", "2026-12-28T00:15:00Z"):
+            with self.subTest(accepted=value), redirect_stderr(io.StringIO()) as stderr:
+                target = task["recovery_target"](backup, value, completed_at=completed)
+            self.assertEqual(target, {"backupID": backup, "targetTime": value})
+            self.assertEqual(stderr.getvalue(), "")
+        with self.assertRaisesRegex(SystemExit, "00:00:34\\.500000Z"):
+            task["recovery_target"](
+                backup, "2026-12-28T00:00:34Z", completed_at="2026-12-28T00:00:34.500000Z"
+            )
+        self.assertEqual(
+            task["recovery_target"](
+                backup, "2026-12-28T00:00:35Z", completed_at="2026-12-28T00:00:34.500000Z"
+            ),
+            {"backupID": backup, "targetTime": "2026-12-28T00:00:35Z"},
+        )
+        with self.assertRaisesRegex(SystemExit, "01:00:34\\+01:00"):
+            task["recovery_target"](
+                backup, "2026-12-28T00:00:34Z", completed_at="2026-12-28T01:00:34+01:00"
+            )
+
+    def test_render_target_time_uses_backup_cr(self):
+        backup = "20261228T000000"
+        self.resources["backups.postgresql.cnpg.io"] = {
+            "items": [
+                {
+                    "spec": {"cluster": {"name": "other-cnpg"}},
+                    "status": {
+                        "backupId": backup,
+                        "phase": "completed",
+                        "stoppedAt": "2026-12-28T00:05:00Z",
+                    },
+                },
+                {
+                    "spec": {"cluster": {"name": "immich-cnpg"}},
+                    "status": {
+                        "backupId": backup,
+                        "phase": "completed",
+                        "startedAt": "2026-12-28T00:00:01Z",
+                        "stoppedAt": "2026-12-28T00:00:34Z",
+                    },
+                },
+            ]
+        }
+        calls = []
+
+        def get(kind, *args):
+            calls.append((kind, args))
+            return self.resources.get(kind)
+
+        for store in ("production", "drill"):
+            with self.subTest(store=store, case="between_start_and_completion"):
+                with self.assertRaisesRegex(SystemExit, "completed \\(2026-12-28T00:00:34Z\\)"):
+                    render(
+                        self.source, backup, get,
+                        store_source=store, target_time="2026-12-28T00:00:10Z",
+                    )
+            with self.subTest(store=store, case="after_completion"):
+                with redirect_stderr(io.StringIO()) as stderr:
+                    plan = render(
+                        self.source, backup, get,
+                        store_source=store, target_time="2026-12-28T00:00:35Z",
+                    )
+                cluster = next(obj for obj in plan["items"] if obj["kind"] == "Cluster")
+                self.assertEqual(
+                    cluster["spec"]["bootstrap"]["recovery"]["recoveryTarget"],
+                    {"backupID": backup, "targetTime": "2026-12-28T00:00:35Z"},
+                )
+                self.assertNotIn("Warning:", stderr.getvalue())
+                self.assertIn("(completed 2026-12-28T00:00:34Z)", stderr.getvalue())
+        self.assertIn(("backups.postgresql.cnpg.io", ("-n", "default")), calls)
+
+        calls.clear()
+        with self.assertRaisesRegex(SystemExit, "Expected a UTC target time"):
+            render(self.source, backup, get, store_source="production", target_time="bad")
+        self.assertEqual(calls, [])
+
+    def test_target_time_fallback_without_backup_cr(self):
+        backup = "20261228T000000"
+        for label, getter in [
+            ("empty_list", lambda kind, *args: {"items": []} if kind == "backups.postgresql.cnpg.io" else self.resources.get(kind)),
+            (
+                "missing_stopped_at",
+                lambda kind, *args: {
+                    "items": [{"spec": {"cluster": {"name": "immich-cnpg"}}, "status": {"backupId": backup, "phase": "completed"}}]
+                } if kind == "backups.postgresql.cnpg.io" else self.resources.get(kind),
+            ),
+            ("missing_response", lambda kind, *args: self.resources.get(kind)),
+            (
+                "kubectl_error",
+                lambda kind, *args: (_ for _ in ()).throw(subprocess.CalledProcessError(1, "kubectl"))
+                if kind == "backups.postgresql.cnpg.io"
+                else self.resources.get(kind),
+            ),
+        ]:
+            with self.subTest(case=label), redirect_stderr(io.StringIO()) as stderr:
+                plan = render(
+                    self.source, backup, getter,
+                    store_source="drill", target_time="2026-12-28T00:00:10Z",
+                )
+            cluster = next(obj for obj in plan["items"] if obj["kind"] == "Cluster")
+            self.assertEqual(
+                cluster["spec"]["bootstrap"]["recovery"]["recoveryTarget"],
+                {"backupID": backup, "targetTime": "2026-12-28T00:00:10Z"},
+            )
+            self.assertIn("completion time for backup 20261228T000000 not found", stderr.getvalue())
+
+    def test_unreachable_api_exits_cleanly(self):
+        def offline(kind, *args):
+            raise subprocess.CalledProcessError(1, ["kubectl", "get", kind])
+
+        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(
+            SystemExit, "Could not query storageclass from Kubernetes API"
+        ):
+            render(
+                self.source, "20261228T000000", offline,
+                store_source="drill", target_time="2026-12-28T00:00:10Z",
+            )
+
+    def test_target_time_rejects_incomplete_backup_cr(self):
+        backup = "20261228T000000"
+        for phase in ("running", "failed"):
+            self.resources["backups.postgresql.cnpg.io"] = {
+                "items": [
+                    {
+                        "spec": {"cluster": {"name": "immich-cnpg"}},
+                        "status": {"backupId": backup, "phase": phase},
+                    }
+                ]
+            }
+            with self.subTest(phase=phase), self.assertRaisesRegex(
+                SystemExit, f"not completed \\(phase: {phase}\\)"
+            ):
+                render(
+                    self.source, backup, lambda kind, *args: self.resources.get(kind),
+                    store_source="production", target_time="2026-12-28T00:15:00Z",
+                )
 
     def test_invalid_arguments(self):
         for args, message in [
