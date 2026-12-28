@@ -61,11 +61,12 @@ kind: NetworkPolicy
 metadata:
   name: renovate-operator-jobs-egress
 spec:
-  policyTypes: ['Egress']
+  policyTypes: ['Ingress', 'Egress']
   podSelector:
     matchExpressions:
       - key: renovate-operator.mogenius.com/renovatejob
         operator: Exists
+  ingress: []
   egress:
     - to:
         - namespaceSelector:
