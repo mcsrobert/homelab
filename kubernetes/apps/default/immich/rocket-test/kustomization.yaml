@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./job.yaml
+  - ./network-policy.yaml
+configMapGenerator:
+  - name: immich-rocket-test
+    files:
+      - ./resources/benchmark.py
+      - ./resources/convert.py
+      - ./resources/downloads.txt
+      - ./resources/prepare.sh
+      - ./resources/requirements.txt
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
