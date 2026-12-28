@@ -26,6 +26,14 @@
       automerge: false,
     },
     {
+      description: 'Review Ansible host configuration updates manually, since playbooks are not applied by Flux',
+      matchFileNames: [
+        'ansible/playbooks/**',
+        'ansible/inventory/**',
+      ],
+      automerge: false,
+    },
+    {
       description: 'Merge my own images without a soak',
       matchPackageNames: ['ghcr.io/mcsrobert/**'],
       schedule: ['at any time'],
