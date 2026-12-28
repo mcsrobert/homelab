@@ -7,11 +7,6 @@ metadata:
 spec:
   appID: "6420426"
   installID: "198187055"
-  repositories:
-    - ha-git-sync
-    - home-assistant-config
-    - homelab
-    - openbao-rotation-reminders
   permissions:
     actions: read
     checks: read
