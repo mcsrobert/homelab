@@ -90,9 +90,9 @@ def backup_target():
     return {"url": url, "server": parts.hostname, "path": parts.path}
 
 
-def namespace(app):
+def namespace(app, name="app"):
     for ks in manifests(component(app, None) / "ks.yaml", "Kustomization"):
-        if ks["spec"]["path"].endswith(f"/{app}/app"):
+        if ks["spec"]["path"].endswith(f"/{app}/{name}"):
             return ks["spec"]["targetNamespace"]
     raise SystemExit(f"No {app} Kustomization")
 

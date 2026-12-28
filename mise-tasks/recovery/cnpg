@@ -4,11 +4,12 @@
 # ///
 # MISE description="Render an isolated restore of an app's CNPG Cluster for a Barman backup ID"
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import ipaddress
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 import yaml
@@ -46,36 +47,108 @@ def api_rules(slices):
     return rules
 
 
-def recovery_target(backup, target_time, immediate=False):
+def parse_backup_id(backup):
     try:
         start = datetime.strptime(backup, "%Y%m%dT%H%M%S")
     except ValueError:
         raise SystemExit("Invalid backup timestamp")
     if start.strftime("%Y%m%dT%H%M%S") != backup:
         raise SystemExit("Expected YYYYMMDDTHHMMSS")
+    return start.replace(tzinfo=timezone.utc)
+
+
+def parse_target_time(target_time):
+    try:
+        stop = datetime.strptime(target_time, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
+    if stop.strftime("%Y-%m-%dT%H:%M:%SZ") != target_time:
+        raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
+    return stop.replace(tzinfo=timezone.utc)
+
+
+def parse_rfc3339(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return stamp.astimezone(timezone.utc)
+
+
+def query_required(get, kind, *args):
+    try:
+        return get(kind, *args)
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            f"Could not query {kind} from Kubernetes API (is the cluster reachable?): {exc}"
+        ) from None
+
+
+def backup_completed_at(get, namespace, cluster_name, backup_id):
+    try:
+        records = get("backups.postgresql.cnpg.io", "-n", namespace)
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"Warning: could not query CNPG Backups in {namespace}: {exc}",
+            file=sys.stderr,
+        )
+        return None
+    if not records:
+        return None
+    matching = [
+        item.get("status", {})
+        for item in records.get("items", [])
+        if item.get("spec", {}).get("cluster", {}).get("name") == cluster_name
+        and item.get("status", {}).get("backupId") == backup_id
+    ]
+    if not matching:
+        return None
+    completed = [status for status in matching if status.get("phase") == "completed"]
+    if not completed:
+        phases = ", ".join(sorted({status.get("phase") or "unknown" for status in matching}))
+        raise SystemExit(f"Backup {backup_id} is not completed (phase: {phases})")
+    stops = [
+        (stamp, status["stoppedAt"])
+        for status in completed
+        if status.get("stoppedAt") and (stamp := parse_rfc3339(status["stoppedAt"])) is not None
+    ]
+    if not stops:
+        return None
+    return max(stops, key=lambda pair: pair[0])[1]
+
+
+def recovery_target(backup, target_time, immediate=False, completed_at=None):
+    start = parse_backup_id(backup)
     target = {"backupID": backup}
     if immediate:
         if target_time is not None:
             raise SystemExit("Choose a target time or the end of the base backup, not both")
         target["targetImmediate"] = True
     if target_time is not None:
-        try:
-            stop = datetime.strptime(target_time, "%Y-%m-%dT%H:%M:%SZ")
-        except ValueError:
-            raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
-        if stop.isoformat() + "Z" != target_time:
-            raise SystemExit("Expected a UTC target time YYYY-MM-DDTHH:MM:SSZ")
+        stop = parse_target_time(target_time)
+        if completed_at is not None:
+            completed = parse_rfc3339(completed_at)
+            if completed is None:
+                raise SystemExit("Invalid backup completion timestamp")
+            if stop <= completed:
+                raise SystemExit(
+                    f"Expected a UTC target after the base backup completed ({completed_at})"
+                )
         if stop <= start:
             raise SystemExit("Expected a UTC target after the base backup started")
+        if completed_at is None:
+            print(
+                f"Warning: completion time for backup {backup} not found; "
+                "verified --target-time only against backup start time",
+                file=sys.stderr,
+            )
         target["targetTime"] = target_time
     return target
 
 
 def render(source, backup, get, *, store_source="drill", target_time=None, immediate=False):
-    target = recovery_target(backup, target_time, immediate)
-    stop = "end of base backup" if immediate else target_time or "available WAL"
-    print(f"Base backup: {backup}, replay through: {stop}", file=sys.stderr)
-
     def load(name, kind):
         path = source / f"{name}.yaml"
         objs = repo.manifests(path, kind) if path.exists() else []
@@ -89,6 +162,20 @@ def render(source, backup, get, *, store_source="drill", target_time=None, immed
         return items[0]
 
     cluster = one(load("cluster", "Cluster"), "Cluster", "cluster.yaml")
+    completed_at = None
+    if target_time is not None and not immediate:
+        parse_backup_id(backup)
+        parse_target_time(target_time)
+        completed_at = backup_completed_at(
+            get,
+            repo.namespace(source.parent.name, "cnpg"),
+            cluster["metadata"]["name"],
+            backup,
+        )
+    target = recovery_target(backup, target_time, immediate, completed_at=completed_at)
+    stop = "end of base backup" if immediate else target_time or "available WAL"
+    completed_note = f" (completed {completed_at})" if completed_at else ""
+    print(f"Base backup: {backup}{completed_note}, replay through: {stop}", file=sys.stderr)
     spec = cluster["spec"]
     storage = spec["storage"]["storageClass"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", storage):
@@ -125,14 +212,14 @@ def render(source, backup, get, *, store_source="drill", target_time=None, immed
         f"PostgreSQL: {spec['imageName']}, storage: {storage}, archive: {server}",
         file=sys.stderr,
     )
-    if not get("storageclass", storage, "--ignore-not-found"):
+    if not query_required(get, "storageclass", storage, "--ignore-not-found"):
         raise SystemExit("Missing storage class")
-    endpoints = get(
-        "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes"
+    endpoints = query_required(
+        get, "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes"
     )
     namespace = []
     if store_source == "production":
-        if get("namespace", "recovery", "--ignore-not-found"):
+        if query_required(get, "namespace", "recovery", "--ignore-not-found"):
             raise SystemExit("Use a fresh recovery namespace")
         namespace = [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "recovery"}}]
     for kind, name in [
@@ -141,9 +228,9 @@ def render(source, backup, get, *, store_source="drill", target_time=None, immed
         *(("externalsecrets.external-secrets.io", obj["metadata"]["name"]) for obj in secrets),
         *(("databases.postgresql.cnpg.io", obj["metadata"]["name"]) for obj in databases),
     ]:
-        if get(kind, name, "-n", "recovery", "--ignore-not-found"):
+        if query_required(get, kind, name, "-n", "recovery", "--ignore-not-found"):
             raise SystemExit(f"Existing recovery resource: {name}")
-    claims = get("pvc", "-n", "recovery")
+    claims = query_required(get, "pvc", "-n", "recovery")
     if any(
         item["metadata"]["name"].startswith(f"{DRILL}-") for item in claims["items"]
     ):
