@@ -12,6 +12,9 @@ spec:
   values:
     annotations:
       reloader.stakater.com/auto: "true"
+    securityContext:
+      seccompProfile:
+        type: RuntimeDefault
     # The chart's ClusterRole grants cluster-wide secret reads; cluster-role.yaml limits it to ConfigMaps.
     rbac:
       create: false
@@ -123,6 +126,7 @@ spec:
             editable: false
             options:
               path: /var/lib/grafana/dashboards/storage
+    defaultCurlOptions: "-sSf"
     dashboards:
       default:
         cert-manager:
@@ -194,6 +198,9 @@ spec:
         searchNamespace: ALL
         label: grafana_dashboard
         folderAnnotation: grafana_folder
+        ignoreAlreadyProcessed: true
+        watchServerTimeout: 600
+        watchClientTimeout: 660
         provider:
           disableDelete: true
           foldersFromFilesStructure: true
@@ -204,6 +211,6 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 64Mi
-        limits:
           memory: 128Mi
+        limits:
+          memory: 256Mi
