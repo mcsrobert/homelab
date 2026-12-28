@@ -496,7 +496,7 @@ spec:
               - path: /home/node
       tmp:
         type: emptyDir
-        sizeLimit: 5Gi
+        sizeLimit: 20Gi
         advancedMounts:
           t3-code:
             t3-code:
