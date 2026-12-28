@@ -432,10 +432,10 @@ spec:
               verbs: *readOnly
             - apiGroups:
                 - postgresql.cnpg.io
+              # clusters omitted: schema accepts inline replica.promotionToken, env and SQL.
               resources:
                 - backups
                 - clusterimagecatalogs
-                - clusters
                 - databaseroles
                 - databases
                 - failoverquorums
@@ -447,8 +447,8 @@ spec:
               verbs: *readOnly
             - apiGroups:
                 - renovate-operator.mogenius.com
+              # renovatejobs omitted: extraEnv accepts plain values.
               resources:
-                - renovatejobs
                 - renovateprojects
               verbs: *readOnly
             - apiGroups:
