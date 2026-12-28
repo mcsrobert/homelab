@@ -1,0 +1,52 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: victoria-logs
+spec:
+  groups:
+    - name: victoria-logs
+      rules:
+        - alert: VictoriaLogsDown
+          expr: absent(up{job="victoria-logs-server", namespace="observability"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              VictoriaLogs is not being scraped
+            description: >-
+              No victoria-logs-server target in observability has been up for 5 minutes. Log
+              ingestion and querying may be unavailable; collectors queue logs locally until it
+              returns.
+        - alert: VictoriaLogsCollectorRemoteWriteErrors
+          expr: |
+            sum by (pod) (
+              increase(vlagent_remotewrite_errors_total{job="observability/victoria-logs-collector", namespace="observability"}[5m])
+            ) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              VictoriaLogs collector {{ $labels.pod }} fails to ship logs
+            description: >-
+              Collector pod {{ $labels.pod }} recorded {{ $value | humanize }} remote-write
+              errors in the last 5 minutes and has seen errors continuously for 15 minutes. Check
+              VictoriaLogs server health and network connectivity.
+        - alert: VictoriaLogsCollectorBacklog
+          expr: |
+            sum by (pod) (
+              vlagent_remotewrite_pending_data_bytes{job="observability/victoria-logs-collector", namespace="observability"}
+            ) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              VictoriaLogs collector {{ $labels.pod }} has a persistent backlog
+            description: >-
+              Collector pod {{ $labels.pod }} has {{ $value | humanize1024 }}B of unsent log data
+              queued for more than 15 minutes. Check whether VictoriaLogs is reachable and keeping
+              up with ingestion.
