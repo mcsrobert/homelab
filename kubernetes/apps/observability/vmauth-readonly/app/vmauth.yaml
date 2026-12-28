@@ -7,6 +7,8 @@ metadata:
 spec:
   replicaCount: 1
   useStrictSecurity: true
+  # Keeps the ServiceAccount token out of the vmauth container; the operator still projects it into config-init and config-reloader.
+  disableAutomountServiceAccountToken: true
   # Serve /debug/pprof, /flags, /-/reload and /metrics on a separate port not exposed to clients.
   internalListenPort: "8426"
   resources:
