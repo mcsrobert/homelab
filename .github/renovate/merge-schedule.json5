@@ -32,14 +32,6 @@
       addLabels: ['renovate/skip-soak'],
     },
     {
-      description: 'Do not auto-merge releases from my other repositories, where changes can land without my approval',
-      matchPackageNames: [
-        'ghcr.io/mcsrobert/charts/openbao-rotation-reminders',
-        'ghcr.io/mcsrobert/ha-git-sync',
-      ],
-      automerge: false,
-    },
-    {
       description: 'Frequent minors: one PR per minor, so each soaks separately',
       matchPackageNames: [
         'ghcr.io/grafana-community/helm-charts/grafana',
