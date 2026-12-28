@@ -8,6 +8,7 @@ metadata:
 spec:
   dependsOn:
     - name: gateway-api-crds
+    - name: prometheus-operator-crds
     - name: victoria-metrics
   path: /kubernetes/apps/observability/victoria-logs/app
   sourceRef:
