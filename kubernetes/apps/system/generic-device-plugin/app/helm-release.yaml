@@ -17,13 +17,17 @@ spec:
         strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"
+        pod:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
         containers:
           app:
             image:
               repository: ghcr.io/squat/generic-device-plugin
               tag: 0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
             args:
-              - --log-level=debug
+              - --log-level=info
               - --config=/config/config.yaml
             probes:
               liveness:
@@ -40,7 +44,14 @@ spec:
               limits:
                 memory: 64Mi
             securityContext:
-              privileged: true
+              # Needs UID 0 to create sockets and dial kubelet.sock in the
+              # root-owned /var/lib/kubelet/device-plugins hostPath.
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
     service:
       app:
         controller: *app
