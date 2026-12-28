@@ -38,6 +38,15 @@ spec:
 
     admissionController:
       replicas: 2
+      # Keep Kyverno controllers on Falco-monitored RK1 nodes (see security/falco/instance/falco.yaml).
+      nodeAffinity: &nodeAffinity
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - raspberrypi
       sigstoreVolume:
         emptyDir:
           sizeLimit: &sigstoreSizeLimit 256Mi
@@ -74,6 +83,7 @@ spec:
         enabled: true
 
     backgroundController:
+      nodeAffinity: *nodeAffinity
       image:
         registry: reg.kyverno.io
         repository: kyverno/background-controller
@@ -121,6 +131,7 @@ spec:
         enabled: true
 
     cleanupController:
+      nodeAffinity: *nodeAffinity
       image:
         registry: reg.kyverno.io
         repository: kyverno/cleanup-controller
@@ -139,6 +150,7 @@ spec:
         enabled: true
 
     reportsController:
+      nodeAffinity: *nodeAffinity
       sigstoreVolume:
         emptyDir:
           sizeLimit: *sigstoreSizeLimit
