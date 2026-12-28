@@ -32,7 +32,7 @@ spec:
           habitica:
             image: &image
               repository: docker.io/awinterstein/habitica-server
-              tag: 5.53.3@sha256:6e4028b042b8f5bdcc0103c4f87945fb5ae3a9cbb7f77f278bbfd85e0c590452
+              tag: 5.55.4@sha256:299fd7386ca20265af7b4ee1f01205546627296dcdfcd66b490ad8baf1fe9d9a
             # Skip the image wrapper that writes /etc/environment and starts
             # cron as root; team-cron runs hourly in its own non-root CronJob.
             command:
