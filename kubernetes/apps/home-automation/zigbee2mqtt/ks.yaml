@@ -12,7 +12,6 @@ spec:
     - name: generic-device-plugin
     - name: longhorn
     - name: mosquitto
-    - name: node-feature-discovery
   path: /kubernetes/apps/home-automation/zigbee2mqtt/app
   sourceRef:
     kind: GitRepository
