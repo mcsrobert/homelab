@@ -82,10 +82,11 @@ spec:
                 ephemeral-storage: 2Gi
               limits:
                 memory: 2Gi
-                ephemeral-storage: 10Gi
+                ephemeral-storage: &ephemeralStorageLimit 10Gi
             volumeMounts:
               - name: work
                 mountPath: /home/runner/_work
         volumes:
           - name: work
-            emptyDir: {}
+            emptyDir:
+              sizeLimit: *ephemeralStorageLimit
