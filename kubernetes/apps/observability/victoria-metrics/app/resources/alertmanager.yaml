@@ -79,6 +79,8 @@ receivers:
   # this file as a Go template: each urlquery call URL-encodes the ntfy
   # template that follows it into the t (title), p (priority) and m (message)
   # query parameters. ntfy then renders those against the webhook payload.
+  # trunc keeps two long descriptions plus the truncation notice under ntfy's
+  # 4096 byte limit.
   # https://docs.ntfy.sh/publish/#inline-templating
   - name: ntfy-falco
     webhook_configs:
@@ -91,8 +93,9 @@ receivers:
             "{{ range .alerts }}"
             "Node: {{ .labels.hostname }}\n"
             "{{ if .labels.k8s_pod_name }}Pod: {{ .labels.k8s_ns_name }}/{{ .labels.k8s_pod_name }}\n{{ end }}"
-            "{{ .annotations.description }}\n\n"
+            "{{ .annotations.description | trunc 1500 }}\n\n"
             "{{ end }}"
+            "{{ if .truncatedAlerts }}... and {{ .truncatedAlerts }} more (truncated){{ end }}"
           }}
         send_resolved: false
         max_alerts: 2
@@ -110,6 +113,7 @@ receivers:
             "{{ with first .alerts }}{{ .labels.kind }} {{ .labels.namespace }}/{{ .labels.name }}: {{ .labels.reason }}{{ end }}"
           }}&m={{ urlquery
             "{{ range .alerts }}{{ .annotations.message | trunc 1500 }}\n\n{{ end }}"
+            "{{ if .truncatedAlerts }}... and {{ .truncatedAlerts }} more (truncated){{ end }}"
           }}
         send_resolved: false
         max_alerts: 2
