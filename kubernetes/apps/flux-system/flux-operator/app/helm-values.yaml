@@ -3,3 +3,8 @@ web:
   enabled: false
 serviceMonitor:
   create: true
+resources:
+  requests:
+    memory: 256Mi
+  limits:
+    cpu: null

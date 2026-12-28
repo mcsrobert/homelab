@@ -21,6 +21,11 @@ spec:
   values:
     fullnameOverride: *app
     installCRDs: false
+    resources:
+      requests:
+        memory: 256Mi
+      limits:
+        cpu: null
     web:
       serverOnly: true
       config:
