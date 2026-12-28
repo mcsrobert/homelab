@@ -17,6 +17,12 @@ spec:
     webserver:
       enabled: true
       prometheus_metrics_enabled: true
+    # Falco 0.45 copies the full buffers of these two calls on the RK1 kernel and drops
+    # events over 64 KB. No loaded rule uses them. Remove once fixed upstream.
+    base_syscalls:
+      custom_set:
+        - "!recvmmsg"
+        - "!sendmmsg"
 ---
 apiVersion: artifact.falcosecurity.dev/v1alpha1
 kind: Config
