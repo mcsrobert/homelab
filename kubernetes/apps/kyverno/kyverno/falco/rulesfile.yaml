@@ -89,5 +89,24 @@ spec:
               - kubectl-kyverno
               - /ko-app/kubectl-kyverno
               - "kubectl-kyverno migrate --resource "
+        # Helm's pre-install and pre-upgrade hook looks for legacy policies.
+        - name: kyverno_legacy_policy_check
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.name
+            - proc.exepath
+            - proc.cmdline
+          comps: [=, startswith, =, =, =, =, =]
+          values:
+            - - kyverno
+              - kyverno-check-legacy-policies-
+              - reg.kyverno.io/kyverno/kyverno-cli
+              - kyverno-cli
+              - kubectl-kyverno
+              - /ko-app/kubectl-kyverno
+              - kubectl-kyverno check-legacy-policies
       override:
         exceptions: append

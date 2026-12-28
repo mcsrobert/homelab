@@ -45,7 +45,7 @@
     {
       groupName: 'OpenBao',
       group: {commitMessageTopic: '{{{groupName}}} group'},
-      matchDepNames: ['/openbao/'],
+      matchDepNames: ['/openbao/', '!ghcr.io/mcsrobert/charts/openbao-rotation-reminders'],
     },
     {
       groupName: 'Kyverno',

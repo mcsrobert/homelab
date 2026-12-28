@@ -77,6 +77,27 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
   if printf "protocol=https\nhost=example.invalid\n\n" | GH_TOKEN=smoke-test-token GIT_TERMINAL_PROMPT=0 git credential fill > /dev/null 2>&1; then
     fail "GitHub helper supplied credentials for another host"
   fi
+
+  export GITHUB_TOKEN_FILE=/tmp/github-token
+  for token in first-file-token rotated-file-token; do
+    printf %s "$token" > "$GITHUB_TOKEN_FILE"
+    credentials=$(printf "protocol=https\nhost=github.com\n\n" | git credential fill)
+    [[ $credentials == *"password=$token"* ]] || fail "GitHub helper did not read $token"
+    [[ $(gh auth token) == "$token" ]] || fail "gh did not read $token"
+    [[ $(mise token github --raw) == "$token" ]] || fail "mise did not read $token"
+  done
+  [[ $(GH_TOKEN=smoke-test-token gh auth token) == smoke-test-token ]] || fail "gh ignored an explicit GH_TOKEN"
+  (export HOME=/tmp/gh-setup && mkdir "$HOME" && gh auth setup-git --hostname github.com --force &&
+    [[ $(git config --global --get-all credential.https://github.com.helper) == *"/opt/t3-code/bin/gh auth git-credential"* ]]) ||
+    fail "gh auth setup-git bypasses the wrapper"
+  for state in blank missing; do
+    if [[ $state == blank ]]; then echo > "$GITHUB_TOKEN_FILE"; else rm "$GITHUB_TOKEN_FILE"; fi
+    if printf "protocol=https\nhost=github.com\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill > /dev/null 2>&1; then
+      fail "GitHub helper supplied credentials from a $state token file"
+    fi
+  done
+  gh --version > /dev/null || fail "gh does not start without a token"
+
   git init --quiet /tmp/git-smoke
   git -C /tmp/git-smoke remote add smoke https://github.com/owner/repo.git
   for url in git@github.com:owner/repo.git ssh://git@github.com/owner/repo.git https://github.com/owner/repo.git; do
