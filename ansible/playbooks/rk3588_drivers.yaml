@@ -50,6 +50,7 @@
           ansible.builtin.get_url:
             url: "{{ mali_deb_url }}"
             dest: "{{ mali_deb_dir.path }}/{{ mali_deb_url | basename }}"
+            checksum: "sha256:{{ mali_deb_sha256 }}"
             mode: "0644"
 
         # apt: deb: skips reinstalling when upstream reuses the 1.9-1 package version.

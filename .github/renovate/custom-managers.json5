@@ -5,7 +5,7 @@
       description: 'Update annotated dependencies',
       customType: 'regex',
       managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/', '/\\.sh$/', '/^mise-tasks/recovery/[^/]+$/'],
-      matchStrings: ['datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n.*?[:=]\\s*["\']?(?<currentValue>[^"\'\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?'],
+      matchStrings: ['datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n.*?[:=]\\s*["\']?(?<currentValue>[^"\'\\s@]+)(?:(?:@|["\']?\\n.*?(?:_sha256|_SHA256)\\s*[:=]\\s*["\']?)(?<currentDigest>(?:sha256:)?[a-f0-9]{64}))?'],
       versioningTemplate: '{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}',
     },
     {
