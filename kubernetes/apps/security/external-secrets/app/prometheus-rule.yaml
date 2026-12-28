@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: external-secrets
+spec:
+  groups:
+    - name: external-secrets
+      rules:
+        # The scrape target also has a namespace label, so the ExternalSecret uses exported_namespace.
+        - alert: ExternalSecretNotReady
+          expr: |
+            max by (exported_namespace, name) (externalsecret_status_condition{condition="Ready", status="True"}) == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              ExternalSecret {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready
+            description: >-
+              ExternalSecret {{ $labels.exported_namespace }}/{{ $labels.name }} has not been
+              Ready for 15 minutes. Describe the ExternalSecret for the sync error and check
+              its SecretStore or OpenBao path.
+        - alert: ClusterSecretStoreNotReady
+          expr: |
+            max by (name) (clustersecretstore_status_condition{condition="Ready", status="True"}) == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              ClusterSecretStore {{ $labels.name }} is not Ready
+            description: >-
+              ClusterSecretStore {{ $labels.name }} has not been Ready for 5 minutes.
+              ExternalSecrets backed by it cannot sync until the store recovers. Check the
+              ClusterSecretStore status and OpenBao availability.

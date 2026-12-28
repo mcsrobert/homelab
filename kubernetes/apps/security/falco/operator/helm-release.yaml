@@ -9,6 +9,10 @@ spec:
   chartRef:
     kind: OCIRepository
     name: falco-operator
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
   values:
     # Enforce mode blocks inline Rulesfiles that declare no requirements.
     enforceRequirements: false

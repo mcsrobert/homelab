@@ -20,6 +20,7 @@ rk1_fan_trips:
   - temp: 70
     pwm: 255
 
-# renovate: datasource=github-releases depName=tsukumijima/libmali-rockchip
+# renovate: datasource=github-release-attachments depName=tsukumijima/libmali-rockchip versioning=regex:^v1\.9-1-(?<patch>\d{8})-[0-9a-f]+$
 mali_version: v1.9-1-20260121-6167409
+mali_deb_sha256: 32ffe853e8d56295284637252f1da15dd868a8f7c6b8da6b9f77616ba285eb1a
 mali_deb_url: https://github.com/tsukumijima/libmali-rockchip/releases/download/{{ mali_version }}/libmali-valhall-g610-g24p0-gbm_1.9-1_arm64.deb

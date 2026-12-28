@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/endpointslice-discovery-v1.json
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: dsm
+  labels:
+    kubernetes.io/service-name: dsm
+    endpointslice.kubernetes.io/managed-by: flux.home.arpa
+addressType: IPv4
+ports:
+  - name: https
+    protocol: TCP
+    port: 5001
+endpoints:
+  - addresses:
+      - ${NAS_IP}
