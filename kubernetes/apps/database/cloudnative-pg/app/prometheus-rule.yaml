@@ -47,6 +47,35 @@ spec:
             description: >-
               The last WAL archive attempt of {{ $labels.job }} failed and no segment has been
               archived since. WAL accumulates on the primary volume until archiving recovers.
+        - alert: CNPGWalArchiveBacklog
+          expr: |
+            (
+              max by (namespace, job) (
+                max by (namespace, job, pod) (cnpg_collector_pg_wal_archive_status{value="ready"})
+                and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 0)
+              ) > 5
+            )
+            or
+            (
+              max by (namespace, job) (
+                max by (namespace, job, pod) (cnpg_collector_pg_wal_archive_status{value="ready"})
+                and on(namespace, job, pod) (max by (namespace, job, pod) (cnpg_pg_replication_in_recovery) == 0)
+              ) > 0
+              and on(namespace, job) (
+                max by (namespace, job) (changes(cnpg_pg_stat_archiver_archived_count[30m])) == 0
+              )
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG cluster {{ $labels.job }} has a WAL archive backlog
+            description: >-
+              {{ $value }} WAL segment(s) are waiting to be archived on the primary of
+              {{ $labels.job }} (either more than 5 queued segments or no segment archived in the
+              last 30 minutes). Check barman-cloud sidecar logs and Garage availability before WAL
+              fills the primary volume.
     - name: cnpg.health
       rules:
         - alert: CNPGCollectorDown
@@ -145,6 +174,34 @@ spec:
               Standby {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.job }}) is in recovery
               but its WAL receiver has been down for 15 minutes. Check connectivity to the primary
               and PostgreSQL logs.
+        - alert: CNPGInstanceFenced
+          expr: |
+            max by (namespace, job, pod) (cnpg_collector_fencing_on) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              CNPG instance {{ $labels.namespace }}/{{ $labels.pod }} is fenced
+            description: >-
+              Instance {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.job }}) has been
+              fenced for 15 minutes. PostgreSQL is stopped on this pod. If it is the primary,
+              the database is down and CNPG will not fail over. If CNPGReplicaDiverged is also
+              firing, rebuild the replica instead of lifting the fence, because the operator
+              fences it again.
+        - alert: CNPGReplicaDiverged
+          expr: |
+            max by (namespace, job) (cnpg_collector_replicas_diverged) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              CNPG cluster {{ $labels.job }} has a diverged replica
+            description: >-
+              A standby of {{ $labels.job }} has diverged from the primary timeline and cannot
+              rejoin streaming replication automatically. Inspect cluster status and rebuild the
+              diverged instance (e.g. with kubectl cnpg destroy <cluster> <instance>).
     - name: cnpg.storage
       # local-path does not enforce the requested size, and kubelet reports the whole node
       # filesystem for local volumes, so these mirror KubePersistentVolumeFillingUp with what
