@@ -85,7 +85,7 @@ spec:
                 cpu: 50m
                 memory: 1Gi
               limits:
-                memory: 2Gi
+                memory: 3Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -105,13 +105,21 @@ spec:
               MACHINE_LEARNING_RKNN: "true"
               MACHINE_LEARNING_RKNN_THREADS: "3"
             probes:
-              liveness:
+              startup:
                 enabled: true
                 custom: true
                 spec:
                   httpGet: &mlHealth
                     path: /ping
                     port: &mlPort 3003
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *mlHealth
                   timeoutSeconds: 5
                   failureThreshold: 6
               readiness:
@@ -149,6 +157,13 @@ spec:
           machine-learning:
             immich-machine-learning:
               - path: /cache
+      tmp:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          server:
+            immich-server:
+              - path: /tmp
       upload:
         type: nfs
         server: ${NAS_IP}
