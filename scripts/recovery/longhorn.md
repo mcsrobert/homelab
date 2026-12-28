@@ -61,8 +61,7 @@ Then restore the volume:
 
 For any volume other than `garage-meta`, pass its exact volume ID and a maximum
 size. Without `--volume`, `list` shows every staged backup with its volume ID
-and original claim. A dash means the claim is unknown: look the volume ID up in
-the [offline inventory](inventory.md#offline-access).
+and original claim. A dash means the claim is unknown.
 
 ```sh
 mise run recovery:longhorn offsite BACKUP_ID --volume VOLUME_ID --max-size 2Gi \

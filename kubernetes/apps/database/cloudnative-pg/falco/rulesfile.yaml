@@ -73,7 +73,7 @@ spec:
               - 26
               - tcp
               - 443
-        - name: cnpg_replica_join_api
+        - name: cnpg_bootstrap_api
           fields:
             - container.name
             - proc.name
@@ -84,16 +84,16 @@ spec:
             - fd.rport
           comps: [=, =, =, regex, =, =, =]
           values:
-            - - join
+            - - bootstrap-instance
               - manager
               - /controller/manager
-              - '^manager instance join --parent-node [a-z0-9-]+-rw --log-level=(error|warning|info|debug|trace)$'
+              - '^manager instance (join --parent-node [a-z0-9-]+-rw|restore) --log-level=(error|warning|info|debug|trace)$'
               - 26
               - tcp
               - 443
       override:
         exceptions: append
-    # Standby recovery runs PostgreSQL's restore_command through a shell.
+    # Standbys and restores run PostgreSQL's restore_command through a shell.
     - rule: Run shell untrusted
       exceptions:
         - name: cnpg_wal_restore
@@ -115,6 +115,15 @@ spec:
               - 0
               - '^/usr/lib/postgresql/[0-9]+/bin/postgres$'
               - [postgres, "postgres -D /var/lib/postgresql/data/pgdata"]
+              - 26
+            # A restore sets archive_command to 'false' until the instance starts normally.
+            - - bootstrap-instance
+              - sh
+              - /usr/bin/dash
+              - '^sh -c (false|/controller/manager wal-restore --log-destination /controller/log/postgres[.]json ([0-9A-F]{24} pg_wal/RECOVERYXLOG|[0-9A-F]{8}[.]history pg_wal/RECOVERYHISTORY))$'
+              - 0
+              - '^/usr/lib/postgresql/[0-9]+/bin/postgres$'
+              - ["postgres -D /var/lib/postgresql/data/pgdata -c port=5432 -c unix_socket_directories=/controller/run -c listen_addresses=127.0.0.1"]
               - 26
       override:
         exceptions: append

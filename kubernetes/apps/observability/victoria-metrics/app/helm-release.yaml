@@ -393,6 +393,25 @@ spec:
                 annotations:
                   summary: Container {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) may be thrashing its file cache.
                   description: Container memory usage has remained above 95% of its limit, with more than 10 MiB of file cache and sustained filesystem reads above 1 MiB/s. Where available, memory PSI must show more than 1% stalled time over 5 minutes. Check cgroup memory pressure and disk activity on {{ $labels.node }}.
+          - name: custom.memory
+            rules:
+              - alert: KubeContainerMemoryHigh
+                expr: |
+                  (
+                    container_memory_working_set_bytes{container!="",pod!=""}
+                    / on(namespace,pod,container) group_left() (
+                      (
+                        kube_pod_container_resource_limits{resource="memory"}
+                        or kube_pod_init_container_resource_limits{resource="memory"}
+                      ) > 0
+                    )
+                  ) > 0.90
+                for: 15m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Container {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) working-set memory is above 90% of its limit.
+                  description: Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} on {{ $labels.node }} has used {{ $value | humanizePercentage }} of its memory limit for more than 15 minutes. Check for memory leaks, heavy queries, or whether the limit needs to be raised.
           - name: custom.oom
             rules:
               - alert: KubeContainerOOMKilled

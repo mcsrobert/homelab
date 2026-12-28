@@ -19,6 +19,9 @@ was chosen.
   content, or the values behind an `ExternalSecret`.
 - Do not bump image, chart or GitHub Action versions by hand unless asked.
   Renovate manages them.
+- Start a new dependency on its latest stable release, looked up upstream
+  rather than recalled from memory. If something requires an older one, say
+  why in the PR.
 - Keep related things close together when the tooling allows it, rather
   than in a central file that lists them by path. An app's alerts,
   NetworkPolicies and Falco exceptions live in its directory. A version pin
@@ -139,12 +142,10 @@ structure. Good references:
 - Put values inline under `spec.values` in `helm-release.yaml`.
 - Leave out `maxHistory`, install/upgrade strategy, remediation, cleanup and
   drift detection by default. The Kyverno policy `set-helmrelease-defaults`
-  sets `maxHistory` to `2`, `install.strategy.name` and `upgrade.strategy.name`
-  to `RetryOnFailure`, `upgrade.cleanupOnFail` to `false` and
-  `driftDetection.mode` to `enabled`, so a failed release retries in place
-  without automatic rollback, uninstall or deletion of newly created
-  resources. Opt into `RemediateOnFailure` only for stateless releases that
-  can safely roll back, and then set its `remediation` explicitly.
+  sets them so that a failed release retries in place, without rollback,
+  uninstall or cleanup. Opt into `RemediateOnFailure` only for stateless
+  releases that can safely roll back, and then set its `remediation`
+  explicitly.
 - Kyverno's webhooks skip the `kyverno` and `kube-system` namespaces. Spell
   out the `set-helmrelease-defaults` values in HelmReleases there; see
   `kube-system/coredns/` and `kyverno/policy-reporter/`.
@@ -225,11 +226,9 @@ zizmor --offline .
 the HTTPRoute API capability for offline validation. Use it for local builds
 and diffs too; it never decrypts SOPS files or reads OpenBao.
 
-CI on pull requests runs yamllint, markdownlint, actionlint, Renovate config
-validation, conventional commit and whitespace checks, ansible-lint,
-`flate test`, kubeconform against the rendered manifests, zizmor, gitleaks and
-unencrypted-secret checks, and posts a `flate diff` of the affected
-HelmReleases and Kustomizations as a comment.
+The PR checks are defined in `.github/workflows/`. When a PR changes
+Kubernetes manifests, CI posts a `flate diff` of the affected HelmReleases and
+Kustomizations as a comment.
 
 ## Git and pull requests
 
@@ -264,22 +263,25 @@ HelmReleases and Kustomizations as a comment.
   cross-reference it and explain what work remains.
 - Label the PR with the existing labels that match: `kind/bug` for fixes,
   `kind/feat` for features and `kind/chore` for maintenance and cleanup.
-  The labeler workflow adds `kind/documentation`, `area/ansible`, `area/ci`,
-  `area/network`, `area/observability`, `area/security` and `area/storage`
-  from the changed paths. Add an existing area label manually when the
-  change belongs to that area but its path is not covered by the labeler.
+  The labeler workflow adds `kind/documentation` and the `area/*` labels from
+  the changed paths. Add an existing area label manually when the change
+  belongs to that area but its path is not covered by `.github/labeler.yml`.
   Check `gh label list`. Do not create labels or apply the Renovate-managed
   `renovate/*` and `type/*` labels. Leave the PR unlabelled if nothing fits.
 - After opening the PR, wait for its CI checks to finish. Fix failures caused
   by your change on the same branch and wait again. Report unrelated or
   pre-existing failures to the user, or fix them in a separate PR, rather
   than in this one.
-- Get the PR reviewed in at least two rounds, each by a different model: Opus,
-  Neon or Astra. Match the reasoning effort to the PR's size and scope, and
-  address each round's findings before starting the next.
-- If the second round comes back clean, mark the PR ready for review.
-  Otherwise, leave it as a draft and tell the user what the reviews found and
-  what you did about it.
+- Get the PR reviewed by Opus, Neon or Astra at an effort that fits its size:
+  one round if trivial or docs-only, otherwise two with different models.
+  Address each round's findings before the next.
+- If the last round is clean, mark the PR ready. Otherwise keep it a draft and
+  report the findings and your fixes.
+- Start further rounds only if the user asks. Tell them if later edits change
+  behavior or meaning.
+- The T3 Code pod uses a GitHub App. It cannot merge a PR here without the
+  owner's approval, nor push changes to `.github/workflows/` in any repository.
+  Leave both to the user.
 
 ## Troubleshooting
 

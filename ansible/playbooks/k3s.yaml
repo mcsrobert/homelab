@@ -34,6 +34,25 @@
         - "'server' in group_names"
         - k3s_server_config_stat.stat.exists
 
+    - name: Check whether the user has a .bashrc
+      ansible.builtin.stat:
+        path: "~{{ ansible_user }}/.bashrc"
+        get_checksum: false
+      register: k3s_user_bashrc
+      when: "'server' in group_names"
+
+    # k3s and kubectl read config.yaml even for tab completion and complain that it is root-only.
+    - name: Keep the user's k3s and kubectl from reading the root-only config.yaml
+      ansible.builtin.lineinfile:
+        path: "~{{ ansible_user }}/.bashrc"
+        regexp: ^export K3S_CONFIG_FILE=
+        line: export K3S_CONFIG_FILE=/dev/null
+        insertbefore: <\((k3s|kubectl) completion bash\)
+        firstmatch: true
+      when:
+        - "'server' in group_names"
+        - k3s_user_bashrc.stat.exists
+
     - name: Read the current k3s state
       ansible.builtin.import_tasks: tasks/read_k3s_state.yaml
 

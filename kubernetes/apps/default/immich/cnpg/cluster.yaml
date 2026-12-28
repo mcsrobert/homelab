@@ -8,6 +8,7 @@ spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm@sha256:eae88abddd945909bae3b056b1084cac76c6ac80595dd9a0eccc0f5942694e0c
   primaryUpdateStrategy: unsupervised
   primaryUpdateMethod: switchover
+  smartShutdownTimeout: 0
   instances: 2
   storage:
     size: 10Gi

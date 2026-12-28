@@ -36,6 +36,7 @@ spec:
               ZIGBEE2MQTT_CONFIG_ADVANCED_CHANNEL: 11
               ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_LEVEL: info
               ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
+              ZIGBEE2MQTT_CONFIG_AVAILABILITY_ENABLED: true
               ZIGBEE2MQTT_CONFIG_FRONTEND_URL: https://zigbee2mqtt.${CLUSTER_DOMAIN}
               ZIGBEE2MQTT_CONFIG_MQTT_REJECT_UNAUTHORIZED: true
               ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto:1883
@@ -90,6 +91,13 @@ spec:
         volumeName: *dataVolume
         globalMounts:
           - path: /app/data
+      external-converters:
+        type: configMap
+        name: zigbee2mqtt-external-converters
+        globalMounts:
+          - path: /app/data/external_converters/alab-co2-sensor.js
+            subPath: alab-co2-sensor.js
+            readOnly: true
     service:
       zigbee2mqtt:
         ports:
