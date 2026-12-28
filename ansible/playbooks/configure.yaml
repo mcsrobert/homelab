@@ -115,7 +115,6 @@
             content: |
               PermitRootLogin no
               PasswordAuthentication no
-              ChallengeResponseAuthentication no
               KbdInteractiveAuthentication no
               PermitEmptyPasswords no
               X11Forwarding no
