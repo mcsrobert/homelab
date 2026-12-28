@@ -24,6 +24,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: actions-runner-controller
     - name: external-secrets
   path: /kubernetes/apps/actions-runner/actions-runner-controller/runners
   sourceRef:
