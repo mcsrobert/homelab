@@ -9,6 +9,11 @@ spec:
   replicas: 1
   podTemplateSpec:
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: falcosidekick
           image: docker.io/falcosecurity/falcosidekick:2.35.1@sha256:a9bb60d2c7742febd912315ca1155839abc0199bf322c58d3adbb8b0849fadb9
@@ -25,6 +30,11 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
 ---
 apiVersion: instance.falcosecurity.dev/v1alpha1
 kind: Component
@@ -36,6 +46,11 @@ spec:
   replicas: 1
   podTemplateSpec:
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-redis
           resources:
@@ -44,6 +59,11 @@ spec:
               memory: 16Mi
             limits:
               memory: 64Mi
+          securityContext: &securityContext
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
       containers:
         - name: falcosidekick-ui
           env:
@@ -58,6 +78,7 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          securityContext: *securityContext
 ---
 apiVersion: instance.falcosecurity.dev/v1alpha1
 kind: Component
