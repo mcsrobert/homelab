@@ -275,5 +275,156 @@ spec:
               - uv
               - uv
               - *renovate_uid
+        # hashin refreshes the hashes in requirements.txt files.
+        - name: renovate_homelab_hashin
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - proc.cmdline
+            - proc.cwd
+            - proc.pname
+            - proc.sname
+            - proc.aname[2]
+            - user.uid
+          comps: [=, startswith, =, =, glob, glob, =, =, =, =, =]
+          values:
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                python -W ignore -m pip install --compile
+                --no-warn-script-location --no-cache-dir --quiet --upgrade pip
+                virtualenv
+              - /tmp/
+              - install-tool
+              - install-tool
+              - node
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                python -W ignore -m pip install --compile
+                --no-warn-script-location --no-cache-dir --quiet --upgrade pip
+                virtualenv
+              - /tmp/
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python --version
+              - /tmp/
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - pip /opt/containerbase/tools/python/*/bin/pip --version
+              - /tmp/
+              - pip
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                python -m virtualenv --no-periodic-update
+                /opt/containerbase/tools/hashin/*/*
+              - /opt/containerbase/
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                python -W ignore -m pip install --compile --use-pep517
+                --no-warn-script-location --no-cache-dir hashin==* setuptools
+              - /opt/containerbase/
+              - install-tool
+              - install-tool
+              - node
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                python -W ignore -m pip install --compile --use-pep517
+                --no-warn-script-location --no-cache-dir hashin==* setuptools
+              - /opt/containerbase/
+              - python
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - hashin /opt/containerbase/tools/hashin/*/*/bin/hashin --version
+              - /tmp/
+              - hashin
+              - install-tool
+              - install-tool
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python -m pip --version
+              - /tmp/
+              - hashin
+              - install-tool
+              - hashin
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - >-
+                hashin /opt/containerbase/tools/hashin/*/*/bin/hashin *==* -r
+                *requirements.txt
+              - /tmp/repos/github/mcsrobert/homelab/
+              - hashin
+              - hashin
+              - node
+              - *renovate_uid
+            - - *renovate_ns
+              - *renovate_pod
+              - *renovate_image
+              - *renovate_container
+              - *renovate_python
+              - python -m pip --version
+              - /tmp/repos/github/mcsrobert/homelab/
+              - hashin
+              - hashin
+              - hashin
+              - *renovate_uid
       override:
         exceptions: append
