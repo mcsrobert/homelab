@@ -14,6 +14,17 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    rbacProxy:
+      securityContext: &securityContext
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
     manager:
       extraArgs:
         # See: https://github.com/dragonflydb/dragonfly-operator/issues/258
@@ -24,6 +35,7 @@ spec:
           memory: 32Mi
         limits:
           memory: 64Mi
+      securityContext: *securityContext
     serviceMonitor:
       enabled: true
     grafanaDashboard:
