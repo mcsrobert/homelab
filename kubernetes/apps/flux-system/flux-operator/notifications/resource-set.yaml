@@ -1,0 +1,58 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/fluxcd.controlplane.io/resourceset_v1.json
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: alertmanager-notifications
+spec:
+  inputs:
+    - namespace: actions-runner
+    - namespace: auth
+    - namespace: cert-manager
+    - namespace: database
+    - namespace: default
+    - namespace: development
+    - namespace: flux-system
+    - namespace: home-automation
+    - namespace: kube-system
+    - namespace: kyverno
+    - namespace: longhorn-system
+    - namespace: media
+    - namespace: network
+    - namespace: observability
+    - namespace: security
+    - namespace: storage
+    - namespace: system
+  resources:
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Provider
+      metadata:
+        name: alertmanager
+        namespace: << inputs.namespace >>
+      spec:
+        type: alertmanager
+        address: http://vmalertmanager-victoria-metrics.observability.svc:9093/api/v2/alerts/
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Alert
+      metadata:
+        name: alertmanager
+        namespace: << inputs.namespace >>
+      spec:
+        providerRef:
+          name: alertmanager
+        eventSeverity: error
+        eventSources:
+          - kind: GitRepository
+            name: "*"
+          - kind: OCIRepository
+            name: "*"
+          - kind: HelmRepository
+            name: "*"
+          - kind: Kustomization
+            name: "*"
+          - kind: HelmRelease
+            name: "*"
+          - kind: ResourceSet
+            name: "*"
+          - kind: FluxInstance
+            name: "*"
