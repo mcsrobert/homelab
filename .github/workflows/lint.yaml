@@ -141,7 +141,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          pattern='^(Merge |Revert "|(feat|fix|docs|style|refactor|perf|test|build|ci|chore)(!?\([A-Za-z0-9._/-]+\)!?): \S)'
+          pattern='^(Merge |Revert "|(feat|fix|docs|style|refactor|perf|test|build|ci|chore)(\([A-Za-z0-9._/-]+\)!?): \S)'
           failed=0
           while IFS= read -r line; do
             sha=${line%% *}
