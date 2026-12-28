@@ -20,3 +20,35 @@ instance:
           - op: add
             path: /spec/template/spec/containers/0/args/-
             value: --feature-gates=CancelHealthCheckOnNewRevision=true
+      - target:
+          kind: Deployment
+          name: (helm-controller|kustomize-controller|notification-controller|source-controller)
+        patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: all
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: manager
+                    resources:
+                      limits:
+                        cpu: null
+      - target:
+          kind: Deployment
+          name: (helm-controller|kustomize-controller|source-controller)
+        patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: all
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: manager
+                    resources:
+                      requests:
+                        memory: 256Mi
