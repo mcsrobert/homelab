@@ -311,6 +311,9 @@ spec:
           memory: 256Mi
 
     prometheus-node-exporter:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       extraArgs:
         - --collector.textfile.directory=/run/node_exporter/textfile_collector
       extraHostVolumeMounts:
