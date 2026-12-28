@@ -143,12 +143,6 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: falcosidekick
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: flux-system
-          podSelector:
-            matchLabels:
-              app: notification-controller
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: vmalert

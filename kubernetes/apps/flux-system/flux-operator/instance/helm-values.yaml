@@ -4,7 +4,6 @@ instance:
     - source-controller
     - kustomize-controller
     - helm-controller
-    - notification-controller
   sync:
     kind: GitRepository
     url: https://github.com/mcsrobert/homelab
@@ -22,7 +21,7 @@ instance:
             value: --feature-gates=CancelHealthCheckOnNewRevision=true
       - target:
           kind: Deployment
-          name: (helm-controller|kustomize-controller|notification-controller|source-controller)
+          name: (helm-controller|kustomize-controller|source-controller)
         patch: |
           apiVersion: apps/v1
           kind: Deployment
