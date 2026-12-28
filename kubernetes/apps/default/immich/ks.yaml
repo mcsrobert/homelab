@@ -33,7 +33,7 @@ spec:
   dependsOn:
     - name: cloudnative-pg
     - name: external-secrets
-    - name: longhorn
+    - name: local-path-provisioner
     - name: plugin-barman-cloud
   path: /kubernetes/apps/default/immich/cnpg
   sourceRef:
