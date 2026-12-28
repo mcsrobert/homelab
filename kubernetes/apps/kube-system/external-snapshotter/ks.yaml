@@ -60,6 +60,19 @@ spec:
         spec:
           template:
             spec:
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 65532
+                runAsGroup: 65532
+                seccompProfile:
+                  type: RuntimeDefault
+              topologySpreadConstraints:
+                - maxSkew: 1
+                  topologyKey: kubernetes.io/hostname
+                  whenUnsatisfiable: DoNotSchedule
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: snapshot-controller
               containers:
                 - name: snapshot-controller
                   resources:
@@ -68,3 +81,26 @@ spec:
                       memory: 64Mi
                     limits:
                       memory: 256Mi
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop:
+                        - ALL
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/kustomization-kustomize-v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: external-snapshotter-pdb
+  namespace: flux-system
+spec:
+  path: /kubernetes/apps/kube-system/external-snapshotter/pdb
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  targetNamespace: kube-system
+  interval: 30m
+  timeout: 5m
+  wait: true
+  prune: true
