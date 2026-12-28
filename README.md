@@ -10,7 +10,7 @@ OS image builds to automated dependency updates.
 
 ## Repository
 
-This repository currently consists of 4 main directories:
+This repository currently consists of four main directories:
 
 - [Armbian](./armbian/): builds a custom image for the RK1 compute modules,
   based on the 6.1 BSP kernel for NPU support. Also pre-configures various
