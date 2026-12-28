@@ -59,15 +59,17 @@ spec:
               - 26
         - name: cnpg_instance_api_client
           fields:
+            - container.image.repository
             - container.name
             - proc.name
             - proc.exepath
             - user.uid
             - fd.l4proto
             - fd.rport
-          comps: [=, =, =, =, =, =]
+          comps: [=, =, =, =, =, =, =]
           values:
-            - - postgres
+            - - &postgres_image ghcr.io/cloudnative-pg/postgresql
+              - postgres
               - manager
               - /controller/manager
               - 26
@@ -75,6 +77,7 @@ spec:
               - 443
         - name: cnpg_bootstrap_api
           fields:
+            - container.image.repository
             - container.name
             - proc.name
             - proc.exepath
@@ -82,9 +85,10 @@ spec:
             - user.uid
             - fd.l4proto
             - fd.rport
-          comps: [=, =, =, regex, =, =, =]
+          comps: [=, =, =, =, regex, =, =, =]
           values:
-            - - bootstrap-instance
+            - - *postgres_image
+              - bootstrap-instance
               - manager
               - /controller/manager
               - '^manager instance (join --parent-node [a-z0-9-]+-rw|restore) --log-level=(error|warning|info|debug|trace)$'
@@ -98,6 +102,7 @@ spec:
       exceptions:
         - name: cnpg_wal_restore
           fields:
+            - container.image.repository
             - container.name
             - proc.name
             - proc.exepath
@@ -106,9 +111,10 @@ spec:
             - proc.pexepath
             - proc.pcmdline
             - user.uid
-          comps: [=, =, =, regex, =, regex, in, =]
+          comps: [=, =, =, =, regex, =, regex, in, =]
           values:
-            - - postgres
+            - - *postgres_image
+              - postgres
               - sh
               - /usr/bin/dash
               - '^sh -c /controller/manager wal-restore --log-destination /controller/log/postgres[.]json ([0-9A-F]{24} pg_wal/RECOVERYXLOG|[0-9A-F]{8}[.]history pg_wal/RECOVERYHISTORY)$'
@@ -117,7 +123,8 @@ spec:
               - [postgres, "postgres -D /var/lib/postgresql/data/pgdata"]
               - 26
             # A restore sets archive_command to 'false' until the instance starts normally.
-            - - bootstrap-instance
+            - - *postgres_image
+              - bootstrap-instance
               - sh
               - /usr/bin/dash
               - '^sh -c (false|/controller/manager wal-restore --log-destination /controller/log/postgres[.]json ([0-9A-F]{24} pg_wal/RECOVERYXLOG|[0-9A-F]{8}[.]history pg_wal/RECOVERYHISTORY))$'
