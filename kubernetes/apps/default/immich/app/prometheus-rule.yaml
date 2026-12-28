@@ -1,0 +1,50 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: immich
+spec:
+  groups:
+    - name: immich
+      rules:
+        # Immich exports one counter per job type via nestjs-otel (immich_jobs_<job>_failed_total).
+        # keep_metric_names is a VictoriaMetrics MetricsQL modifier so increase() preserves __name__.
+        - alert: ImmichJobFailures
+          expr: |
+            sum by (immich_job) (
+              label_replace(
+                increase({__name__=~"immich_jobs_.*_failed_total", namespace="default", job="immich"}[1h]) keep_metric_names,
+                "immich_job", "$1", "__name__", "immich_jobs_(.+)_failed_total"
+              )
+            ) >= 3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Immich background job {{ $labels.immich_job }} is failing
+            description: >-
+              {{ $value | humanize }} {{ $labels.immich_job }} jobs failed over the last hour.
+              Check immich-server logs for the failing job handler.
+        # Traefik's global 5xx alert requires >= 10 errors in 10m across all methods, which
+        # misses low-traffic Immich POST failures diluted by GET traffic.
+        - alert: ImmichPostHighErrorRate
+          expr: |
+            (
+              sum(increase(traefik_service_requests_total{job="traefik", namespace="network", exported_service=~".*svc-default-immich-server-.*", method="POST", code=~"5.."}[1h]))
+              /
+              sum(increase(traefik_service_requests_total{job="traefik", namespace="network", exported_service=~".*svc-default-immich-server-.*", method="POST"}[1h]))
+              > 0.1
+            )
+            and
+            sum(increase(traefik_service_requests_total{job="traefik", namespace="network", exported_service=~".*svc-default-immich-server-.*", method="POST", code=~"5.."}[1h])) >= 3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Immich POST requests are returning 5xx responses through Traefik
+            description: >-
+              {{ $value | humanizePercentage }} of Immich POST requests failed with a 5xx status
+              over the last hour (at least 3 failures). Check immich-server and Traefik logs.
