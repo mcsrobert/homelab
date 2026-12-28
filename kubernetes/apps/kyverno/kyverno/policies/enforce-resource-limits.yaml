@@ -12,6 +12,9 @@ metadata:
 spec:
   failurePolicy: Ignore
   validationActions: ["Audit"]
+  autogen:
+    podControllers:
+      controllers: []
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
@@ -22,7 +25,7 @@ spec:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: ["longhorn-system"]
+          values: ["kube-system", "longhorn-system"]
   validations:
     - expression: >-
         object.spec.containers.all(c,
