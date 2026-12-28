@@ -33,6 +33,109 @@ spec:
               Volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}) is
               faulted with no usable replicas and has been detached by Longhorn. Check the Longhorn
               UI and salvage or restore from backup.
+    - name: longhorn.nodes
+      rules:
+        - alert: LonghornNodeNotReady
+          expr: |
+            max by (node) (kube_node_info)
+            unless on (node) (max by (node) (longhorn_node_status{condition="ready"}) == 1)
+          for: 15m
+          labels:
+            namespace: longhorn-system
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn node {{ $labels.node }} is not ready
+            description: >-
+              Longhorn has not reported node {{ $labels.node }} as ready for over 15 minutes
+              (either the node condition is not ready or its longhorn-manager metrics are missing).
+              Replica scheduling or availability on this node may be affected; check
+              longhorn-manager, node, and metrics scrape status.
+        # Restrict disk readiness, scheduling and space checks to storage nodes with scheduling
+        # enabled so nodes like raspberrypi (allowScheduling=false) do not trigger false alerts.
+        - alert: LonghornDiskNotReady
+          expr: |
+            min by (namespace, node, disk) (longhorn_disk_status{condition="ready"}) == 0
+            and on (node) (max by (node) (longhorn_node_status{condition="allowScheduling"}) == 1)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is not ready
+            description: >-
+              Longhorn disk {{ $labels.disk }} on storage node {{ $labels.node }} has not been
+              ready for over 15 minutes. Check the disk mount and longhorn-manager logs.
+        - alert: LonghornDiskUnschedulable
+          expr: |
+            min by (namespace, node, disk) (longhorn_disk_status{condition="schedulable"}) == 0
+            and on (node) (max by (node) (longhorn_node_status{condition="allowScheduling"}) == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is unschedulable
+            description: >-
+              Longhorn disk {{ $labels.disk }} on storage node {{ $labels.node }} has been
+              unschedulable for over 30 minutes (for example due to DiskPressure below the
+              25% minimal available space threshold). Replicas cannot be scheduled or rebuilt
+              on this disk.
+        - alert: LonghornDiskUnhealthy
+          expr: >-
+            min by (namespace, node, disk) (longhorn_disk_health) == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is not reporting SMART PASSED
+            description: >-
+              Longhorn SMART disk health monitoring reports disk {{ $labels.disk }} on
+              {{ $labels.node }} as not PASSED (status may be WARNING, UNKNOWN, or FAILED).
+              Check the disk's SMART status and attributes.
+        # Warn at 30% free, ahead of Longhorn's 25% storage-minimal-available-percentage cutoff.
+        # Separate alert names avoid Alertmanager's [namespace, alertname] inhibition rule hiding
+        # a warning on one node when another node goes critical, while keeping the warning active
+        # through the critical pending window so oscillation around 15% cannot reset both timers.
+        - alert: LonghornDiskSpaceLow
+          expr: |
+            (
+              1 - (
+                max by (namespace, node, disk) (longhorn_disk_usage_bytes)
+                / max by (namespace, node, disk) (longhorn_disk_capacity_bytes > 0)
+              ) < 0.30
+            )
+            and on (node) (max by (node) (longhorn_node_status{condition="allowScheduling"}) == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is low on free space
+            description: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} has
+              {{ $value | humanizePercentage }} free space remaining (below 30%). Longhorn stops
+              scheduling replicas below 25% free.
+        - alert: LonghornDiskSpaceCritical
+          expr: |
+            (
+              1 - (
+                max by (namespace, node, disk) (longhorn_disk_usage_bytes)
+                / max by (namespace, node, disk) (longhorn_disk_capacity_bytes > 0)
+              ) < 0.15
+            )
+            and on (node) (max by (node) (longhorn_node_status{condition="allowScheduling"}) == 1)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is critically low on free space
+            description: >-
+              Longhorn disk {{ $labels.disk }} on {{ $labels.node }} has
+              {{ $value | humanizePercentage }} free space remaining (below 15%), well past
+              Longhorn's 25% scheduling cutoff. Free space or expand storage before writes fail.
     - name: longhorn.backups
       rules:
         - alert: LonghornBackupFailed
@@ -47,10 +150,29 @@ spec:
               Backup {{ $labels.backup }} of volume {{ $labels.volume }} (recurring job
               {{ $labels.recurring_job }}) is in the Error state. Check the backup target and the
               longhorn-manager logs.
+        - alert: LonghornBackupJobFailed
+          expr: |
+            count(
+              max by (job_name) (kube_job_failed{namespace="longhorn-system", job_name=~"backup-.*", condition="true"} > 0)
+              and on (job_name)
+              (time() - max by (job_name) (kube_job_created{namespace="longhorn-system", job_name=~"backup-.*"}) < 86400)
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn recurring backup job failed
+            description: >-
+              A Longhorn backup recurring job created in the last 24 hours failed. Check the
+              backup job logs and backup target status in longhorn-system.
         # Volumes outside the backup group report 0 and are left out.
+        # Separate alert names avoid Alertmanager's [namespace, alertname] inhibition rule hiding
+        # a 36h warning on one volume when another passes 72h, while keeping the warning active
+        # through the critical pending window.
         - alert: LonghornBackupStale
           expr: |
-            time() - max by (volume, pvc, pvc_namespace) (longhorn_volume_last_backup_at > 0)
+            time() - max by (namespace, volume, pvc, pvc_namespace) (longhorn_volume_last_backup_at > 0)
             > 36 * 3600
           for: 30m
           labels:
@@ -61,6 +183,20 @@ spec:
             description: >-
               The last backup of volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }})
               was {{ $value | humanizeDuration }} ago. The backup recurring job runs daily.
+        - alert: LonghornBackupCriticallyStale
+          expr: |
+            time() - max by (namespace, volume, pvc, pvc_namespace) (longhorn_volume_last_backup_at > 0)
+            > 72 * 3600
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Longhorn volume {{ $labels.volume }} has not been backed up in over 3 days
+            description: >-
+              The last backup of volume {{ $labels.volume }} (PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }})
+              was {{ $value | humanizeDuration }} ago. The daily backup recurring job has missed
+              multiple runs; check the backup target, recurring jobs and longhorn-manager logs.
         - alert: LonghornBackupMissing
           expr: |
             max by (namespace, persistentvolumeclaim, volumename) (
@@ -119,3 +255,20 @@ spec:
             description: >-
               A Longhorn snapshot recurring job created in the last hour failed. Check the
               snapshot job logs and volume snapshot status in longhorn-system.
+        - alert: LonghornFilesystemTrimStale
+          expr: |
+            (time() - max(
+              kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="filesystem-trim"}
+              or kube_cronjob_created{namespace="longhorn-system", cronjob="filesystem-trim"}
+            ) > 8 * 86400)
+            or absent(kube_cronjob_created{namespace="longhorn-system", cronjob="filesystem-trim"})
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Longhorn recurring filesystem-trim job has not succeeded recently
+            description: >-
+              The weekly Longhorn filesystem-trim CronJob has not recorded a successful run in
+              over 8 days (or the CronJob metric is missing). Check failed filesystem-trim jobs
+              and longhorn-manager logs.
