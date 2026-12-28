@@ -18,9 +18,13 @@ spec:
       # Close idle backend connections before Node.js's 5s default keepAliveTimeout
       # so non-idempotent POST requests (e.g. Immich) do not reuse closing sockets.
       - --serversTransport.forwardingTimeouts.idleConnTimeout=4s
+    global:
+      aliasHeadersStrategy: delete
     providers:
       kubernetesCRD:
         allowCrossNamespace: true  # needed for ForwardAuth and network-*@kubernetescrd chains
+      kubernetesIngress:
+        enabled: false
       kubernetesGateway:
         enabled: true
     deployment:
@@ -81,6 +85,10 @@ spec:
         http3:
           enabled: true
           advertisedPort: 443
+        transport:
+          respondingTimeouts:
+            # Allow large uploads (e.g. Immich) past Traefik's 60s default readTimeout.
+            readTimeout: 1800s
     gateway:
       listeners:
         web:
