@@ -9,7 +9,7 @@ Not rehearsed yet. Follows the [One app path](README.md#one-app).
 | OpenBao | [Its own order](#openbao), so apps do not get old credentials |
 | Immich | Its data is in [the database](cnpg.md) and on the NAS |
 | Garage | Its index must match the blocks. See [replacing the NAS](nas.md) |
-| Maddy, T3 Code, VictoriaLogs, VictoriaMetrics | No backups |
+| `immich-model-cache`, Maddy, T3 Code, VictoriaLogs, VictoriaMetrics | No backups |
 
 ## 1. Pick a recovery point
 

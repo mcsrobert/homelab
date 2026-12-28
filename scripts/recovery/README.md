@@ -29,8 +29,8 @@ A failed node needs none of these. See the failure table in the
 | Personal files, `homes` and `administration` | - | Live files | `personal` task |
 
 The Hetzner tasks are encrypted Hyper Backup versions of the NAS shares.
-Cluster configuration is in Git. Maddy, T3 Code, VictoriaLogs and
-VictoriaMetrics have no backups.
+Cluster configuration is in Git. `immich-model-cache`, Maddy, T3 Code,
+VictoriaLogs and VictoriaMetrics have no backups.
 
 **Garage has two halves.** Its index is the Longhorn volume `garage-meta` and
 its blocks are the NAS share `garage`. Immich's database backups are only
