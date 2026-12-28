@@ -54,3 +54,79 @@ spec:
       ports:
         - port: 8201
         - port: 8202
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/networkpolicy.json
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openbao-egress
+spec:
+  policyTypes: ['Egress']
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openbao
+      component: server
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: ${RK1_1_IP}/32
+        - ipBlock:
+            cidr: ${RK1_2_IP}/32
+        - ipBlock:
+            cidr: ${RK1_3_IP}/32
+      ports:
+        - port: 6443
+          protocol: TCP
+    # lldap Service port 389 maps to container targetPort 3890.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: auth
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: lldap
+      ports:
+        - port: 3890
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openbao
+              component: server
+      ports:
+        - port: 8201
+          protocol: TCP
+        - port: 8202
+          protocol: TCP
+    # OCI plugin auto-download from ghcr.io and its blob CDN.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+        - ipBlock:
+            cidr: 2000::/3
+            except:
+              - 2001::/32
+              - 2001:db8::/32
+              - 2002::/16
+              - ${ISP_CIDRv6}
+      ports:
+        - port: 443
+          protocol: TCP
