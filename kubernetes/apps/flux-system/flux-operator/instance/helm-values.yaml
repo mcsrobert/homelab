@@ -52,3 +52,15 @@ instance:
                     resources:
                       requests:
                         memory: 256Mi
+      # Keep flux-web out of Flux's broad namespace policies so web/network-policy.yaml is effective.
+      - target:
+          kind: NetworkPolicy
+          name: (allow-egress|allow-scraping)
+        patch: |
+          - op: add
+            path: /spec/podSelector/matchExpressions
+            value:
+              - key: app.kubernetes.io/instance
+                operator: NotIn
+                values:
+                  - flux-web

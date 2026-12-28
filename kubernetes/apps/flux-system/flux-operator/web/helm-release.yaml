@@ -28,6 +28,8 @@ spec:
         cpu: null
     web:
       serverOnly: true
+      networkPolicy:
+        create: false
       config:
         baseURL: https://flux.${CLUSTER_DOMAIN}
         authentication:
