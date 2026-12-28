@@ -8,14 +8,13 @@ spec:
   groups:
     - name: flux.operator
       rules:
-        # Catches resources that stay unready without new error events.
         # flux_resource_info refreshes only when the FluxReport does.
         - alert: FluxResourceNotReady
           expr: |
             max by (kind, exported_namespace, name) (
-              flux_resource_info{ready!="True", suspended!="True"}
+              {__name__=~"flux_(resource|resourceset|instance)_info", ready!="True", suspended!="True"}
             )
-          for: 1h
+          for: 15m
           labels:
             instance: "{{ $labels.exported_namespace }}/{{ $labels.name }}"
             severity: warning
@@ -24,8 +23,7 @@ spec:
               Flux {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready
             description: >-
               {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} has not been
-              Ready for an hour. Run `flux get all -A --status-selector ready=false` or describe
-              the resource for the reason.
+              Ready for 15 minutes. Describe the resource for the reason.
         - alert: FluxOperatorDown
           expr: absent(up{job="flux-operator", namespace="flux-system"} == 1)
           for: 15m
@@ -36,5 +34,4 @@ spec:
               Flux Operator metrics are missing
             description: >-
               The Flux Operator has not been scraped for 15 minutes, so FluxResourceNotReady cannot
-              fire and ResourceSet and FluxInstance events are no longer emitted. Flux itself keeps
-              reconciling as long as its controllers run.
+              fire. Flux itself keeps reconciling as long as its controllers run.
