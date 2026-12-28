@@ -25,7 +25,7 @@
   rebaseWhen: 'auto',
   platformCommit: 'enabled',
   addLabels: [
-    '{{#if (or (equals semanticCommitType "feat") (equals semanticCommitType "feat!"))}}kind/feat{{else if (equals semanticCommitType "fix")}}kind/bug{{/if}}',
+    '{{#if (equals semanticCommitType "feat")}}kind/feat{{else if (equals semanticCommitType "fix")}}kind/bug{{/if}}',
   ],
   suppressNotifications: [
     'prEditedNotification',
