@@ -262,6 +262,13 @@ spec:
                 - volumeattributesclasses
               verbs: *readOnly
             - apiGroups:
+                - actions.github.com
+              resources:
+                - autoscalingrunnersets
+                - ephemeralrunners
+                - ephemeralrunnersets
+              verbs: *readOnly
+            - apiGroups:
                 - ai.mongodb.com
               resources:
                 - voyageais
@@ -428,6 +435,7 @@ spec:
               resources:
                 - backups
                 - clusterimagecatalogs
+                - clusters
                 - databaseroles
                 - databases
                 - failoverquorums
@@ -440,6 +448,7 @@ spec:
             - apiGroups:
                 - renovate-operator.mogenius.com
               resources:
+                - renovatejobs
                 - renovateprojects
               verbs: *readOnly
             - apiGroups:
