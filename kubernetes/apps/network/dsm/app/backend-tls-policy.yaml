@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/backendtlspolicy_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: dsm
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: dsm
+  validation:
+    hostname: nas.${CLUSTER_DOMAIN}
+    caCertificateRefs:
+      - group: ""
+        kind: Secret
+        name: dsm-backend-tls

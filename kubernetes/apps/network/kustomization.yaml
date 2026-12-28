@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./blocky/ks.yaml
+  - ./dsm/ks.yaml
   - ./metallb/ks.yaml
   - ./tailscale/ks.yaml
   - ./traefik/ks.yaml
