@@ -1,0 +1,11 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./backend-tls-policy.yaml
+  - ./certificate.yaml
+  - ./endpoint-slice.yaml
+  - ./http-route.yaml
+  - ./issuer.yaml
+  - ./service.yaml
