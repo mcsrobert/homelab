@@ -1,7 +1,8 @@
 cmake==4.5.2 \
     --hash=sha256:604b73941c2aea0996cdde82b60aaf010fc2b2af20a576d0ad1c60aa8f0accc2
-flatbuffers==23.5.26 \
-    --hash=sha256:c0ff356da363087b915fde4b8b45bdda73432fc17cddb3c8157472eab1422ad1
+flatbuffers==24.12.23 \
+    --hash=sha256:2910b0bc6ae9b6db78dd2b18d0b7a0709ba240fb5585f286a3a2b30785c22dac \
+    --hash=sha256:c418e0d48890f4142b92fd3e343e73a48f194e1f80075ddcc5793779b3585444
 ml-dtypes==0.5.4 \
     --hash=sha256:ce756d3a10d0c4067172804c9cc276ba9cc0ff47af9078ad439b075d1abdc29b
 numpy==2.5.5 \
