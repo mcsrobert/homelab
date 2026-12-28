@@ -127,6 +127,10 @@
         autoclean: true
       register: apt_upgrade
 
+    - name: Configure the RK1 kernel
+      when: "'turingpi_rk1' in group_names"
+      ansible.builtin.include_tasks: tasks/configure_rk1_kernel.yaml
+
     # Armbian can rebuild the kernel without changing uname -r.
     - name: Find kernel packages installed since the last boot
       ansible.builtin.shell: >-
@@ -144,6 +148,7 @@
       loop:
         - /var/run/reboot-required
         - /run/rk1-fan-reboot-required
+        - /run/rk1-kernel-reboot-required
       register: reboot_required
 
     - name: Read the node before upgrading it
@@ -291,6 +296,15 @@
               "{{ ansible_failed_task.name }}" failed on {{ inventory_hostname }}
               and the node was {{ 'uncordoned' if rescue_node_ready else 'left cordoned' }}:
               {{ ansible_failed_result.msg | default('see the output above') }}
+
+    - name: Check the RK1 kernel after the reboot and remove the previous one
+      when:
+        - "'turingpi_rk1' in group_names"
+        - *reboot_due
+        - not ansible_check_mode
+      ansible.builtin.include_tasks: tasks/configure_rk1_kernel.yaml
+      vars:
+        rk1_kernel_rebooted: true
 
     - name: Wait for Longhorn before the next node
       when: &node_touched >-
