@@ -71,7 +71,7 @@ spec:
         ports:
           ldap:
             port: 389
-            targetPort: 3890
+            targetPort: &ldapPort 3890
             protocol: TCP
             primary: true
       ui:
@@ -104,6 +104,7 @@ spec:
             app.kubernetes.io/name: lldap
         policyTypes:
           - Ingress
+          - Egress
         rules:
           ingress:
             - from:
@@ -112,13 +113,21 @@ spec:
                       app.kubernetes.io/name: authelia
                 - namespaceSelector:
                     matchLabels:
-                      kubernetes.io/metadata.name: network
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: traefik
-                - namespaceSelector:
-                    matchLabels:
                       kubernetes.io/metadata.name: security
                   podSelector:
                     matchLabels:
                       app.kubernetes.io/name: openbao
+              ports:
+                - port: *ldapPort
+                  protocol: TCP
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: network
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: *uiPort
+                  protocol: TCP
+          egress: []
