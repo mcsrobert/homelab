@@ -1,0 +1,217 @@
+---
+# Run via `mise run ansible:bootstrap`, which follows this playbook with `playbooks/k3s.yaml`
+# to join the remaining servers and agent and converge server[0] onto steady-state config.
+- name: Verify cold cluster bootstrap preconditions before touching any node
+  hosts: k3s_cluster
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Verify cold bootstrap safety fence
+      ansible.builtin.import_tasks: tasks/check_cold_bootstrap.yaml
+
+    - name: Require the full k3s_cluster inventory without --limit
+      run_once: true  # noqa: run-once[task]
+      delegate_to: localhost
+      become: false
+      ansible.builtin.assert:
+        that:
+          - ansible_limit is not defined or ansible_limit | length == 0
+          - groups['server'] | default([]) | length >= 1
+          - (ansible_play_hosts_all | sort) == (groups['k3s_cluster'] | sort)
+        fail_msg: >-
+          Run cold cluster bootstrap against the entire k3s_cluster inventory without --limit.
+
+    - name: Verify controller tools and writable SOPS token file
+      run_once: true  # noqa: run-once[task]
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - 'command -v sops >/dev/null && command -v kubectl >/dev/null && test -w "$1"'
+          - _
+          - "{{ playbook_dir | dirname }}/inventory/group_vars/k3s_cluster.sops.yaml"
+      changed_when: false
+      check_mode: false
+
+    - name: Check for existing k3s installation or datastore files on this node
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - /var/lib/rancher/k3s/server/db
+        - /var/lib/rancher/k3s/server/token
+        - /etc/rancher/k3s/k3s.yaml
+        - /etc/rancher/k3s/config.yaml
+        - /usr/local/bin/k3s
+      register: bootstrap_existing_k3s_paths
+      check_mode: false
+
+    - name: Fail if any k3s installation or datastore files already exist on this node
+      vars:
+        bootstrap_found_paths: >-
+          {{ bootstrap_existing_k3s_paths.results
+             | selectattr('stat.exists')
+             | map(attribute='item') | list }}
+      ansible.builtin.assert:
+        that: bootstrap_found_paths | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }} already has k3s state on disk ({{ bootstrap_found_paths | join(', ') }}).
+          Refusing to run cold bootstrap. Re-flash bare-metal nodes first, or use
+          `mise run ansible:site` for an existing cluster.
+
+    - name: Verify RK1 nodes are booted from NVMe before configuring them
+      when: "'turingpi_rk1' in group_names"
+      ansible.builtin.command: findmnt -n -o SOURCE --nofsroot /
+      register: bootstrap_rk1_root
+      changed_when: false
+      check_mode: false
+
+    - name: Fail if an RK1 node is not booted from NVMe
+      when: "'turingpi_rk1' in group_names"
+      ansible.builtin.assert:
+        that: "'nvme' in bootstrap_rk1_root.stdout"
+        fail_msg: >-
+          {{ inventory_hostname }} is booted from {{ bootstrap_rk1_root.stdout }} instead of NVMe.
+          Flash the RK1 nodes onto NVMe first with `mise run ansible:bootstrap-rk1`.
+
+- name: Prepare k3s_cluster hosts
+  ansible.builtin.import_playbook: ./prepare.yaml
+  when: not ansible_check_mode
+
+- name: Verify host preparation succeeded on every node
+  hosts: k3s_cluster
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Require all cluster nodes to survive host preparation
+      run_once: true  # noqa: run-once[task]
+      delegate_to: localhost
+      ansible.builtin.assert:
+        that: (ansible_play_hosts | sort) == (groups['k3s_cluster'] | sort)
+        fail_msg: One or more nodes failed during host preparation; refusing to initialize k3s.
+
+- name: Bootstrap the first k3s server
+  hosts: server[0]
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+
+  pre_tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Require pinned permanent LAN ULA before initializing the first server
+      ansible.builtin.import_tasks: tasks/check_k3s_node_ip.yaml
+
+    - name: Generate a fresh cluster passphrase
+      delegate_to: localhost
+      become: false
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -I
+          - -c
+          - import secrets; print(secrets.token_hex(32))
+      register: bootstrap_init_token_cmd
+      changed_when: false
+
+    # server.yaml pins server: so single-node reimages rejoin an existing cluster.
+    # Strip it here so the first server initializes embedded etcd with cluster-init.
+    - name: Prepare initial cluster-init token and config
+      no_log: true
+      ansible.builtin.set_fact:
+        bootstrap_init_token: "{{ bootstrap_init_token_cmd.stdout | trim }}"
+        bootstrap_first_server_config_yaml: >-
+          {{ server_config_yaml | from_yaml
+             | dict2items | rejectattr('key', 'equalto', 'server')
+             | items2dict | to_nice_yaml }}
+
+  roles:
+    - role: k3s.orchestration.prereq
+    - role: k3s.orchestration.airgap
+    - role: k3s.orchestration.k3s_server
+      no_log: true
+      vars:
+        token: "{{ bootstrap_init_token }}"
+        server_config_yaml: "{{ bootstrap_first_server_config_yaml }}"
+
+  post_tasks:
+
+    - name: Wait for k3s to write the CA-bound server token
+      ansible.builtin.wait_for:
+        path: /var/lib/rancher/k3s/server/token
+        timeout: 60
+
+    - name: Read the generated CA-bound server token
+      no_log: true
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/token
+      register: bootstrap_server_token_file
+
+    - name: Verify the generated token format matches the initialized passphrase
+      no_log: true
+      vars:
+        bootstrap_cluster_token: "{{ bootstrap_server_token_file.content | b64decode | trim }}"
+      ansible.builtin.assert:
+        that:
+          - bootstrap_cluster_token is match('^K10[0-9a-f]+::server:.+$')
+          - bootstrap_cluster_token.split('::server:') | last == bootstrap_init_token
+        fail_msg: Generated server token is not in the expected K10<CA hash>::server:<passphrase> format.
+
+    - name: Persist the new CA-bound cluster token in k3s_cluster.sops.yaml
+      delegate_to: localhost
+      become: false
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - sops
+          - set
+          - --value-stdin
+          - "{{ playbook_dir | dirname }}/inventory/group_vars/k3s_cluster.sops.yaml"
+          - '["token"]'
+        stdin: "{{ (bootstrap_server_token_file.content | b64decode | trim) | to_json }}"
+        stdin_add_newline: false
+      changed_when: true
+
+    - name: Wait for the kube-vip static pod on the first server to become ready
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - --kubeconfig=/etc/rancher/k3s/k3s.yaml
+          - --namespace=kube-system
+          - get
+          - pod
+          - "kube-vip-{{ inventory_hostname }}"
+          - --output=json
+      register: bootstrap_first_kube_vip
+      changed_when: false
+      until: >-
+        bootstrap_first_kube_vip.rc == 0
+        and ((bootstrap_first_kube_vip.stdout | from_json).status.conditions | default([])
+             | selectattr('type', 'equalto', 'Ready')
+             | selectattr('status', 'equalto', 'True') | list | length) == 1
+      retries: 30
+      delay: 10
+
+    - name: Wait for the API server VIP to become reachable
+      ansible.builtin.wait_for:
+        host: "{{ api_endpoint }}"
+        port: "{{ api_port }}"
+        state: started
+        timeout: 300
