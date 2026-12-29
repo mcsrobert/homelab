@@ -48,8 +48,8 @@ the scratch Garage, and export `recovery` as described under
      mise run ansible:bootstrap-rk1 <image>
      ```
 
-   - Flash 64-bit Raspberry Pi OS Lite (`trixie`) onto `raspberrypi`'s USB
-     drive using
+   - Flash 64-bit Ubuntu Server 24.04 LTS onto `raspberrypi`'s USB drive and
+     edit its `user-data` using
      [the Raspberry Pi guide](../../ansible/README.md#reimage-the-raspberry-pi),
      leaving the ConBee II disconnected until
      [section 6](#6-restore-the-remaining-apps), and boot it. If this

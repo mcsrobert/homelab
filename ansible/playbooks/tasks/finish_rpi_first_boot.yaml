@@ -1,0 +1,29 @@
+---
+# Exit codes 1 and 2 mean that cloud-init finished with errors. Imager has it install
+# avahi-daemon, which fails if the network is not up yet and is not needed here.
+- name: Wait for cloud-init to finish the first boot
+  ansible.builtin.command: timeout 900 cloud-init status --wait
+  register: rpi_cloud_init
+  changed_when: false
+  failed_when: rpi_cloud_init.rc not in [0, 1, 2]
+
+- name: Wait for NTP to synchronise the system clock
+  ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+  register: rpi_clock_sync
+  changed_when: false
+  until: rpi_clock_sync.rc == 0 and rpi_clock_sync.stdout == 'yes'
+  retries: 24
+  delay: 5
+
+# Raspberry Pi Imager turns off apt's date checks for good, not only until the clock is set.
+- name: Restore apt date checks
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/94cloud-init-config
+    state: absent
+
+# If cloud-init had no network, apt leaves a new cache without the packages from the
+# repositories, and configure.yaml would not refresh it for a day.
+- name: Remove the apt cache from the first boot
+  ansible.builtin.file:
+    path: /var/cache/apt/pkgcache.bin
+    state: absent

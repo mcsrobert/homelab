@@ -491,9 +491,11 @@
         prompt: |
           {{ inventory_hostname }} has left the cluster and stopped answering SSH.
           1. Confirm it is powered off and unplug its USB drive.
-          2. Flash 64-bit Raspberry Pi OS Lite (trixie) with hostname {{ inventory_hostname }},
+          2. Flash 64-bit Ubuntu Server 24.04 LTS with hostname {{ inventory_hostname }},
              user {{ ansible_user }}, SSH public-key authentication, and password authentication off.
-          3. Plug the USB drive and ConBee II back in, power it on, and press Enter once it boots.
+          3. In user-data on the boot partition, replace "sudo: null" with
+             "sudo: ALL=(ALL) NOPASSWD:ALL".
+          4. Plug the USB drive and ConBee II back in, power it on, and press Enter once it boots.
 
     - name: Forget the SSH host keys of the previous installation
       delegate_to: localhost
@@ -565,13 +567,8 @@
           /usr/local/bin/k3s already exists on {{ inventory_hostname }}. Flash a fresh image
           before continuing, or run `mise run ansible:site -- --limit {{ inventory_hostname }}`.
 
-    - name: Wait for NTP to synchronise the system clock
-      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
-      register: rpi_clock_sync
-      changed_when: false
-      until: rpi_clock_sync.rc == 0 and rpi_clock_sync.stdout == 'yes'
-      retries: 24
-      delay: 5
+    - name: Finish the first boot of the Raspberry Pi
+      ansible.builtin.import_tasks: tasks/finish_rpi_first_boot.yaml
 
     - name: Recheck the Longhorn default-disk setting before rejoining
       delegate_to: localhost
