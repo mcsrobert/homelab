@@ -100,6 +100,19 @@ spec:
       ports:
         - port: 3890
           protocol: TCP
+    # OIDC discovery, JWKS, token exchange and userinfo go to
+    # https://authelia.${CLUSTER_DOMAIN}, which kube-proxy DNATs from Traefik's
+    # LoadBalancer IP to Traefik pods on 8443.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 8443
+          protocol: TCP
     - to:
         - podSelector:
             matchLabels:
