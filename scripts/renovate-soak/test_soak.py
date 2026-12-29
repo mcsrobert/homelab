@@ -269,6 +269,19 @@ class FetchTest(RepositoryTest):
         clone.fetch(soak.heads(pushes))
         self.assertEqual(soak.format_time(soak.soak_start(pushes, clone, NOW)), OPENED)
 
+    def test_lists_only_renovate_heads(self):
+        clone = soak.Git(self.directory())
+        clone.run("clone", "--quiet", self.repo.path, clone.path)
+        update, own_image = self.repo.update(), self.repo.update("1.0.2")
+        for branch, sha in {
+            "renovate/app": update,
+            "renovate/own-image/app": own_image,
+            "fix/app": self.repo.update("1.0.3"),
+            "fix/renovate/app": self.repo.update("1.0.4"),
+        }.items():
+            self.repo.run("update-ref", f"refs/heads/{branch}", sha)
+        self.assertEqual(clone.renovate_heads(), {update, own_image})
+
     def test_unknown_commit_is_an_error(self):
         with self.assertRaisesRegex(RuntimeError, "git diff: "):
             soak.soak_start(history("0" * 40), self.repo, NOW)
@@ -306,6 +319,12 @@ class SoakStatusTest(unittest.TestCase):
 class FakeGit:
     """Every commit is a PR of its own with the same changes."""
 
+    def __init__(self, *renovate_heads):
+        self.heads = set(renovate_heads)
+
+    def renovate_heads(self):
+        return self.heads
+
     def fetch(self, shas):
         pass
 
@@ -335,21 +354,22 @@ class FakeGitHub:
         self.written.append((sha, state, description))
 
 
-def pull_request(number, branch="renovate/app", status=None):
+def pull_request(number, branch="renovate/app", status=None, sha=None, fork=False):
     if status:
         status = {"context": {"state": status[0], "description": status[1]}}
     return {
         "number": number,
         "headRefName": branch,
-        "headRefOid": f"sha{number}",
+        "headRefOid": sha or f"sha{number}",
+        "isCrossRepository": fork,
         "commits": {"nodes": [{"commit": {"status": status}}]},
     }
 
 
 class RunTest(unittest.TestCase):
-    def run_soak(self, github, **kwargs):
+    def run_soak(self, github, git=None, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            ok = soak.run(github, FakeGit(), NOW, **kwargs)
+            ok = soak.run(github, git or FakeGit(), NOW, **kwargs)
         return ok, output.getvalue()
 
     def test_sets_statuses(self):
@@ -369,6 +389,26 @@ class RunTest(unittest.TestCase):
                 ("sha4", "pending", f"Soaking since {OPENED}"),
             ],
         )
+
+    def test_other_prs_do_not_exempt_a_renovate_commit(self):
+        copies = {
+            "branch": pull_request(1, branch="fix/app", sha="update"),
+            "fork": pull_request(1, branch="fix/app", sha="update", fork=True),
+            "fork with the prefix": pull_request(
+                1, branch="renovate/own-image/app", sha="update", fork=True
+            ),
+        }
+        for name, copy in copies.items():
+            with self.subTest(name):
+                github = FakeGitHub(copy, pull_request(2, sha="update"))
+                ok, output = self.run_soak(github, FakeGit("update"))
+                self.assertTrue(ok)
+                self.assertIn("#1: skipped", output)
+                self.assertEqual(github.written, [("update", "pending", f"Soaking since {OPENED}")])
+            with self.subTest(f"{name}, before Renovate opens its PR"):
+                github = FakeGitHub(copy)
+                self.run_soak(github, FakeGit("update"))
+                self.assertEqual(github.written, [])
 
     def test_recorded_start_is_reused(self):
         soaked = soak.RECORDED + soak.format_time(NOW - timedelta(days=6))
