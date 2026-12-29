@@ -8,6 +8,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   labeler:
     runs-on: ubuntu-26.04
@@ -27,3 +31,48 @@ jobs:
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           configuration-path: .github/labeler.yml
+
+      - name: Label PR size
+        if: ${{ !startsWith(github.head_ref, 'renovate/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          pr_json=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}")
+          lines=$(jq -r '(.additions // 0) + (.deletions // 0)' <<< "$pr_json")
+
+          if (( lines < 10 )); then
+            target="size/XS"
+          elif (( lines < 30 )); then
+            target="size/S"
+          elif (( lines < 100 )); then
+            target="size/M"
+          elif (( lines < 500 )); then
+            target="size/L"
+          elif (( lines < 1000 )); then
+            target="size/XL"
+          else
+            target="size/XXL"
+          fi
+
+          mapfile -t current < <(jq -r '.labels[].name | select(startswith("size/"))' <<< "$pr_json")
+
+          has_target=false
+          stale=()
+          for label in "${current[@]}"; do
+            if [[ "$label" == "$target" ]]; then
+              has_target=true
+            else
+              stale+=("$label")
+            fi
+          done
+
+          if [[ "$has_target" == false ]]; then
+            gh api --method POST "repos/${GH_REPO}/issues/${PR_NUMBER}/labels" -f "labels[]=${target}" >/dev/null
+          fi
+
+          for label in "${stale[@]}"; do
+            encoded=$(jq -rn --arg label "$label" '$label | @uri')
+            gh api --method DELETE "repos/${GH_REPO}/issues/${PR_NUMBER}/labels/${encoded}" >/dev/null
+          done
