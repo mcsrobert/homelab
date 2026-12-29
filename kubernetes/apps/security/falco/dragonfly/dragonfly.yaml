@@ -16,19 +16,6 @@ spec:
     - --proactor_threads=1
     # /data is a per-container image volume, so a shutdown snapshot is never reloaded.
     - --dbfilename=
-  podSecurityContext:
-    runAsNonRoot: true
-    runAsUser: 999
-    runAsGroup: 999
-    fsGroup: 999
-    seccompProfile:
-      type: RuntimeDefault
-  containerSecurityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    capabilities:
-      drop:
-        - ALL
   resources:
     requests:
       cpu: 25m

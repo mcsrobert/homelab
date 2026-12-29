@@ -83,3 +83,56 @@ spec:
               }
             }
           }
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/policies.kyverno.io/mutatingpolicy_v1.json
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: dragonfly-set-security-defaults
+  annotations:
+    policies.kyverno.io/title: Dragonfly security defaults
+    policies.kyverno.io/description: >-
+      Run Dragonfly as the image's dfly user with a read-only root filesystem,
+      RuntimeDefault seccomp, no privilege escalation and all capabilities
+      dropped. Explicit settings take precedence.
+spec:
+  evaluation:
+    mutateExisting:
+      enabled: true
+    skipBackgroundRequests: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["dragonflydb.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["dragonflies"]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: |
+          Object{
+            spec: Object.spec{
+              podSecurityContext: Object.spec.podSecurityContext{
+                runAsNonRoot: object.spec.?podSecurityContext.?runAsNonRoot.orValue(true),
+                runAsUser: object.spec.?podSecurityContext.?runAsUser.orValue(999),
+                runAsGroup: object.spec.?podSecurityContext.?runAsGroup.orValue(999),
+                fsGroup: object.spec.?podSecurityContext.?fsGroup.orValue(999),
+                seccompProfile: Object.spec.podSecurityContext.seccompProfile{
+                  type: object.spec.?podSecurityContext.?seccompProfile.?type.orValue("RuntimeDefault")
+                }
+              },
+              containerSecurityContext: Object.spec.containerSecurityContext{
+                allowPrivilegeEscalation: object.spec.?containerSecurityContext.?allowPrivilegeEscalation.orValue(false),
+                readOnlyRootFilesystem: object.spec.?containerSecurityContext.?readOnlyRootFilesystem.orValue(true)
+              }
+            }
+          }
+    # The CRD marks drop as atomic, so ApplyConfiguration cannot set it.
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          object.spec.?containerSecurityContext.?capabilities.?drop.hasValue() ? [] : [
+            object.spec.?containerSecurityContext.?capabilities.hasValue()
+              ? JSONPatch{op: "add", path: "/spec/containerSecurityContext/capabilities/drop", value: ["ALL"]}
+              : JSONPatch{op: "add", path: "/spec/containerSecurityContext/capabilities", value: {"drop": ["ALL"]}}
+          ]
