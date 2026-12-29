@@ -95,14 +95,10 @@ spec:
             current_key    = "file:///openbao/secrets/unseal-20261210-1.key"
           }
 
-          plugin_directory         = "/openbao/plugins"
-          plugin_auto_download     = true
-          plugin_download_behavior = "continue"
-
-          plugin "auth" "ldap" {
-            image = "ghcr.io/openbao/openbao-plugin-auth-ldap:v0.2.0@sha256:5558107754c107961267e62ca6c64d27faf8b7f2c3db36195393d5397a83fbb8"
-          }
-
+          # Before starting with empty storage, add breakglass.bcrypt (no trailing
+          # newline) to the SOPS-encrypted openbao-secrets Secret. Remove it
+          # after initialization. A missing hash leaves a failed initialization
+          # that a restart cannot repair. Existing stores never read this file.
           # Declarative self-init creates 0 recovery shares. After a fresh init,
           # provision a recovery key (`bao write sys/rotate/recovery/init
           # secret_shares=1 secret_threshold=1`) and store it offline; without
@@ -180,27 +176,6 @@ spec:
               }
             }
 
-            request "enable-ldap-auth" {
-              operation = "update"
-              path      = "sys/auth/ldap"
-              data      = { type = "ldap", config = { plugin_version = "latest" } }
-            }
-
-            request "configure-ldap-auth" {
-              operation = "update"
-              path      = "auth/ldap/config"
-              data = {
-                url         = "ldap://lldap.auth.svc"
-                binddn      = "uid=openbao,ou=people,${LDAP_BASE_DN}"
-                bindpass    = { eval_type = "string", eval_source = "env", env_var = "LLDAP_BIND_PASSWORD" }
-                userdn      = "ou=people,${LDAP_BASE_DN}"
-                userattr    = "uid"
-                groupdn     = "ou=groups,${LDAP_BASE_DN}"
-                groupattr   = "cn"
-                groupfilter = "(&(objectClass=groupOfUniqueNames)(member={{"{{.UserDN}}"}}))"
-              }
-            }
-
             request "write-admin-policy" {
               operation = "update"
               path      = "sys/policies/acl/admin"
@@ -211,10 +186,47 @@ spec:
               }
             }
 
-            request "map-admin-group" {
+            # Authelia depends on OpenBao. Write auth/oidc/config after it starts:
+            # oidc_discovery_url = "https://authelia.${CLUSTER_DOMAIN}"
+            # oidc_client_id     = "openbao"
+            # oidc_client_secret = CLIENT_SECRET from homelab/authelia/oidc/openbao
+            # default_role       = "admin"
+            request "enable-oidc-auth" {
               operation = "update"
-              path      = "auth/ldap/groups/openbao_admin"
-              data      = { policies = ["admin"] }
+              path      = "sys/auth/oidc"
+              data      = { type = "oidc", config = { listing_visibility = "unauth" } }
+            }
+
+            request "create-oidc-admin-role" {
+              operation = "update"
+              path      = "auth/oidc/role/admin"
+              data = {
+                role_type      = "oidc"
+                user_claim     = "preferred_username"
+                groups_claim   = "groups"
+                oidc_scopes    = ["openid", "email", "profile", "groups"]
+                bound_claims   = { groups = ["openbao_admin"] }
+                token_policies = ["admin"]
+                allowed_redirect_uris = [
+                  "https://bao.${CLUSTER_DOMAIN}/ui/vault/auth/oidc/oidc/callback",
+                  "http://localhost:8250/oidc/callback"
+                ]
+              }
+            }
+
+            request "enable-userpass-auth" {
+              operation = "update"
+              path      = "sys/auth/userpass"
+              data      = { type = "userpass" }
+            }
+
+            request "create-breakglass" {
+              operation = "update"
+              path      = "auth/userpass/users/breakglass"
+              data = {
+                password_hash  = { eval_type = "string", eval_source = "file", path = "/openbao/secrets/breakglass.bcrypt" }
+                token_policies = ["admin"]
+              }
             }
           }
 
@@ -226,11 +238,6 @@ spec:
       extraEnvironmentVars:
         # The chart points BAO_ADDR at the in-cluster listener.
         BAO_CACERT: /tls/internal/ca.crt
-
-      extraSecretEnvironmentVars:
-        - envName: LLDAP_BIND_PASSWORD
-          secretName: openbao-auth-lldap
-          secretKey: bind-password
 
       dataStorage:
         enabled: true
@@ -249,9 +256,6 @@ spec:
         - name: public-tls
           secret:
             secretName: openbao-tls
-        - name: plugins
-          emptyDir:
-            sizeLimit: 512Mi
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
@@ -266,8 +270,6 @@ spec:
         - name: public-tls
           mountPath: /tls/public
           readOnly: true
-        - name: plugins
-          mountPath: /openbao/plugins
         - name: tmp
           mountPath: /tmp
 

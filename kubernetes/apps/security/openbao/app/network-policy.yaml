@@ -89,17 +89,6 @@ spec:
       ports:
         - port: 6443
           protocol: TCP
-    # lldap Service port 389 maps to container targetPort 3890.
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: auth
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: lldap
-      ports:
-        - port: 3890
-          protocol: TCP
     # OIDC discovery, JWKS, token exchange and userinfo go to
     # https://authelia.${CLUSTER_DOMAIN}, which kube-proxy DNATs from Traefik's
     # LoadBalancer IP to Traefik pods on 8443.
@@ -122,24 +111,4 @@ spec:
         - port: 8201
           protocol: TCP
         - port: 8202
-          protocol: TCP
-    # OCI plugin auto-download from ghcr.io and its blob CDN.
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 100.64.0.0/10
-              - 169.254.0.0/16
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-        - ipBlock:
-            cidr: 2000::/3
-            except:
-              - 2001::/32
-              - 2001:db8::/32
-              - 2002::/16
-              - ${ISP_CIDRv6}
-      ports:
-        - port: 443
           protocol: TCP

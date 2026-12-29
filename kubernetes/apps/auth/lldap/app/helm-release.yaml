@@ -117,12 +117,6 @@ spec:
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/name: authelia
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: security
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: openbao
               ports:
                 - port: *ldapPort
                   protocol: TCP
