@@ -3,16 +3,32 @@
 apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
-  name: falcosidekick-ui-redis
+  name: &name falcosidekick-ui-redis
 # Known limitation: falcosidekick-ui cannot store events in Dragonfly, which
 # rejects FT.ADD, so an empty UI is expected. Fix pending upstream:
 # https://github.com/falcosecurity/falcosidekick-ui/pull/288
 spec:
   replicas: 1
   image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.1@sha256:5fb33b152ccf54d304e1914cb6b94e0a18f06a70140762f50ed51a63de49c858
+  serviceAccountName: *name
   args:
     - --maxmemory=256Mi
     - --proactor_threads=1
+    # /data is a per-container image volume, so a shutdown snapshot is never reloaded.
+    - --dbfilename=
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
   resources:
     requests:
       cpu: 25m
