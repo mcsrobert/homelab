@@ -8,6 +8,7 @@ metadata:
   name: middleware-per-namespace
 spec:
   inputs:
+    - namespace: auth
     - namespace: default
     - namespace: home-automation
     - namespace: kyverno

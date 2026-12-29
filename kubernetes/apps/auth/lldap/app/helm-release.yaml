@@ -94,7 +94,13 @@ spec:
             namespace: network
             sectionName: websecure
         rules:
-          - backendRefs:
+          - filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: traefik.io
+                  kind: Middleware
+                  name: auth-chain
+            backendRefs:
               - name: lldap-ui
                 port: *uiPort
     networkpolicies:
