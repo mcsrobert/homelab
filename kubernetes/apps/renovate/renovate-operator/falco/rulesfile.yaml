@@ -17,7 +17,7 @@ spec:
             - proc.exepath
           comps: [=, startswith, =, =, =]
           values:
-            - - development
+            - - renovate
               - renovate-operator-
               - ghcr.io/mogenius/renovate-operator
               - renovate-operator
@@ -37,7 +37,7 @@ spec:
             - proc.args
           comps: [=, startswith, =, =, =, =]
           values:
-            - - development
+            - - renovate
               - renovate-operator-crd-install-
               - registry.k8s.io/kubectl
               - kubectl
@@ -63,7 +63,7 @@ spec:
             - user.uid
           comps: [=, startswith, =, =, glob, glob, =, =, =, =, =]
           values:
-            - - &renovate_ns development
+            - - &renovate_ns renovate
               - &renovate_pod renovate-github-mcsrobert-homelab-
               - &renovate_image docker.io/renovate/renovate
               - &renovate_container renovate

@@ -95,4 +95,4 @@ spec:
       dashboard:
         enabled: true
         annotations:
-          grafana_folder: development
+          grafana_folder: renovate

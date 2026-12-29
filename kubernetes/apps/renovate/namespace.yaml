@@ -1,0 +1,13 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/namespace-v1.json
+# Keep other apps out of this namespace. The operator can read and change
+# every Secret and Pod in it, and its job pods run package-manager tooling.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: renovate
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
