@@ -1,0 +1,80 @@
+---
+- name: Require a raw RK1 image from armbian/build.sh
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.assert:
+    that: rk1_image | default('') | realpath | basename is match('^.*_Turing-rk1_.*\.img$')
+    fail_msg: Pass the *_Turing-rk1_*.img image that `mise run armbian:build` links to, or a ghcr.io reference to a published one.
+
+- name: Read the image and its checksum
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ rk1_image | realpath }}"
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: rk1_image_file
+
+- name: Fail unless the image is a whole number of sectors
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.assert:
+    that:
+      - rk1_image_file.stat.isreg | default(false)
+      - rk1_image_file.stat.size % 512 == 0
+      - rk1_image_file.stat.size >= 67 * 512
+    fail_msg: "{{ rk1_image }} is missing, smaller than a GPT disk or not a whole number of 512-byte sectors."
+
+- name: Read the image's primary and backup GPT header signatures
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv: [od, -An, -v, -tx1, -j, "{{ item | string }}", -N, "8", "{{ rk1_image_file.stat.path }}"]
+  register: rk1_image_gpt
+  changed_when: false
+  check_mode: false
+  loop: ["512", "{{ rk1_image_file.stat.size - 512 }}"]
+
+- name: Fail unless the image has both GPT headers, so it is not truncated
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.assert:
+    that: rk1_image_gpt.results | map(attribute='stdout') | map('split') | map('join') | unique == ['4546492050415254']
+    fail_msg: "{{ rk1_image }} lacks its primary or backup GPT header; it may be truncated."
+
+- name: Resolve the BMC once
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -I
+      - -c
+      - import socket, sys; print(socket.gethostbyname(sys.argv[1]))
+      - "{{ turingpi_bmc_host }}"
+  register: rk1_bmc_address
+  changed_when: false
+  check_mode: false
+
+- name: Call tpi on that address with the pinned certificate
+  ansible.builtin.set_fact:
+    rk1_tpi:
+      - "{{ playbook_dir | dirname }}/scripts/tpi.sh"
+      - "{{ rk1_bmc_address.stdout }}"
+      - "{{ turingpi_bmc_sha256 }}"
+      - "{{ turingpi_bmc_user }}"
+
+- name: Check the BMC certificate and login
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv: "{{ rk1_tpi + ['power', 'status'] }}"
+  changed_when: false
+  check_mode: false

@@ -99,3 +99,75 @@ rejoin it with `mise run ansible:site -- --limit raspberrypi`. Once rejoined,
 confirm `raspberrypi` has no `node.longhorn.io/create-default-disk` label and
 zero Longhorn disks, and finish any remaining readiness checks by hand instead
 of rerunning `ansible:reimage-rpi`.
+
+## Cold cluster bootstrap
+
+The operational playbooks (`ansible:site`, `ansible:flash-rk1`,
+`ansible:reimage-rk1`) assume a running cluster and a fixed CA-bound token in
+`k3s_cluster.sops.yaml`. To build a brand-new cluster from bare metal (as in
+[Rebuild the cluster](../scripts/recovery/rebuild.md)), use the fenced cold
+bootstrap tasks instead:
+
+1. Before running any Ansible task (SOPS decrypts inventory at load time), place
+   the SOPS age identity at `~/.config/sops/age/keys.txt` (or override
+   `SOPS_AGE_KEY_FILE` in `mise.local.toml`, since `mise.toml` sets it), ensure
+   the SSH private key matching the Armbian image's authorized key
+   ([armbian/README.md](../armbian/README.md)) is loaded on the workstation, and
+   add the Turing Pi BMC password to Keychain (see [Flash an RK1](#flash-an-rk1)).
+2. Fence and power off the old cluster, then flash the three RK1 servers onto
+   eMMC and move their root filesystems to NVMe:
+
+   ```bash
+   mise run ansible:bootstrap-rk1 <image>
+   ```
+
+   Pass `-- --check` first to run the image, BMC and safety checks without
+   flashing, or `-- --limit <node>` to resume a single slot.
+3. Flash 64-bit Raspberry Pi OS Lite (`trixie`) onto `raspberrypi`'s USB drive
+   as in [Reimage the Raspberry Pi](#reimage-the-raspberry-pi) and boot it. If
+   your workstation still trusts the old Raspberry Pi SSH host key, remove it
+   (`ssh-keygen -R 192.168.178.10 && ssh-keygen -R raspberrypi`), then verify
+   and accept the freshly generated host key over SSH before running Ansible.
+4. Configure all four nodes and bootstrap k3s:
+
+   ```bash
+   mise run ansible:bootstrap
+   ```
+
+   Both tasks prompt for confirmation via `mise` (direct `ansible-playbook` runs
+   require `-e confirm_cold_bootstrap=true`) and refuse to run if the
+   control-plane API VIP accepts any connection during a 5-second probe, or if
+   any server has an active `k3s` service or `/var/lib/rancher/k3s/server/db/etcd`
+   (unreachable servers during RK1 flashing are accepted only when the BMC
+   confirms their slots are powered off). `ansible:bootstrap` initializes
+   `turingpi-rk1-1` with `--cluster-init` and a fresh passphrase, captures the
+   CA-bound token into `ansible/inventory/group_vars/k3s_cluster.sops.yaml`,
+   then runs `playbooks/k3s.yaml` to join the remaining servers and
+   `raspberrypi`, converge `turingpi-rk1-1` onto steady-state config, record
+   `/etc/rancher/k3s/ansible-state` and verify all nodes are Ready. Commit
+   `ansible/inventory/group_vars/k3s_cluster.sops.yaml` afterwards.
+
+If `ansible:bootstrap` fails after k3s files (`/usr/local/bin/k3s`,
+`/etc/rancher/k3s/config.yaml`, or etcd state) have been written to
+`turingpi-rk1-1`, do not rerun it: the safety fence blocks a second run. (The
+k3s roles run with `no_log: true` so the cluster token cannot leak in `--diff`
+or verbose output; check `journalctl -u k3s` or `journalctl -u k3s-agent` on
+the affected node if a start fails.)
+
+- If `k3s_cluster.sops.yaml` was already updated, fix the issue and finish with:
+
+  ```bash
+  mise run ansible:site -- --limit 'server[1:],agent'
+  mise run ansible:site -- --tags all,kubeconfig -e k3s_require_etcd_quorum=true
+  KUBECONFIG="$HOME/.kube/config" kubectl --context homelab wait --for=create --for=condition=Ready \
+    node/turingpi-rk1-1 node/turingpi-rk1-2 node/turingpi-rk1-3 node/raspberrypi --timeout=300s
+  ```
+
+  (Using `all,kubeconfig` ensures kubeconfig fetch/merge runs even if an earlier
+  copy task already wrote the remote file.)
+- If it failed before `k3s_cluster.sops.yaml` was updated and
+  `/var/lib/rancher/k3s/server/token` exists on `turingpi-rk1-1`, either copy
+  that token into SOPS per [Fixed cluster token](#fixed-cluster-token) and
+  finish with the commands above, or power off `turingpi-rk1-1` and reflash it
+  with `mise run ansible:bootstrap-rk1 <image> -- --limit turingpi-rk1-1`. If
+  k3s never started and no server token exists, reflash `turingpi-rk1-1`.

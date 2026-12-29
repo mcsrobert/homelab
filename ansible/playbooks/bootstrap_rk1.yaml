@@ -1,0 +1,45 @@
+---
+- name: Verify bare-metal RK1 flash preconditions
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Require target hosts to be Turing Pi RK1 slots
+      ansible.builtin.assert:
+        that: inventory_hostname is match('^turingpi-rk1-[1-4]$')
+        fail_msg: "{{ inventory_hostname }} is not a Turing Pi RK1 slot (turingpi-rk1-1..4)."
+
+    - name: Check the RK1 image and the BMC login
+      ansible.builtin.import_tasks: tasks/check_rk1_image_and_bmc.yaml
+
+    - name: Verify cold bootstrap safety fence
+      ansible.builtin.import_tasks: tasks/check_cold_bootstrap.yaml
+      vars:
+        cold_bootstrap_allow_unreachable: true
+        cold_bootstrap_bmc_tpi: "{{ rk1_tpi }}"
+
+# The Turing Pi BMC shares one USB flashing bus across all slots, so flash serially.
+- name: Flash bare-metal RK1s and move their root filesystems to NVMe
+  hosts: turingpi_rk1
+  gather_facts: false
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+
+  tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Re-verify cold bootstrap safety fence before flashing this slot
+      ansible.builtin.import_tasks: tasks/check_cold_bootstrap.yaml
+      vars:
+        cold_bootstrap_allow_unreachable: true
+        cold_bootstrap_bmc_tpi: "{{ rk1_tpi }}"
+
+    - name: Flash the RK1 and move its root filesystem to NVMe
+      ansible.builtin.import_tasks: tasks/flash_rk1_to_nvme.yaml

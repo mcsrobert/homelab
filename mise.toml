@@ -82,6 +82,70 @@ description = "Configure the nodes and install k3s, restarting one server at a t
 dir = "{{ config_root }}/ansible"
 run = "ansible-playbook playbooks/site.yaml"
 
+[tasks."ansible:bootstrap"]
+description = "Bootstrap a fresh k3s cluster from bare metal"
+confirm = "Bootstrap a brand-new k3s cluster and overwrite the cluster token in k3s_cluster.sops.yaml?"
+dir = "{{ config_root }}/ansible"
+usage = '''
+arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list-hosts or --syntax-check after --" var=#true
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+# mise passes the variadic arguments as one shell-quoted string.
+eval "set -- ${usage_ansible_args:-}"
+dry_run=false
+for arg in "$@"; do
+  case $arg in
+    -D | --diff | -v | -vv | -vvv | -vvvv) ;;
+    -C | --check | --list-tasks | --list-hosts | --syntax-check) dry_run=true ;;
+    *)
+      echo "Only --check, --diff, -v to -vvvv, --list-tasks, --list-hosts and --syntax-check can follow --, not $arg." >&2
+      exit 1
+      ;;
+  esac
+done
+
+nodes=()
+while IFS= read -r node; do
+  [[ -n $node ]] && nodes+=("$node")
+done < <(yq -r '.k3s_cluster.children[].hosts | keys | .[]' inventory/hosts.yaml)
+if [[ -z ${nodes[*]:-} ]]; then
+  echo "No k3s_cluster nodes found in ansible/inventory/hosts.yaml." >&2
+  exit 1
+fi
+
+ansible-playbook playbooks/bootstrap.yaml "$@" -e confirm_cold_bootstrap=true
+[[ $dry_run == false ]] || exit 0
+
+if ! ansible-playbook playbooks/k3s.yaml "$@" --limit 'server[1:],agent' ||
+   ! ansible-playbook playbooks/k3s.yaml "$@" --limit 'server[0]' --tags all,kubeconfig -e k3s_require_etcd_quorum=true ||
+   ! KUBECONFIG="$HOME/.kube/config" kubectl --context homelab wait --for=create --for=condition=Ready "${nodes[@]/#/node/}" --timeout=300s; then
+  echo "The first server is initialized and k3s_cluster.sops.yaml holds the new token." >&2
+  echo "Fix the failure and finish with:" >&2
+  echo "  mise run ansible:site -- --limit 'server[1:],agent' && mise run ansible:site -- --tags all,kubeconfig -e k3s_require_etcd_quorum=true && KUBECONFIG=\"\$HOME/.kube/config\" kubectl --context homelab wait --for=create --for=condition=Ready ${nodes[*]/#/node/} --timeout=300s" >&2
+  exit 1
+fi
+
+echo "Cold cluster bootstrap complete. Commit ansible/inventory/group_vars/k3s_cluster.sops.yaml."
+'''
+
+[tasks."ansible:bootstrap-rk1"]
+description = "Flash RK1 nodes onto NVMe for a cold cluster rebuild"
+confirm = "Erase the eMMC and NVMe of the target RK1 nodes for a cold cluster rebuild?"
+dir = "{{ config_root }}/ansible"
+usage = '''
+arg "<image>" help="Armbian image to write to eMMC: a local .img or a ghcr.io/mcsrobert/armbian-turing-rk1:<tag> reference"
+arg "[ansible_args]..." help="--check, --diff, -v to -vvvv, --list-tasks, --list-hosts, --syntax-check or --limit <rk1> after --" var=#true
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+# mise passes the variadic arguments as one shell-quoted string.
+eval "set -- ${usage_ansible_args:-}"
+CONFIRM_COLD_BOOTSTRAP=true exec scripts/rk1-playbook.sh bootstrap "$usage_image" "$@"
+'''
+
 [tasks."ansible:upgrade-os"]
 description = "Upgrade OS packages one node at a time, rebooting for a new kernel"
 dir = "{{ config_root }}/ansible"

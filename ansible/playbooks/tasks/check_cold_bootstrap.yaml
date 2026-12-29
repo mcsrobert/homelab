@@ -1,0 +1,125 @@
+---
+- name: Require explicit cold bootstrap confirmation
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.assert:
+    that:
+      - confirm_cold_bootstrap is defined
+      - >-
+        confirm_cold_bootstrap is sameas true
+        or (confirm_cold_bootstrap is string and confirm_cold_bootstrap | lower == 'true')
+    fail_msg: >-
+      Refusing to run cold bootstrap without explicit confirmation. Pass
+      `-e confirm_cold_bootstrap=true` only when building a brand-new cluster from bare metal.
+      For an existing cluster, use `mise run ansible:site`, `mise run ansible:flash-rk1` or
+      `mise run ansible:reimage-rk1`.
+
+# Actively probe for 5 seconds and fail immediately on any successful TCP connection, so a
+# flapping VIP cannot pass on a subsequent refused attempt (unlike wait_for state=stopped).
+- name: Fail if the control-plane API VIP accepts any connection during the observation window
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -I
+      - -c
+      - |
+        import errno, socket, sys, time
+        host, port = sys.argv[1], int(sys.argv[2])
+        expected = {
+            errno.ECONNREFUSED, errno.ETIMEDOUT,
+            errno.EHOSTUNREACH, errno.ENETUNREACH,
+            errno.EHOSTDOWN, errno.ENETDOWN,
+        }
+        deadline = time.monotonic() + 5.0
+        while True:
+            try:
+                with socket.create_connection((host, port), timeout=1.0):
+                    sys.stderr.write(
+                        f"Control-plane API VIP {host}:{port} accepted a connection. "
+                        "Refusing to run cold bootstrap against a live cluster.\n"
+                    )
+                    sys.exit(1)
+            except (TimeoutError, ConnectionRefusedError):
+                pass
+            except OSError as exc:
+                if exc.errno not in expected:
+                    raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.5, remaining))
+      - "{{ api_endpoint }}"
+      - "{{ api_port | string }}"
+  changed_when: false
+  check_mode: false
+
+- name: Check whether k3s is running or etcd state exists on any server
+  run_once: true  # noqa: run-once[task]
+  delegate_to: "{{ item }}"
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - >-
+        set -eu;
+        state=$(systemctl show -p ActiveState --value k3s);
+        case "$state" in active|activating|reloading|deactivating) echo "k3s=$state" ;; esac;
+        if [ -e /var/lib/rancher/k3s/server/db/etcd ]; then echo "etcd=exists"; fi
+  loop: "{{ groups['server'] }}"
+  register: cold_bootstrap_servers
+  changed_when: false
+  ignore_unreachable: "{{ cold_bootstrap_allow_unreachable | default(false) | bool }}"
+  ignore_errors: "{{ cold_bootstrap_allow_unreachable | default(false) | bool }}"
+  check_mode: false
+
+- name: Fail if any server has an active k3s service or existing etcd data
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  ansible.builtin.assert:
+    that: >-
+      (cold_bootstrap_allow_unreachable | default(false) | bool and (item is unreachable))
+      or ((item is not unreachable) and (item is not failed) and (item.stdout | trim | length == 0))
+    fail_msg: >-
+      Server {{ item.item }} is not clean for cold bootstrap
+      ({{ (item.stdout | default('') | trim) or (item.stderr | default('') | trim) or (item.msg | default('unreachable')) }}).
+      Fence and re-flash servers first, or use `mise run ansible:site` for an existing cluster.
+  loop: "{{ cold_bootstrap_servers.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Verify every unreachable server is confirmed powered off by the BMC
+  when: cold_bootstrap_allow_unreachable | default(false) | bool
+  run_once: true  # noqa: run-once[task]
+  delegate_to: localhost
+  become: false
+  vars:
+    cold_bootstrap_unreachable: >-
+      {{ cold_bootstrap_servers.results | selectattr('unreachable', 'defined')
+         | selectattr('unreachable') | map(attribute='item') | list }}
+  block:
+
+    - name: Query Turing Pi BMC power status for unreachable servers
+      when: cold_bootstrap_unreachable | length > 0
+      ansible.builtin.command:
+        argv: "{{ cold_bootstrap_bmc_tpi + ['power', 'status'] }}"
+      register: cold_bootstrap_bmc_power
+      changed_when: false
+      check_mode: false
+
+    - name: Fail unless the BMC reports every unreachable server slot powered off
+      when: cold_bootstrap_unreachable | length > 0
+      vars:
+        cold_bootstrap_slot: >-
+          {{ hostvars[item].rk1_bmc_node | default(item | regex_replace('^turingpi-rk1-', '')) }}
+      ansible.builtin.assert:
+        that: "('node' ~ cold_bootstrap_slot ~ ': off') in cold_bootstrap_bmc_power.stdout_lines"
+        fail_msg: >-
+          Server {{ item }} (BMC node{{ cold_bootstrap_slot }}) was unreachable over SSH but is
+          not reported off by the BMC. Refusing to treat an unreachable powered-on server as safe.
+      loop: "{{ cold_bootstrap_unreachable }}"

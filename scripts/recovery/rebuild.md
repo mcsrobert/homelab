@@ -29,15 +29,57 @@ the scratch Garage, and export `recovery` as described under
 
 ## 3. Bootstrap with every app on hold
 
-1. From a fresh checkout, install the mise tools and run workspace-setup.
-   Rebuild the nodes and k3s with [Ansible](../../ansible/README.md). Check the
-   new context, node identities, disks, time and DNS, and that the nodes reach
-   the NAS addresses and exports.
-2. Run `mise run recovery:hold`. Append the printed entries **inside**
+1. From a fresh checkout, install the mise tools and run
+   `mise run workspace-setup`. Before running any Ansible command (SOPS loads
+   inventory on startup), place the age identity from step 1 at
+   `~/.config/sops/age/keys.txt` (or override `SOPS_AGE_KEY_FILE` in
+   `mise.local.toml`, since `mise.toml` sets it), load the SSH private key
+   matching the Armbian image's provisioned key
+   ([armbian/README.md](../../armbian/README.md)) on this workstation, and add
+   the Turing Pi BMC password to Keychain (see
+   [Flash an RK1](../../ansible/README.md#flash-an-rk1)).
+2. With the old cluster fenced and its RK1 slots powered off, flash fresh OS
+   images onto bare metal:
+   - Flash the three RK1 servers to eMMC and move their root filesystems to
+     NVMe using the fenced cold-bootstrap flash task (run with `-- --check`
+     first to verify the image, BMC and safety checks):
+
+     ```sh
+     mise run ansible:bootstrap-rk1 <image>
+     ```
+
+   - Flash 64-bit Raspberry Pi OS Lite (`trixie`) onto `raspberrypi`'s USB
+     drive using
+     [the Raspberry Pi guide](../../ansible/README.md#reimage-the-raspberry-pi),
+     leaving the ConBee II disconnected until
+     [section 6](#6-restore-the-remaining-apps), and boot it. If this
+     workstation knew the old Raspberry Pi SSH host key, remove it
+     (`ssh-keygen -R 192.168.178.10 && ssh-keygen -R raspberrypi`), then verify
+     and accept the new host key over SSH.
+3. Configure all four nodes and cold-bootstrap k3s with the fenced bootstrap
+   task (run with `-- --check` first to verify preconditions):
+
+   ```sh
+   mise run ansible:bootstrap
+   ```
+
+   This initializes `turingpi-rk1-1` with `--cluster-init` and a fresh
+   passphrase, writes the new CA-bound token into
+   `ansible/inventory/group_vars/k3s_cluster.sops.yaml`, joins the other
+   servers and `raspberrypi`, converges `turingpi-rk1-1` to steady-state
+   config, records `/etc/rancher/k3s/ansible-state` and verifies etcd quorum
+   and node readiness. See
+   [Cold cluster bootstrap](../../ansible/README.md#cold-cluster-bootstrap) if
+   a step fails mid-run.
+4. Check the new `homelab` kubeconfig context, node identities, disks, time
+   and DNS, and that the nodes reach the NAS addresses and exports. Confirm
+   `mise run ansible:site -- --check` reports no k3s restarts needed.
+5. Run `mise run recovery:hold`. Append the printed entries **inside**
    `cluster-apps.spec.patches` in [ks.yaml](../../kubernetes/cluster/ks.yaml),
-   keeping its substitution patch. Merge this to `main` before starting Flux, or
-   apps start before their data is back.
-3. [Bootstrap Flux](../../kubernetes/bootstrap/README.md). Confirm the synced
+   keeping its substitution patch. Commit both the hold patches and the updated
+   `ansible/inventory/group_vars/k3s_cluster.sops.yaml` and merge to `main`
+   before starting Flux, or apps start before their data is back.
+6. [Bootstrap Flux](../../kubernetes/bootstrap/README.md). Confirm the synced
    revision and that every child Kustomization is suspended. Namespaces and
    `cluster-meta` still reconcile.
 
