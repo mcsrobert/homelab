@@ -263,10 +263,11 @@ Kustomizations as a comment.
   cross-reference it and explain what work remains.
 - Label the PR with the existing labels that match: `kind/bug` for fixes,
   `kind/feat` for features and `kind/chore` for maintenance and cleanup.
-  The labeler workflow adds `kind/documentation` and the `area/*` labels from
-  the changed paths. Add an existing area label manually when the change
-  belongs to that area but its path is not covered by `.github/labeler.yml`.
-  Check `gh label list`. Do not create labels or apply the Renovate-managed
+  The labeler workflow adds `kind/documentation`, the `area/*` labels from
+  the changed paths and the `size/*` label on non-Renovate PRs. Add an
+  existing area label manually when the change belongs to that area but its
+  path is not covered by `.github/labeler.yml`. Check `gh label list`. Do not
+  create labels or apply the `size/*` labels or the Renovate-managed
   `renovate/*` and `type/*` labels. Leave the PR unlabelled if nothing fits.
 - After opening the PR, wait for its CI checks to finish. Fix failures caused
   by your change on the same branch and wait again. Report unrelated or
