@@ -335,14 +335,13 @@ class FakeGitHub:
         self.written.append((sha, state, description))
 
 
-def pull_request(number, branch="renovate/app", labels=(), status=None):
+def pull_request(number, branch="renovate/app", status=None):
     if status:
         status = {"context": {"state": status[0], "description": status[1]}}
     return {
         "number": number,
         "headRefName": branch,
         "headRefOid": f"sha{number}",
-        "labels": {"nodes": [{"name": label} for label in labels]},
         "commits": {"nodes": [{"commit": {"status": status}}]},
     }
 
@@ -357,7 +356,8 @@ class RunTest(unittest.TestCase):
         github = FakeGitHub(
             pull_request(1),
             pull_request(2, branch="fix/app"),
-            pull_request(3, labels=[soak.SKIP_LABEL]),
+            pull_request(3, branch="renovate/own-image/ghcr.io-mcsrobert-app-1.x"),
+            pull_request(4, branch="renovate/own-image-app-1.x"),
         )
         self.assertTrue(self.run_soak(github)[0])
         self.assertEqual(
@@ -365,7 +365,8 @@ class RunTest(unittest.TestCase):
             [
                 ("sha1", "pending", f"Soaking since {OPENED}"),
                 ("sha2", "success", "No soak needed"),
-                ("sha3", "success", "Soak skipped"),
+                ("sha3", "success", "No soak needed for own images"),
+                ("sha4", "pending", f"Soaking since {OPENED}"),
             ],
         )
 
