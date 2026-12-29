@@ -37,7 +37,7 @@
       description: 'Merge my own images without a soak',
       matchPackageNames: ['ghcr.io/mcsrobert/**'],
       schedule: ['at any time'],
-      addLabels: ['renovate/skip-soak'],
+      additionalBranchPrefix: 'own-image/',
     },
     {
       description: 'Frequent minors: one PR per minor, so each soaks separately',

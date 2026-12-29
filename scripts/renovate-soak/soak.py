@@ -15,7 +15,8 @@ from zoneinfo import ZoneInfo
 
 SOAK_DAYS = 6
 TIME_ZONE = ZoneInfo("Europe/Amsterdam")
-SKIP_LABEL = "renovate/skip-soak"
+# Trusted because a ruleset lets only Renovate and admins push to renovate/ branches.
+OWN_IMAGE_PREFIX = "renovate/own-image/"
 RECORDED = "Soaking since "
 MAIN = "refs/remotes/origin/main"
 
@@ -28,7 +29,6 @@ query($owner: String!, $name: String!) {
         number
         headRefName
         headRefOid
-        labels(first: 100) { nodes { name } }
         commits(last: 1) {
           nodes { commit { status { context(name: "soak") { state description } } } }
         }
@@ -180,8 +180,8 @@ def exemption(pr):
     """Return the status of a PR that does not need to soak, or None."""
     if not pr["headRefName"].startswith("renovate/"):
         return "success", "No soak needed"
-    if any(label["name"] == SKIP_LABEL for label in pr["labels"]["nodes"]):
-        return "success", "Soak skipped"
+    if pr["headRefName"].startswith(OWN_IMAGE_PREFIX):
+        return "success", "No soak needed for own images"
     return None
 
 

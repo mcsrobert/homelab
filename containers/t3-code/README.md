@@ -119,9 +119,10 @@ publish workflow: that resets its counter and makes new tags sort below old
 ones. The `revision` label identifies the source commit; `version` and
 `description` identify the baked tools.
 
-Renovate updates the HelmRelease's version and digest after publication,
-with `renovate/skip-soak` because the source updates already soaked. The GHCR
-package must be public so nodes can pull without credentials.
+Renovate updates the HelmRelease's version and digest after publication, on a
+`renovate/own-image/` branch that skips the soak because the source updates
+already soaked. The GHCR package must be public so nodes can pull without
+credentials.
 
 Verify a published image's provenance with:
 
