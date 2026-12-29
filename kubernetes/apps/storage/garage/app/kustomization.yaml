@@ -12,5 +12,15 @@ configMapGenerator:
   - name: garage-config-template
     files:
       - garage.toml=./resources/garage.toml
+  - name: garage-dashboard
+    literals:
+      # renovate: datasource=docker depName=dxflrs/garage versioning=semver
+      - garage.json.url=https://git.deuxfleurs.fr/Deuxfleurs/garage/raw/tag/v2.6.0/script/telemetry/grafana-garage-dashboard-prometheus.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: storage
 configurations:
   - ./kustomize-config.yaml
