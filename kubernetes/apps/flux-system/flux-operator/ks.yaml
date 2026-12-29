@@ -28,6 +28,7 @@ metadata:
 spec:
   dependsOn:
     - name: flux-operator
+    - name: prometheus-operator-crds
   path: /kubernetes/apps/flux-system/flux-operator/instance
   sourceRef:
     kind: GitRepository

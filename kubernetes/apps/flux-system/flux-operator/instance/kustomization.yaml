@@ -5,9 +5,24 @@ kind: Kustomization
 resources:
   - ./helm-release.yaml
   - ./oci-repository.yaml
+  - ./pod-monitor.yaml
 configMapGenerator:
   - name: flux-instance-helm-values
     files:
       - values.yaml=./helm-values.yaml
+  - name: flux-dashboard-control-plane
+    files:
+      - flux-control-plane.json=./resources/flux-control-plane-dashboard.json
+    options: &grafana_dashboard_options
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: flux-system
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: flux-dashboard-performance
+    files:
+      - flux-performance.json=./resources/flux-performance-dashboard.json
+    options: *grafana_dashboard_options
 generatorOptions:
   disableNameSuffixHash: true
