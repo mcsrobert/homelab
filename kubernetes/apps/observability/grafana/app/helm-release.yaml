@@ -149,13 +149,13 @@ spec:
               value: prometheus
       flux-system:
         flux-control-plane:
-          # renovate: datasource=git-refs depName=flux-control-plane packageName=https://github.com/fluxcd/flux2-monitoring-example ref=main
+          # renovate: datasource=github-raw ref=main
           url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/830b4b9478c6a7afab801a0bb42c4b86d16496dc/monitoring/configs/dashboards/control-plane.json
           datasource: &flux_datasource
             - name: DS_PROMETHEUS
               value: prometheus
         flux-performance:
-          # renovate: datasource=git-refs depName=flux-performance packageName=https://github.com/controlplaneio-fluxcd/flux-operator ref=v0.65.0
+          # renovate: datasource=github-raw ref=v0.65.0
           url: https://raw.githubusercontent.com/controlplaneio-fluxcd/flux-operator/532dbb923b477738d214cf78cf4dae8638e624d1/config/monitoring/dashboards/flux-performance.json
           datasource: *flux_datasource
       network:
