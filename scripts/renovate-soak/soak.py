@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 SOAK_DAYS = 6
 TIME_ZONE = ZoneInfo("Europe/Amsterdam")
-# Trusted because a ruleset lets only Renovate and admins push to renovate/ branches.
+# Trusted because a ruleset lets only Renovate and admins push to renovate/ branches here.
 OWN_IMAGE_PREFIX = "renovate/own-image/"
 RECORDED = "Soaking since "
 MAIN = "refs/remotes/origin/main"
@@ -29,6 +29,7 @@ query($owner: String!, $name: String!) {
         number
         headRefName
         headRefOid
+        isCrossRepository
         commits(last: 1) {
           nodes { commit { status { context(name: "soak") { state description } } } }
         }
@@ -176,9 +177,13 @@ def recorded_start(status):
     return None
 
 
+def is_renovate(pr):
+    return pr["headRefName"].startswith("renovate/") and not pr["isCrossRepository"]
+
+
 def exemption(pr):
     """Return the status of a PR that does not need to soak, or None."""
-    if not pr["headRefName"].startswith("renovate/"):
+    if not is_renovate(pr):
         return "success", "No soak needed"
     if pr["headRefName"].startswith(OWN_IMAGE_PREFIX):
         return "success", "No soak needed for own images"
@@ -213,6 +218,10 @@ class Git:
         # commits it is missing here would count as changes of the PR.
         options = "--quiet", "--no-tags", "--no-write-fetch-head"
         self.run("fetch", *options, "origin", f"+refs/heads/main:{MAIN}", *shas)
+
+    def renovate_heads(self):
+        output = self.run("ls-remote", "origin", "refs/heads/renovate/*")
+        return {line.split()[0] for line in output.splitlines()}
 
     def commits(self, sha):
         """Return (sha, time) for each commit that is not on main, oldest first."""
@@ -258,6 +267,7 @@ class GitHub:
 def run(github, git, now, only=None, dry_run=False):
     """Update the soak statuses and return whether all of them succeeded."""
     listing = github.pull_requests()
+    renovate_heads = git.renovate_heads()
     ok = True
     if listing["pageInfo"]["hasNextPage"]:
         print("::error::More open PRs than one query returns")
@@ -265,6 +275,10 @@ def run(github, git, now, only=None, dry_run=False):
     for pr in listing["nodes"]:
         number, sha, old = pr["number"], pr["headRefOid"], current_status(pr)
         if only not in (None, number) or (old[0] == "success" and not dry_run):
+            continue
+        if not is_renovate(pr) and sha in renovate_heads:
+            # PRs with the same head share its status, so this one could end the soak.
+            print(f"#{number}: skipped, a Renovate branch has the same commit")
             continue
         try:
             new = exemption(pr)
