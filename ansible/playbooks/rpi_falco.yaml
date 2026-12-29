@@ -1,0 +1,156 @@
+---
+- name: Install the Falco kernel module on the Raspberry Pi
+  hosts: raspberry_pi
+  gather_facts: false
+  become: true
+  vars:
+    falco_archive: falco-{{ falco_version }}-aarch64
+    falco_source: falco-{{ falco_driver_version }}
+    falco_latest_kernel: >-
+      {{ falco_kernels.files | map(attribute='path') | map('basename')
+         | map('regex_replace', '^vmlinuz-', '') | community.general.version_sort
+         | last | default(falco_kernel.stdout) }}
+    falco_target_kernels: "{{ [falco_kernel.stdout, falco_latest_kernel] | unique }}"
+
+  tasks:
+
+    - name: Read the running kernel release
+      ansible.builtin.command: uname -r
+      register: falco_kernel
+      changed_when: false
+      check_mode: false
+
+    - name: Install DKMS and track Raspberry Pi 4 kernel headers
+      ansible.builtin.apt:
+        name:
+          - dkms
+          - linux-headers-rpi-v8
+        state: present
+        cache_valid_time: 86400
+
+    - name: Check whether the metapackage covers the running kernel
+      ansible.builtin.stat:
+        path: /lib/modules/{{ falco_kernel.stdout }}/build/Makefile
+      register: falco_headers
+
+    - name: Install missing headers for a Pi still running the previous kernel
+      when: not falco_headers.stat.exists
+      ansible.builtin.apt:
+        name: linux-headers-{{ falco_kernel.stdout }}
+        state: present
+
+    - name: Download the Falco archive
+      ansible.builtin.get_url:
+        url: https://download.falco.org/packages/bin/aarch64/{{ falco_archive }}.tar.gz
+        dest: /var/cache/falco.tar.gz
+        checksum: "sha256:{{ falco_archive_sha256 }}"
+        mode: "0644"
+
+    - name: Extract only the Falco DKMS source
+      when: not ansible_check_mode
+      ansible.builtin.unarchive:
+        src: /var/cache/falco.tar.gz
+        remote_src: true
+        dest: /usr/src
+        include: ["{{ falco_archive }}/usr/src/{{ falco_source }}"]
+        extra_opts: [--strip-components=3, --no-same-owner]
+        owner: root
+        group: root
+
+    - name: Find installed Raspberry Pi 4 kernels
+      ansible.builtin.find:
+        paths: /boot
+        patterns: vmlinuz-*-rpi-v8
+      register: falco_kernels
+
+    - name: Read the installed Falco version for the running kernel and any pending upgrade
+      ansible.builtin.command: &falco_modinfo
+        argv: [modinfo, -k, "{{ item }}", -F, version, falco]
+      loop: "{{ falco_target_kernels }}"
+      register: falco_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # Bookworm's DKMS can skip a downgrade and still exit successfully.
+    - name: Build and install the pinned Falco driver
+      ansible.builtin.command:
+        argv: >-
+          {{ ['dkms', 'install', 'falco/' ~ falco_driver_version, '-k', item.item]
+             + (['--force'] if item.rc == 0 and item.stdout != falco_driver_version else []) }}
+      loop: "{{ falco_installed.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      register: falco_install
+      changed_when: "'already installed on kernel' not in falco_install.stdout"
+
+    - name: Verify the installed Falco drivers before replacing the loaded module
+      when: not ansible_check_mode
+      ansible.builtin.command: *falco_modinfo
+      loop: "{{ falco_target_kernels }}"
+      register: falco_module
+      changed_when: false
+      failed_when: falco_module.rc != 0 or falco_module.stdout != falco_driver_version
+
+    - name: Read the loaded Falco driver version
+      ansible.builtin.slurp:
+        src: /sys/module/falco/version
+      register: falco_loaded
+      failed_when: false
+
+    - name: Unload a different Falco driver
+      when:
+        - falco_loaded.content is defined
+        - falco_loaded.content | b64decode | trim != falco_driver_version
+      community.general.modprobe:
+        name: falco
+        state: absent
+
+    - name: Load the Falco driver
+      when: not ansible_check_mode
+      community.general.modprobe:
+        name: falco
+        state: present
+
+    - name: Verify the loaded Falco driver version
+      when: not ansible_check_mode
+      ansible.builtin.command: cat /sys/module/falco/version
+      register: falco_version_loaded
+      changed_when: false
+      failed_when: falco_version_loaded.rc != 0 or falco_version_loaded.stdout != falco_driver_version
+
+    - name: Verify the first Falco character device
+      ansible.builtin.command: test -c /dev/falco0
+      changed_when: false
+
+    - name: Load Falco at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/falco.conf
+        content: "falco\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Find superseded Falco driver sources
+      ansible.builtin.find:
+        paths: /usr/src
+        file_type: directory
+        use_regex: true
+        patterns: '^falco-[0-9]+[.][0-9]+[.][0-9]+[+]driver$'
+      register: falco_old_sources
+
+    - name: Remove superseded Falco drivers from DKMS on all kernels
+      when: item != falco_driver_version
+      ansible.builtin.command:
+        argv: [dkms, remove, "falco/{{ item }}", --all]
+        removes: /var/lib/dkms/falco/{{ item }}
+      loop: &driver_versions >-
+        {{ falco_old_sources.files | map(attribute='path') | map('basename')
+           | map('regex_replace', '^falco-', '') | list }}
+
+    - name: Remove superseded Falco driver sources
+      when: item != falco_driver_version
+      ansible.builtin.file:
+        path: /usr/src/falco-{{ item }}
+        state: absent
+      loop: *driver_versions

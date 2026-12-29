@@ -137,6 +137,16 @@
       changed_when: false
       check_mode: false
 
+    - name: Verify the Falco driver for each new Pi 4 kernel before draining
+      when: "'raspberry_pi' in group_names"
+      ansible.builtin.command:
+        argv: [modinfo, -k, "{{ item }}", -F, version, falco]
+      loop: "{{ new_kernel_packages.stdout | regex_findall('linux-image-([0-9][^/]*-rpi-v8)[.]list') }}"
+      register: falco_module
+      changed_when: false
+      failed_when: falco_module.rc != 0 or falco_module.stdout != falco_driver_version
+      check_mode: false
+
     - name: Check whether a reboot was requested
       ansible.builtin.stat:
         path: "{{ item }}"

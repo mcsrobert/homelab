@@ -1,2 +1,8 @@
 ---
 ansible_user: maurice
+
+# The Falco release bundles this DKMS tree. Check the operator's Falco version before updating.
+# renovate: datasource=github-releases depName=falcosecurity/falco
+falco_version: 0.45.2
+falco_driver_version: 11.0.1+driver
+falco_archive_sha256: 5bd79b879f07b605f02f57841c1b6dcda1604eb3da9aec80611ac52e9e3aa84f

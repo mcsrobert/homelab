@@ -20,6 +20,15 @@
       schedule: ['after 02:00 and before 04:00'],
     },
     {
+      description: 'Review the Raspberry Pi kernel driver alongside the Falco version selected by the operator',
+      matchFileNames: ['ansible/**', 'kubernetes/**'],
+      matchPackageNames: ['ghcr.io/falcosecurity/charts/falco-operator', 'falcosecurity/falco'],
+      automerge: false,
+      prBodyNotes: [
+        'Check the Falco version selected by the operator against the Raspberry Pi driver API in `ansible/inventory/group_vars/raspberry_pi.yaml`. For a new Falco archive, update its ARM64 SHA-256 and bundled driver version together. Coordinate any module replacement with `ansible/playbooks/rpi_falco.yaml` before rolling out an incompatible chart.',
+      ],
+    },
+    {
       description: 'Review Armbian release branch switches, which change the next image build',
       matchDepNames: ['armbian/build'],
       matchUpdateTypes: ['major', 'minor'],

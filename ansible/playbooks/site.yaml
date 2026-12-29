@@ -11,6 +11,9 @@
 - name: Install RK3588 drivers
   ansible.builtin.import_playbook: ./rk3588_drivers.yaml
 
+- name: Install the Falco kernel module on the Raspberry Pi
+  ansible.builtin.import_playbook: ./rpi_falco.yaml
+
 - name: Configure the RK1 fan curve
   ansible.builtin.import_playbook: ./rk1_fan.yaml
 
