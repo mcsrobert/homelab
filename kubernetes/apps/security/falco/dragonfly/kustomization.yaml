@@ -5,3 +5,4 @@ kind: Kustomization
 resources:
   - ./dragonfly.yaml
   - ./network-policy.yaml
+  - ./service-account.yaml

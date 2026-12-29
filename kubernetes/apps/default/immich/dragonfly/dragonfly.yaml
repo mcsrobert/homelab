@@ -3,10 +3,11 @@
 apiVersion: dragonflydb.io/v1alpha1
 kind: Dragonfly
 metadata:
-  name: immich-dragonfly
+  name: &name immich-dragonfly
 spec:
   replicas: 1
   image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.1@sha256:5fb33b152ccf54d304e1914cb6b94e0a18f06a70140762f50ed51a63de49c858
+  serviceAccountName: *name
   authentication:
     passwordFromSecret:
       name: immich-dragonfly-auth
@@ -14,8 +15,23 @@ spec:
   args:
     - --maxmemory=256Mi
     - --proactor_threads=1
+    # /data is a per-container image volume, so a shutdown snapshot is never reloaded.
+    - --dbfilename=
     # https://github.com/immich-app/immich/issues/2542#issuecomment-2564396901
     - --default_lua_flags=allow-undeclared-keys
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
   resources:
     requests:
       cpu: 25m
