@@ -57,24 +57,6 @@ kubectl exec -n development deployment/t3-code -c t3-code -- /opt/t3-code/bin/t3
   jq -er '.credential | select(type == "string" and length > 0)'
 '''
 
-[tasks."openbao:login"]
-description = "Sign in to OpenBao with LDAP"
-quiet = true
-raw = true
-shell = "bash -euo pipefail -c"
-usage = 'arg "<username>"'
-run = '''
-: "${BAO_ADDR:?Set BAO_ADDR to your OpenBao server URL}"
-IFS= read -rsp 'LDAP password: ' ldap_password </dev/tty
-printf '\n' >&2
-
-token=$(printf '%s' "$ldap_password" |
-  bao write -format=json "auth/ldap/login/$usage_username" password=- |
-  jq -er '.auth.client_token | select(type == "string" and length > 0)')
-unset ldap_password
-printf '%s' "$token" | bao login -
-'''
-
 [tasks.pbkdf2-hash]
 description = "Generate a PBKDF2-SHA512 hash (options after --)"
 run = "uv run scripts/pbkdf2_sha512.py"
