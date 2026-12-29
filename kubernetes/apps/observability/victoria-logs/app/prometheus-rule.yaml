@@ -23,7 +23,7 @@ spec:
         - alert: VictoriaLogsCollectorRemoteWriteErrors
           expr: |
             sum by (pod) (
-              increase(vlagent_remotewrite_errors_total{job="observability/victoria-logs-collector", namespace="observability"}[5m])
+              increase(vlagent_remotewrite_errors_total{job=~"observability/victoria-logs-collector|victoria-logs-audit-collector", namespace="observability"}[5m])
             ) > 0
           for: 15m
           labels:
@@ -38,7 +38,7 @@ spec:
         - alert: VictoriaLogsCollectorBacklog
           expr: |
             sum by (pod) (
-              vlagent_remotewrite_pending_data_bytes{job="observability/victoria-logs-collector", namespace="observability"}
+              vlagent_remotewrite_pending_data_bytes{job=~"observability/victoria-logs-collector|victoria-logs-audit-collector", namespace="observability"}
             ) > 0
           for: 15m
           labels:
@@ -50,3 +50,46 @@ spec:
               Collector pod {{ $labels.pod }} has {{ $value | humanize1024 }}B of unsent log data
               queued for more than 15 minutes. Check whether VictoriaLogs is reachable and keeping
               up with ingestion.
+        - alert: VictoriaLogsAuditCollectorNoEvents
+          expr: |
+            sum by (pod) (
+              increase(vl_rows_ingested_total{job="victoria-logs-audit-collector", namespace="observability", type="file_logs"}[30m])
+            ) == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              VictoriaLogs audit collector {{ $labels.pod }} is not ingesting audit events
+            description: >-
+              Audit collector pod {{ $labels.pod }} ingested 0 Kubernetes API audit events in the
+              last 30 minutes and has been idle for 15 minutes. Check /var/lib/rancher/k3s/server/logs/audit.log
+              permissions, rotation, and vlagent logs.
+        - alert: VictoriaLogsAuditCollectorQueueDropped
+          expr: |
+            sum by (pod) (
+              increase(vm_persistentqueue_bytes_dropped_total{job="victoria-logs-audit-collector", namespace="observability"}[15m])
+            ) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              VictoriaLogs audit collector {{ $labels.pod }} is dropping queued audit logs
+            description: >-
+              Audit collector pod {{ $labels.pod }} dropped {{ $value | humanize1024 }}B of oldest
+              queued audit logs over 15 minutes after reaching its 1GB persistent queue cap. Check
+              VictoriaLogs server health and network connectivity.
+        - alert: VictoriaLogsAuditCollectorPacketsDropped
+          expr: |
+            sum by (pod) (
+              increase(vlagent_remotewrite_packets_dropped_total{job="victoria-logs-audit-collector", namespace="observability"}[15m])
+            ) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              VictoriaLogs audit collector {{ $labels.pod }} had remote-write blocks rejected
+            description: >-
+              Audit collector pod {{ $labels.pod }} dropped {{ $value | humanize }} remote-write
+              packets over 15 minutes after permanent HTTP 400/404 rejections from VictoriaLogs.
+              Check vlagent and victoria-logs-server logs for schema or endpoint errors.

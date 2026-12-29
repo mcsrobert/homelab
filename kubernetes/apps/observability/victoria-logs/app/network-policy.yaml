@@ -24,6 +24,10 @@ spec:
               app.kubernetes.io/name: victoria-logs-collector
         - podSelector:
             matchLabels:
+              app.kubernetes.io/name: victoria-logs-audit-collector
+              app.kubernetes.io/instance: victoria-logs-audit-collector
+        - podSelector:
+            matchLabels:
               app.kubernetes.io/name: vmauth
               app.kubernetes.io/instance: readonly
         - podSelector:
