@@ -19,19 +19,6 @@ spec:
     - --dbfilename=
     # https://github.com/immich-app/immich/issues/2542#issuecomment-2564396901
     - --default_lua_flags=allow-undeclared-keys
-  podSecurityContext:
-    runAsNonRoot: true
-    runAsUser: 999
-    runAsGroup: 999
-    fsGroup: 999
-    seccompProfile:
-      type: RuntimeDefault
-  containerSecurityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    capabilities:
-      drop:
-        - ALL
   resources:
     requests:
       cpu: 25m
