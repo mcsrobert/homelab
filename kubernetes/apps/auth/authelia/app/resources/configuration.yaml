@@ -255,6 +255,11 @@ notifier:
     disable_require_tls: true
     disable_starttls: true
 
+ntp:
+  # NOTE: Nodes sync clocks via host NTP; skip the default udp://time.cloudflare.com:123 check
+  # so Authelia needs no public internet egress.
+  disable_startup_check: true
+
 storage:
   local:
     path: /data/db.sqlite3
