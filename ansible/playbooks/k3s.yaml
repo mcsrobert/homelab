@@ -78,6 +78,12 @@
              or k3s_started_state.content | default('') | b64decode | trim != k3s_state }}
       tags: always
 
+    - name: Verify pinned permanent LAN ULA is active before restarting k3s
+      when:
+        - k3s_needs_restart
+        - not ansible_check_mode
+      ansible.builtin.import_tasks: tasks/check_k3s_node_ip.yaml
+
     - name: Require healthy etcd on the other servers before restarting this one
       ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
       when:

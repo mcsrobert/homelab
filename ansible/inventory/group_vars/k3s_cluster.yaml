@@ -2,6 +2,8 @@
 # renovate: datasource=github-releases depName=k3s-io/k3s
 k3s_version: v1.37.4+k3s1
 api_endpoint: 192.168.178.40
+k3s_node_ipv6_prefixlen: 64
+k3s_node_ip: "{{ ansible_host }},{{ node_ipv6 }}"
 
 cluster_context: homelab
 cluster_kubeconfig: "{{ lookup('ansible.builtin.env', 'HOME') ~ '/.kube/config' }}"

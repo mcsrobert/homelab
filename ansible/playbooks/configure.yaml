@@ -255,6 +255,58 @@
       when: armbian_ramlog.stat.exists
       notify: Restart armbian-ramlog
 
+    # Configure permanent ULAs on every node before installing the ExecStartPre readiness gate,
+    # so a failure in a later playbook cannot leave a node with the gate active and no ULA.
+    - name: Configure RK1 static permanent LAN ULA and network readiness
+      when: "'turingpi_rk1' in group_names"
+      ansible.builtin.import_tasks: tasks/configure_rk1_network.yaml
+
+    - name: Configure Raspberry Pi static permanent LAN ULA
+      when: "'raspberry_pi' in group_names"
+      ansible.builtin.import_tasks: tasks/configure_rpi_network.yaml
+
+    - name: Ensure k3s node-ip readiness helper and systemd drop-in exist
+      vars:
+        k3s_unit: "{{ 'k3s' if 'server' in group_names else 'k3s-agent' }}"
+      block:
+
+        - name: Ensure /usr/local/libexec exists
+          ansible.builtin.file:
+            path: /usr/local/libexec
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Install k3s node-ip readiness wait helper
+          ansible.builtin.copy:
+            src: wait-k3s-node-ip.py
+            dest: /usr/local/libexec/wait-k3s-node-ip
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Ensure k3s systemd drop-in directory exists
+          ansible.builtin.file:
+            path: "/etc/systemd/system/{{ k3s_unit }}.service.d"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        # Guards k3s startup at boot so kubelet and Flannel never start before IPv4 and the
+        # pinned permanent ULA finish DAD (preventing link-local fe80:: Flannel endpoints).
+        - name: Wait for pinned IPv4 and permanent LAN ULA before starting k3s
+          ansible.builtin.copy:
+            dest: "/etc/systemd/system/{{ k3s_unit }}.service.d/wait-node-ip.conf"
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Service]
+              ExecStartPre=/usr/local/libexec/wait-k3s-node-ip {{ ansible_host }} {{ node_ipv6 }} {{ k3s_node_ipv6_prefixlen }} 60
+          notify: Reload systemd for k3s node-ip drop-in
+
     - name: Check Raspberry Pi boot and swap configuration
       when: "'raspberry_pi' in group_names"
       ansible.builtin.stat:
@@ -345,6 +397,10 @@
     - name: Reload logind
       ansible.builtin.command: systemctl kill --signal=HUP systemd-logind.service
       changed_when: true
+
+    - name: Reload systemd for k3s node-ip drop-in
+      ansible.builtin.systemd_service:
+        daemon_reload: true
 
     - name: Restart armbian-ramlog
       ansible.builtin.service:

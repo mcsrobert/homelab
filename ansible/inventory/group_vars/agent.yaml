@@ -1,0 +1,3 @@
+---
+# Use extra_agent_args rather than agent_config_yaml because k3s_upgrade applies only extra_agent_args on agents.
+extra_agent_args: "--node-ip={{ k3s_node_ip }}"
