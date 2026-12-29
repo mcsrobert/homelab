@@ -9,6 +9,7 @@ When a path changes, change this page first, then its guide and tasks.
 | What happened | Path | Restores from | Data you can lose | Rehearsed |
 | --- | --- | --- | --- | --- |
 | One app's data is damaged or deleted | [One app](#one-app) | Longhorn snapshot or backup | 15 minutes to a day | No |
+| Habitica's database is damaged | [Habitica's database](app.md#habitica) | Garage or Longhorn | Up to a day | No |
 | Immich's database is damaged | [Immich's database](#immichs-database) | Garage | Changes after the moment you pick | Partly |
 | Files on a NAS share are deleted | [NAS files](#nas-files) | Hetzner | Up to a day | Yes |
 | The NAS is lost, the cluster still runs | [NAS](#nas) | Hetzner | Files from the last day | No |
@@ -23,6 +24,7 @@ A failed node needs none of these. See the failure table in the
 | Data | In the cluster | On the NAS | At Hetzner |
 | --- | --- | --- | --- |
 | App volumes | Live volume, snapshots for about 6 hours | Longhorn backups for 14 days | `cluster` task |
+| Habitica's database | Live database, Longhorn snapshots for about 6 hours | Daily `mongodump` archives in Garage (30 kept) and Longhorn backups for 14 days | `cluster` task |
 | Immich's database | Live database | Base backups and WAL in Garage for 30 days | `cluster` task |
 | Immich's photos | - | Live files | `cluster` task |
 | Media | - | Live files | `media` task |
@@ -33,9 +35,9 @@ Cluster configuration is in Git. `immich-model-cache`, Maddy, T3 Code,
 VictoriaLogs and VictoriaMetrics have no backups.
 
 **Garage has two halves.** Its index is the Longhorn volume `garage-meta` and
-its blocks are the NAS share `garage`. Immich's database backups are only
-readable with both, from the same moment. That is why paths that lose the NAS
-or the cluster first try the copy in a scratch Garage.
+its blocks are the NAS share `garage`. Database backups in Garage (Immich and
+Habitica) are only readable with both, from the same moment. That is why paths
+that lose the NAS or the cluster first try the copy in a scratch Garage.
 
 ## Rules for every path
 

@@ -37,7 +37,8 @@ restored. Do not touch `garage-meta` before that passes.
 
 1. Replace `garage-meta` with the backup that the drill used, following
    [step 4 of restoring one app](app.md#4-restore-the-volume). Garage only holds
-   Immich's database backups, so the live database is not affected.
+   database backups (Immich and Habitica), so the live databases are not
+   affected.
 2. Resume the `garage` Kustomization and HelmRelease. Flux does not manage
    Garage's replica count, so scale it too:
 
@@ -45,8 +46,9 @@ restored. Do not touch `garage-meta` before that passes.
    kubectl scale deployment garage -n storage --replicas=1
    ```
 
-3. Take a new [base backup](cnpg.md#returning-to-production) of `immich-cnpg`.
-   Check that it completes and that WAL is archived.
+3. Take a new [base backup](cnpg.md#returning-to-production) of `immich-cnpg`
+   and trigger a fresh `habitica-mongodb-backup` Job. Check that both complete
+   and that Immich WAL is archived.
 
 ## 5. Start the apps
 

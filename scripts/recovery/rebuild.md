@@ -147,8 +147,14 @@ Then restore production:
 ## 6. Restore the remaining apps
 
 1. Restore each volume before releasing its app. Under the original name, the
-   PVs in Git bind unchanged. For Habitica's database, [find the backup by
-   its claim and create the PV and claim](app.md#volumes-with-a-generated-name).
+   PVs in Git bind unchanged. For Habitica's database, prefer a
+   [logical restore from Garage](app.md#logical-restore-from-garage) (steps 3–5)
+   into a fresh database—keep `habitica` held and set `suspend: true` on
+   `habitica-mongodb-backup` in Git before releasing `habitica-mongodb` so an
+   empty database is never backed up or used to prune older archives, then
+   remove `suspend: true` and release `habitica` once the restore is verified—or
+   [restore its Longhorn backup and create the PV and
+   claim](app.md#volumes-with-a-generated-name).
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
 3. Check login, media access, integrations and monitoring.

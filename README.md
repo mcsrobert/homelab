@@ -73,7 +73,8 @@ options, as long as they offer enough features.
   for [CNPG](https://cloudnative-pg.io) backups via the
   [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/docs/usage/)
   ([Barman](https://pgbarman.org),
-  [Barman Cloud](https://docs.pgbarman.org/release/3.12.1/user_guide/barman_cloud.html)).
+  [Barman Cloud](https://docs.pgbarman.org/release/3.12.1/user_guide/barman_cloud.html))
+  and daily Habitica MongoDB `mongodump` archives.
 - [NFS](https://en.wikipedia.org/wiki/Network_File_System) - Mounts large data
   sets that are not latency-sensitive directly from the NAS (e.g. Immich
   library, Garage data). Longhorn volumes are backed up via NFS too.
@@ -224,6 +225,7 @@ flowchart TD
 | Longhorn volumes | Snapshots | 15 minutes | 24 | - |
 | Longhorn volumes | Backup to the NAS | 24 hours | 14 | December 2026 |
 | Postgres | Barman to Garage | WAL continuously, base backup 24 hours | 30 days | December 2026 |
+| MongoDB | `mongodump` to Garage | 24 hours | 30 | - |
 | NAS | Hyper Backup to Hetzner, encrypted | 24 hours | 36 versions, Smart Recycle | December 2026, NAS-staged `cluster` task. Desktop restore untested |
 | Hyper Backup copy | Hetzner Storage Box snapshots | 7 days | 12 | - |
 | etcd | k3s snapshots, local | 12 hours | 5 | Never; rebuild from Git |

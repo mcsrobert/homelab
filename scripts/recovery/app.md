@@ -5,7 +5,7 @@ Not rehearsed yet. Follows the [One app path](README.md#one-app).
 | App | How |
 | --- | --- |
 | Most apps | The steps below |
-| Habitica | The steps below, with [its own stop and start order](#habitica) |
+| Habitica | Prefer a [logical dump from Garage](#habitica); Longhorn restore is the fallback |
 | OpenBao | [Its own order](#openbao), so apps do not get old credentials |
 | Immich | Its data is in [the database](cnpg.md) and on the NAS |
 | Garage | Its index must match the blocks. See [replacing the NAS](nas.md) |
@@ -132,16 +132,103 @@ Bound to that volume.
 
 ## Habitica
 
-An hourly job writes to the database, and the MongoDB operator restarts a
-stopped StatefulSet.
+Prefer restoring from a daily logical `mongodump` archive in Garage's
+`habitica-mongodb-backups` bucket (`habitica-mongodb-<UTC-stamp>.archive.gz`,
+30 kept). The dumps use `--oplog` for point-in-time WiredTiger consistency,
+whereas Longhorn snapshots and backups are crash-consistent.
+
+### Logical restore from Garage
+
+1. Stop writers to Habitica's database:
+   - Suspend the `habitica` and `habitica-mongodb` Kustomizations and the
+     `habitica` HelmRelease (namespace `default`) so Flux does not re-enable
+     the CronJobs while restoring.
+   - Suspend `habitica-team-cron` and `habitica-mongodb-backup`, and wait until
+     no Job from either CronJob runs:
+
+     ```sh
+     kubectl patch cronjob habitica-team-cron -n default \
+       -p '{"spec":{"suspend":true}}'
+     kubectl patch cronjob habitica-mongodb-backup -n default \
+       -p '{"spec":{"suspend":true}}'
+     ```
+
+   - Scale the `habitica` Deployment to 0.
+2. Take a safety copy before overwriting production: trigger a manual Longhorn
+   backup of `habitica-mongodb`'s volume in the Longhorn UI (or take a fresh
+   `mongodump` via the port-forward below) and wait for it to finish, keeping
+   the damaged data until the restore is verified.
+3. Download the archive from `habitica-mongodb-backups` in Garage (or from a
+   [scratch Garage](garage.md) if production Garage is damaged). Because
+   NetworkPolicies restrict Garage port `3900` to approved pods, forward it to
+   your workstation and fetch with `rclone` or `aws s3` using the read-only
+   `garage/keys/recovery` key (or `garage/keys/habitica`):
+
+   ```sh
+   kubectl port-forward -n storage svc/garage 3900:3900
+   # Or, if reading from a scratch Garage:
+   kubectl port-forward -n recovery svc/garage 3900:3900
+   ```
+
+4. Verify the archive in a local scratch MongoDB 8.3 container (listening on
+   `127.0.0.1:27017`) before touching production, using
+   `mongorestore --host=127.0.0.1:27017 --gzip --archive=ARCHIVE --oplogReplay`.
+   Check the expected collections and document counts in the `habitica`
+   database, then re-dump `habitica` from the verified scratch instance (where
+   nothing else writes):
+
+   ```sh
+   mongodump --host=127.0.0.1:27017 --db=habitica --gzip --archive=SCRATCH_ARCHIVE
+   ```
+
+5. Load the verified `habitica` database into `habitica-mongodb` over a
+   port-forward from your workstation on a distinct local port (`27018`) so it
+   does not collide with the local scratch container on `27017` (NetworkPolicies
+   restrict port `27017` in-cluster, and `directConnection=true` avoids
+   replica-set discovery returning cluster-only hostnames):
+
+   ```sh
+   kubectl port-forward -n default pod/habitica-mongodb-0 27018:27017
+   ```
+
+   - Drop any extra collections created after the backup individually if needed
+     (`mongorestore --drop` only drops collections present in the archive, and
+     the `habitica` user has `readWrite` on `habitica`, which permits
+     `dropCollection` but not `dropDatabase`), then load `SCRATCH_ARCHIVE` with
+     the `habitica` user from `habitica-mongodb-auth` (omitting the password
+     from the URI so `mongorestore` prompts interactively):
+
+     ```sh
+     mongorestore \
+       --uri='mongodb://habitica@127.0.0.1:27018/habitica?authSource=admin&directConnection=true' \
+       --drop --gzip --archive=SCRATCH_ARCHIVE
+     ```
+
+   - Alternatively, restore directly from the original archive with
+     `--nsInclude='habitica.*' --drop` (omitting `--oplogReplay`, which
+     `mongorestore` cannot combine with `--nsInclude`; note this skips the
+     oplog and is not point-in-time consistent across collections).
+6. Resume the `habitica-mongodb` and `habitica` Kustomizations and the
+   `habitica` HelmRelease (which re-enables both CronJobs). Verify Habitica's
+   data and trigger a fresh backup Job to confirm backups still succeed.
+
+### Longhorn volume restore (fallback)
+
+Use this only if Garage is unavailable or you need a snapshot newer than the
+last daily dump. An hourly job and the backup CronJob write to or read the
+database, and the MongoDB operator restarts a stopped StatefulSet.
 
 **Stop**, instead of step 2:
 
-1. Suspend the `habitica` Kustomization and HelmRelease (namespace `default`).
-2. Suspend the hourly job, and wait until no `habitica-team-cron` Job runs.
+1. Suspend the `habitica` and `habitica-mongodb` Kustomizations and the
+   `habitica` HelmRelease (namespace `default`).
+2. Suspend `habitica-team-cron` and `habitica-mongodb-backup`, and wait until
+   no Job from either CronJob runs:
 
    ```sh
    kubectl patch cronjob habitica-team-cron -n default \
+     -p '{"spec":{"suspend":true}}'
+   kubectl patch cronjob habitica-mongodb-backup -n default \
      -p '{"spec":{"suspend":true}}'
    ```
 
@@ -156,10 +243,10 @@ stopped StatefulSet.
 1. After restoring a backup, [create its PV and
    claim](#volumes-with-a-generated-name).
 2. Scale the `habitica-mongodb` StatefulSet to 1.
-3. Resume the `mongodb-operator` Kustomization and HelmRelease, and check the
-   database.
-4. Resume the `habitica` Kustomization and HelmRelease. This also starts the
-   hourly job again.
+3. Resume the `mongodb-operator` Kustomization and HelmRelease, then resume
+   the `habitica-mongodb` Kustomization and check the database.
+4. Resume `habitica-mongodb-backup` and the `habitica` Kustomization and
+   HelmRelease. This also starts the hourly job again.
 
 ## OpenBao
 

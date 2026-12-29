@@ -1,0 +1,70 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: habitica-mongodb-backups
+spec:
+  groups:
+    - name: habitica-mongodb.backups
+      rules:
+        - alert: HabiticaMongoDBBackupFailed
+          expr: |
+            max(
+              max by (job_name) (kube_job_created{namespace="default", job_name=~"habitica-mongodb-backup-.*"})
+              and on (job_name)
+              (max by (job_name) (kube_job_failed{namespace="default", job_name=~"habitica-mongodb-backup-.*", condition="true"}) > 0)
+            )
+            > (
+              max(kube_cronjob_status_last_successful_time{namespace="default", cronjob="habitica-mongodb-backup"})
+              or vector(0)
+            )
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Habitica MongoDB backup job failed
+            description: >-
+              The most recent Habitica MongoDB backup job failed and no successful backup has
+              completed since. Check the failed job pod logs in the default namespace and verify
+              MongoDB and Garage availability.
+        # Fall back to kube_cronjob_created so a newly deployed CronJob does not alert before
+        # its first scheduled run. Separate warning and critical alert names avoid Alertmanager's
+        # [namespace, alertname] inhibition rule hiding other warnings while keeping the warning
+        # active through the critical pending window.
+        - alert: HabiticaMongoDBBackupStale
+          expr: |
+            (
+              time() - (
+                max(kube_cronjob_status_last_successful_time{namespace="default", cronjob="habitica-mongodb-backup"})
+                or max(kube_cronjob_created{namespace="default", cronjob="habitica-mongodb-backup"})
+              ) > 36 * 3600
+            )
+            or absent(kube_cronjob_created{namespace="default", cronjob="habitica-mongodb-backup"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Habitica MongoDB has no recent logical backup
+            description: >-
+              The daily habitica-mongodb-backup CronJob in default has not recorded a successful
+              run in over 36 hours (or the CronJob metric is missing). Check CronJob status,
+              recent Job logs, MongoDB connectivity and Garage availability.
+        - alert: HabiticaMongoDBBackupCriticallyStale
+          expr: |
+            time() - (
+              max(kube_cronjob_status_last_successful_time{namespace="default", cronjob="habitica-mongodb-backup"})
+              or max(kube_cronjob_created{namespace="default", cronjob="habitica-mongodb-backup"})
+            ) > 72 * 3600
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Habitica MongoDB has not been backed up in over 3 days
+            description: >-
+              The daily habitica-mongodb-backup CronJob in default has missed multiple runs with
+              no successful backup in over 72 hours. Check CronJob status, recent Job logs,
+              MongoDB connectivity and Garage availability.
