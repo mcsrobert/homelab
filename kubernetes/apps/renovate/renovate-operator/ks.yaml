@@ -10,11 +10,11 @@ spec:
     - name: external-secrets
     - name: gateway-api-crds
     - name: prometheus-operator-crds
-  path: /kubernetes/apps/development/renovate-operator/app
+  path: /kubernetes/apps/renovate/renovate-operator/app
   sourceRef:
     kind: GitRepository
     name: flux-system
-  targetNamespace: development
+  targetNamespace: renovate
   prune: true
   interval: 15m
   timeout: 10m
@@ -30,11 +30,11 @@ spec:
   dependsOn:
     - name: external-secrets
     - name: renovate-operator
-  path: /kubernetes/apps/development/renovate-operator/jobs
+  path: /kubernetes/apps/renovate/renovate-operator/jobs
   sourceRef:
     kind: GitRepository
     name: flux-system
-  targetNamespace: development
+  targetNamespace: renovate
   prune: true
   interval: 15m
   timeout: 10m
@@ -50,7 +50,7 @@ metadata:
 spec:
   dependsOn:
     - name: falco-operator
-  path: /kubernetes/apps/development/renovate-operator/falco
+  path: /kubernetes/apps/renovate/renovate-operator/falco
   sourceRef:
     kind: GitRepository
     name: flux-system
