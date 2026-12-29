@@ -5,7 +5,10 @@
       description: 'Update annotated dependencies',
       customType: 'regex',
       managerFilePatterns: ['/\\.ya?ml(\\.j2)?$/', '/\\.sh$/', '/^mise-tasks/recovery/[^/]+$/'],
-      matchStrings: ['datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n(?:.*?/raw/tag/|.*?[:=]\\s*["\']?)(?<currentValue>[^"\'\\s@/]+)(?:(?:@|["\']?\\n.*?(?:_sha256|_SHA256)\\s*[:=]\\s*["\']?)(?<currentDigest>(?:sha256:)?[a-f0-9]{64}))?'],
+      matchStrings: [
+        'datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n(?:.*?/raw/tag/|.*?[:=]\\s*["\']?)(?<currentValue>[^"\'\\s@/]+)(?:(?:@|["\']?\\n.*?(?:_sha256|_SHA256)\\s*[:=]\\s*["\']?)(?<currentDigest>(?:sha256:)?[a-f0-9]{64}))?',
+        'datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) ref=(?<currentValue>\\S+)\\n\\s*url: https://raw\\.githubusercontent\\.com/[^/]+/[^/]+/(?<currentDigest>[a-f0-9]{40})/',
+      ],
       versioningTemplate: '{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}',
     },
     {

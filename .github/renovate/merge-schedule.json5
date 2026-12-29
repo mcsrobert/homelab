@@ -20,6 +20,12 @@
       schedule: ['after 02:00 and before 04:00'],
     },
     {
+      description: 'Review upstream dashboard changes for query and panel compatibility',
+      matchDatasources: ['git-refs'],
+      matchFileNames: ['kubernetes/apps/observability/grafana/app/helm-release.yaml'],
+      automerge: false,
+    },
+    {
       description: 'Review Armbian release branch switches, which change the next image build',
       matchDepNames: ['armbian/build'],
       matchUpdateTypes: ['major', 'minor'],

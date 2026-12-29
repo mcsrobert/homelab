@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./helm-release.yaml
   - ./oci-repository.yaml
+  - ./pod-monitor.yaml
 configMapGenerator:
   - name: flux-instance-helm-values
     files:
