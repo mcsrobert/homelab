@@ -475,5 +475,245 @@ class Rk1FanPendingTest(unittest.TestCase):
         )
 
 
+class K3sNodeIpv6Test(unittest.TestCase):
+    @staticmethod
+    def _ip_json(ifaces):
+        return json.dumps(ifaces)
+
+    def test_interface_state_detects_permanent_ula_alongside_slaac_gua_and_ula(self):
+        payload = self._ip_json(
+            [
+                {
+                    "ifname": "lo",
+                    "addr_info": [
+                        {"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host"},
+                        {"family": "inet6", "local": "::1", "prefixlen": 128, "scope": "host"},
+                    ],
+                },
+                {
+                    "ifname": "end1",
+                    "addr_info": [
+                        {"family": "inet", "local": "192.0.2.31", "prefixlen": 24, "scope": "global"},
+                        {
+                            "family": "inet6",
+                            "local": "2001:db8:1:1::31",
+                            "prefixlen": 64,
+                            "scope": "global",
+                            "dynamic": True,
+                        },
+                        {
+                            "family": "inet6",
+                            "local": "fd00:db8:1::aabb:ccff:fedd:ee01",
+                            "prefixlen": 64,
+                            "scope": "global",
+                            "dynamic": True,
+                        },
+                        {
+                            "family": "inet6",
+                            "local": "fd00:db8:1::31",
+                            "prefixlen": 64,
+                            "scope": "global",
+                            "valid_life_time": 4294967295,
+                            "preferred_life_time": 4294967295,
+                        },
+                        {"family": "inet6", "local": "fe80::1", "prefixlen": 64, "scope": "link"},
+                    ],
+                },
+            ]
+        )
+        state = cluster_checks.k3s_interface_state(payload, "192.0.2.31", "fd00:db8:1:0::31", 64)
+        self.assertEqual(
+            state,
+            {"interface": "end1", "has_permanent_ipv6": True, "dadfailed": False, "error": ""},
+        )
+
+    def test_interface_state_rejects_dynamic_tentative_deprecated_wrong_prefix_and_missing(self):
+        cases = {
+            "dynamic slaac matching address": {"dynamic": True},
+            "tentative dad in progress": {"tentative": True},
+            "deprecated": {"deprecated": True},
+            "temporary": {"temporary": True},
+            "optimistic": {"optimistic": True},
+            "zero valid lifetime": {"valid_life_time": 0},
+            "wrong prefixlen": {"prefixlen": 128},
+            "link scope": {"scope": "link"},
+        }
+        for name, extra in cases.items():
+            with self.subTest(name):
+                entry = {
+                    "family": "inet6",
+                    "local": "fd00:db8:1::10",
+                    "prefixlen": 64,
+                    "scope": "global",
+                    **extra,
+                }
+                payload = self._ip_json(
+                    [
+                        {
+                            "ifname": "eth0",
+                            "addr_info": [
+                                {"family": "inet", "local": "192.0.2.10", "prefixlen": 24, "scope": "global"},
+                                entry,
+                            ],
+                        }
+                    ]
+                )
+                state = cluster_checks.k3s_interface_state(payload, "192.0.2.10", "fd00:db8:1::10", 64)
+                self.assertEqual(state["interface"], "eth0")
+                self.assertFalse(state["has_permanent_ipv6"])
+                self.assertFalse(state["dadfailed"])
+
+    def test_interface_state_reports_dadfailed_and_missing_or_duplicate_ipv4(self):
+        dad_payload = self._ip_json(
+            [
+                {
+                    "ifname": "end0",
+                    "addr_info": [
+                        {"family": "inet", "local": "192.0.2.33", "prefixlen": 24, "scope": "global"},
+                        {
+                            "family": "inet6",
+                            "local": "fd00:db8:1::33",
+                            "prefixlen": 64,
+                            "scope": "global",
+                            "dadfailed": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        dad_state = cluster_checks.k3s_interface_state(dad_payload, "192.0.2.33", "fd00:db8:1::33", 64)
+        self.assertEqual(dad_state["interface"], "end0")
+        self.assertFalse(dad_state["has_permanent_ipv6"])
+        self.assertTrue(dad_state["dadfailed"])
+        self.assertIn("duplicate address detection", dad_state["error"])
+
+        missing_state = cluster_checks.k3s_interface_state("[]", "192.0.2.33", "fd00:db8:1::33", 64)
+        self.assertEqual(missing_state["interface"], "")
+        self.assertIn("found 0", missing_state["error"])
+
+        dup_payload = self._ip_json(
+            [
+                {"ifname": "end0", "addr_info": [{"family": "inet", "local": "192.0.2.33"}]},
+                {"ifname": "end1", "addr_info": [{"family": "inet", "local": "192.0.2.33"}]},
+            ]
+        )
+        dup_state = cluster_checks.k3s_interface_state(dup_payload, "192.0.2.33", "fd00:db8:1::33", 64)
+        self.assertEqual(dup_state["interface"], "")
+        self.assertIn("found 2", dup_state["error"])
+
+    def test_nmcli_has_static_ipv6(self):
+        self.assertTrue(
+            cluster_checks.nmcli_has_static_ipv6("auto\n", "fd00:db8:1::10/64\n", "fd00:db8:1:0::10", 64)
+        )
+        self.assertTrue(
+            cluster_checks.nmcli_has_static_ipv6("auto", r"fd00\:db8\:1\:\:10/64", "fd00:db8:1::10", 64)
+        )
+        self.assertFalse(
+            cluster_checks.nmcli_has_static_ipv6("manual", "fd00:db8:1::10/64", "fd00:db8:1::10", 64)
+        )
+        self.assertFalse(
+            cluster_checks.nmcli_has_static_ipv6("auto", "", "fd00:db8:1::10", 64)
+        )
+        self.assertFalse(
+            cluster_checks.nmcli_has_static_ipv6("auto", "fd00:db8:1::10/128", "fd00:db8:1::10", 64)
+        )
+        self.assertFalse(
+            cluster_checks.nmcli_has_static_ipv6(
+                "auto", "fd00:db8:1::10/64, fd00:db8:1::99/64", "fd00:db8:1::10", 64
+            )
+        )
+
+    def test_wait_k3s_node_ip_helper_script(self):
+        import os
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        helper = Path(__file__).resolve().parent.parent / "playbooks" / "files" / "wait-k3s-node-ip.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "count"
+            fake_ip = Path(tmp) / "ip"
+            # First call returns tentative; second call returns permanent ready.
+            tentative = self._ip_json(
+                [
+                    {
+                        "ifname": "eth0",
+                        "addr_info": [
+                            {"family": "inet", "local": "192.0.2.10", "prefixlen": 24, "scope": "global"},
+                            {
+                                "family": "inet6",
+                                "local": "fd00:db8:1::10",
+                                "prefixlen": 64,
+                                "scope": "global",
+                                "tentative": True,
+                            },
+                        ],
+                    }
+                ]
+            )
+            ready = self._ip_json(
+                [
+                    {
+                        "ifname": "eth0",
+                        "addr_info": [
+                            {"family": "inet", "local": "192.0.2.10", "prefixlen": 24, "scope": "global"},
+                            {
+                                "family": "inet6",
+                                "local": "fd00:db8:1::10",
+                                "prefixlen": 64,
+                                "scope": "global",
+                            },
+                        ],
+                    }
+                ]
+            )
+            fake_ip.write_text(
+                f"#!/usr/bin/env python3\n"
+                f"from pathlib import Path\n"
+                f"p = Path({str(state_file)!r})\n"
+                f"n = int(p.read_text()) if p.exists() else 0\n"
+                f"p.write_text(str(n + 1))\n"
+                f"print({tentative!r} if n == 0 else {ready!r})\n"
+            )
+            os.chmod(fake_ip, 0o755)
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
+            res = subprocess.run(
+                [sys.executable, str(helper), "192.0.2.10", "fd00:db8:1::10", "64", "5"],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(state_file.read_text(), "2")
+
+            # Missing ULA times out cleanly.
+            missing = self._ip_json(
+                [
+                    {
+                        "ifname": "eth0",
+                        "addr_info": [
+                            {"family": "inet", "local": "192.0.2.10", "prefixlen": 24, "scope": "global"},
+                            {
+                                "family": "inet6",
+                                "local": "2001:db8:1:1::10",
+                                "prefixlen": 64,
+                                "scope": "global",
+                                "dynamic": True,
+                            },
+                        ],
+                    }
+                ]
+            )
+            fake_ip.write_text(f"#!/usr/bin/env python3\nprint({missing!r})\n")
+            res_timeout = subprocess.run(
+                [sys.executable, str(helper), "192.0.2.10", "fd00:db8:1::10", "64", "0.2"],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_timeout.returncode, 1)
+            self.assertIn("timed out", res_timeout.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,209 @@
+---
+- name: Inspect Raspberry Pi network addresses
+  ansible.builtin.command: ip -j addr show
+  register: rpi_ip_addr_raw
+  changed_when: false
+  check_mode: false
+
+- name: Evaluate Raspberry Pi static permanent ULA state
+  ansible.builtin.set_fact:
+    rpi_net_state: >-
+      {{ rpi_ip_addr_raw.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+
+- name: Fail if the Raspberry Pi LAN interface cannot be identified or ULA failed DAD
+  ansible.builtin.assert:
+    that:
+      - rpi_net_state.interface | length > 0
+      - not rpi_net_state.dadfailed
+    fail_msg: >-
+      {{ rpi_net_state.error
+         | default('Could not identify Raspberry Pi LAN interface for ' ~ ansible_host, true) }}
+
+- name: Check whether NetworkManager is active on the Raspberry Pi
+  ansible.builtin.systemd_service:
+    name: NetworkManager
+  register: rpi_nm_service
+  check_mode: false
+
+- name: Check whether systemd-networkd is active on the Raspberry Pi
+  ansible.builtin.systemd_service:
+    name: systemd-networkd
+  register: rpi_networkd_service
+  check_mode: false
+
+- name: Fail unless NetworkManager or systemd-networkd manages the Raspberry Pi network
+  ansible.builtin.assert:
+    that: >-
+      (rpi_nm_service.status.ActiveState | default('') == 'active')
+      or (rpi_networkd_service.status.ActiveState | default('') == 'active')
+    fail_msg: >-
+      Neither NetworkManager nor systemd-networkd is active on {{ inventory_hostname }}.
+      Refusing to configure a static permanent LAN ULA on an unsupported network manager.
+
+- name: Configure Raspberry Pi static permanent LAN ULA via NetworkManager
+  when: rpi_nm_service.status.ActiveState | default('') == 'active'
+  block:
+
+    - name: Read active NetworkManager connection UUID for the Raspberry Pi LAN interface
+      ansible.builtin.command:
+        argv: [nmcli, -t, -e, "no", -g, GENERAL.CON-UUID, device, show, "{{ rpi_net_state.interface }}"]
+      register: rpi_nm_uuid_cmd
+      changed_when: false
+      check_mode: false
+
+    - name: Fail unless NetworkManager manages the Raspberry Pi LAN interface
+      ansible.builtin.assert:
+        that: rpi_nm_uuid_cmd.stdout | trim | length > 0
+        fail_msg: >-
+          No active NetworkManager connection UUID found on {{ rpi_net_state.interface }}.
+
+    - name: Read NetworkManager IPv6 method on the Raspberry Pi LAN connection
+      ansible.builtin.command:
+        argv: [nmcli, -t, -e, "no", -g, ipv6.method, connection, show, uuid, "{{ rpi_nm_uuid_cmd.stdout | trim }}"]
+      register: rpi_nm_ipv6_method
+      changed_when: false
+      check_mode: false
+
+    - name: Read NetworkManager static IPv6 addresses on the Raspberry Pi LAN connection
+      ansible.builtin.command:
+        argv: [nmcli, -t, -e, "no", -g, ipv6.addresses, connection, show, uuid, "{{ rpi_nm_uuid_cmd.stdout | trim }}"]
+      register: rpi_nm_ipv6_addresses
+      changed_when: false
+      check_mode: false
+
+    - name: Check whether NetworkManager already pins the Raspberry Pi static permanent ULA
+      ansible.builtin.set_fact:
+        rpi_nm_configured: >-
+          {{ rpi_nm_ipv6_method.stdout
+             | nmcli_has_static_ipv6(rpi_nm_ipv6_addresses.stdout, node_ipv6, k3s_node_ipv6_prefixlen) }}
+
+    # Keeps ipv6.method=auto so SLAAC GUA and the default IPv6 route stay active alongside the permanent ULA.
+    - name: Persist static permanent LAN ULA in NetworkManager on the Raspberry Pi
+      when: not rpi_nm_configured
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - connection
+          - modify
+          - uuid
+          - "{{ rpi_nm_uuid_cmd.stdout | trim }}"
+          - ipv6.method
+          - auto
+          - ipv6.addresses
+          - "{{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }}"
+      changed_when: true
+
+    # Reapply pushes the updated connection profile live without bouncing the interface or dropping SSH.
+    - name: Reapply NetworkManager profile on the Raspberry Pi LAN interface
+      when: not rpi_nm_configured or not rpi_net_state.has_permanent_ipv6
+      ansible.builtin.command:
+        argv: [nmcli, device, reapply, "{{ rpi_net_state.interface }}"]
+      changed_when: true
+
+    - name: Wait for the Raspberry Pi static permanent LAN ULA to complete DAD (NetworkManager)
+      when:
+        - not ansible_check_mode
+        - not rpi_nm_configured or not rpi_net_state.has_permanent_ipv6
+      ansible.builtin.command:
+        argv: [ip, -j, addr, show, dev, "{{ rpi_net_state.interface }}"]
+      register: rpi_nm_ula_ready
+      changed_when: false
+      until: >-
+        (rpi_nm_ula_ready.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).has_permanent_ipv6
+        or (rpi_nm_ula_ready.stdout
+            | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).dadfailed
+      retries: 30
+      delay: 1
+
+    - name: Fail if the Raspberry Pi static permanent LAN ULA failed DAD (NetworkManager)
+      when:
+        - not ansible_check_mode
+        - not rpi_nm_configured or not rpi_net_state.has_permanent_ipv6
+      vars:
+        rpi_nm_ula_final: >-
+          {{ rpi_nm_ula_ready.stdout
+             | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+      ansible.builtin.assert:
+        that: rpi_nm_ula_final.has_permanent_ipv6
+        fail_msg: >-
+          {{ rpi_nm_ula_final.error
+             | default(node_ipv6 ~ '/' ~ k3s_node_ipv6_prefixlen ~ ' did not become ready on ' ~ rpi_net_state.interface, true) }}
+
+- name: Configure Raspberry Pi static permanent LAN ULA via Netplan and systemd-networkd
+  when:
+    - rpi_nm_service.status.ActiveState | default('') != 'active'
+    - rpi_networkd_service.status.ActiveState | default('') == 'active'
+  block:
+
+    # Sorts after Ubuntu cloud-init's 50-cloud-init.yaml and merges the permanent ULA onto the LAN interface.
+    - name: Persist static permanent LAN ULA in Netplan on the Raspberry Pi
+      ansible.builtin.copy:
+        dest: /etc/netplan/99-k3s-node-ula.yaml
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          network:
+            version: 2
+            renderer: networkd
+            ethernets:
+              {{ rpi_net_state.interface }}:
+                accept-ra: true
+                addresses:
+                  - "{{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }}"
+      register: rpi_netplan_ula_config
+
+    - name: Validate the merged Raspberry Pi Netplan configuration
+      ansible.builtin.command:
+        argv: [netplan, get, "ethernets.{{ rpi_net_state.interface }}"]
+      changed_when: false
+
+    - name: Regenerate systemd-networkd units from Raspberry Pi Netplan  # noqa: no-handler
+      when: rpi_netplan_ula_config is changed
+      ansible.builtin.command: netplan generate
+      changed_when: true
+
+    - name: Ensure static permanent LAN ULA is present on the live Raspberry Pi interface
+      when: not rpi_net_state.has_permanent_ipv6
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -6
+          - addr
+          - replace
+          - "{{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }}"
+          - dev
+          - "{{ rpi_net_state.interface }}"
+      changed_when: true
+
+    - name: Wait for the Raspberry Pi static permanent LAN ULA to complete DAD (systemd-networkd)
+      when:
+        - not ansible_check_mode
+        - not rpi_net_state.has_permanent_ipv6
+      ansible.builtin.command:
+        argv: [ip, -j, addr, show, dev, "{{ rpi_net_state.interface }}"]
+      register: rpi_netd_ula_ready
+      changed_when: false
+      until: >-
+        (rpi_netd_ula_ready.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).has_permanent_ipv6
+        or (rpi_netd_ula_ready.stdout
+            | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).dadfailed
+      retries: 30
+      delay: 1
+
+    - name: Fail if the Raspberry Pi static permanent LAN ULA failed DAD (systemd-networkd)
+      when:
+        - not ansible_check_mode
+        - not rpi_net_state.has_permanent_ipv6
+      vars:
+        rpi_netd_ula_final: >-
+          {{ rpi_netd_ula_ready.stdout
+             | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+      ansible.builtin.assert:
+        that: rpi_netd_ula_final.has_permanent_ipv6
+        fail_msg: >-
+          {{ rpi_netd_ula_final.error
+             | default(node_ipv6 ~ '/' ~ k3s_node_ipv6_prefixlen ~ ' did not become ready on ' ~ rpi_net_state.interface, true) }}

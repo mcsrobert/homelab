@@ -10,6 +10,10 @@
 
   pre_tasks:
 
+    - name: Verify pinned permanent LAN ULA is active before upgrading k3s server
+      when: not ansible_check_mode
+      ansible.builtin.import_tasks: tasks/check_k3s_node_ip.yaml
+
     - name: Require healthy etcd on the other servers before restarting this one
       ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
       vars:
@@ -31,6 +35,13 @@
 - name: Upgrade K3s agents
   hosts: agent
   become: true
+
+  pre_tasks:
+
+    - name: Verify pinned permanent LAN ULA is active before upgrading k3s agent
+      when: not ansible_check_mode
+      ansible.builtin.import_tasks: tasks/check_k3s_node_ip.yaml
+
   roles:
     - role: k3s.orchestration.k3s_upgrade
 

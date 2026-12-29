@@ -1,5 +1,5 @@
 ---
-- name: Match either RK1 Ethernet name for DHCP
+- name: Match either RK1 Ethernet name for DHCP and static permanent LAN ULA
   ansible.builtin.copy:
     dest: /etc/netplan/30-ethernets-dhcp.yaml
     owner: root
@@ -15,6 +15,10 @@
               name: "end*"
             dhcp4: true
             dhcp6: true
+            accept-ra: true
+            addresses:
+              - "{{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }}"
+  register: rk1_netplan_config
 
 # Install the replacement before removing Armbian's overlapping default.
 - name: Remove the overlapping Armbian DHCP configuration
@@ -26,6 +30,77 @@
 - name: Validate the RK1 DHCP configuration for the next boot
   ansible.builtin.command: netplan get ethernets.rk1
   changed_when: false
+
+# Regenerate networkd units on disk without calling netplan apply (which can disrupt kube-vip).
+- name: Regenerate systemd-networkd units from Netplan  # noqa: no-handler
+  when: rk1_netplan_config is changed
+  ansible.builtin.command: netplan generate
+  changed_when: true
+
+- name: Inspect RK1 network addresses
+  ansible.builtin.command: ip -j addr show
+  register: rk1_ip_addr_raw
+  changed_when: false
+  check_mode: false
+
+- name: Evaluate RK1 static permanent ULA state
+  ansible.builtin.set_fact:
+    rk1_net_state: >-
+      {{ rk1_ip_addr_raw.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+
+- name: Fail if the RK1 LAN interface cannot be identified or ULA failed DAD
+  ansible.builtin.assert:
+    that:
+      - rk1_net_state.interface | length > 0
+      - not rk1_net_state.dadfailed
+    fail_msg: >-
+      {{ rk1_net_state.error
+         | default('Could not identify RK1 LAN interface for ' ~ ansible_host, true) }}
+
+# Assign the permanent ULA directly without running netplan apply so kube-vip's live VIP stays up.
+- name: Ensure static permanent LAN ULA is present on the live RK1 interface
+  when: not rk1_net_state.has_permanent_ipv6
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -6
+      - addr
+      - replace
+      - "{{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }}"
+      - dev
+      - "{{ rk1_net_state.interface }}"
+  changed_when: true
+
+- name: Wait for the RK1 static permanent LAN ULA to complete DAD
+  when:
+    - not ansible_check_mode
+    - not rk1_net_state.has_permanent_ipv6
+  ansible.builtin.command:
+    argv: [ip, -j, addr, show, dev, "{{ rk1_net_state.interface }}"]
+  register: rk1_ula_ready
+  changed_when: false
+  until: >-
+    (rk1_ula_ready.stdout
+     | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).has_permanent_ipv6
+    or (rk1_ula_ready.stdout
+        | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen)).dadfailed
+  retries: 30
+  delay: 1
+
+- name: Fail if the RK1 static permanent LAN ULA failed DAD
+  when:
+    - not ansible_check_mode
+    - not rk1_net_state.has_permanent_ipv6
+  vars:
+    rk1_ula_final: >-
+      {{ rk1_ula_ready.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+  ansible.builtin.assert:
+    that: rk1_ula_final.has_permanent_ipv6
+    fail_msg: >-
+      {{ rk1_ula_final.error
+         | default(node_ipv6 ~ '/' ~ k3s_node_ipv6_prefixlen ~ ' did not become ready on ' ~ rk1_net_state.interface, true) }}
 
 - name: Ensure systemd drop-in directories exist for RK1 network readiness
   ansible.builtin.file:

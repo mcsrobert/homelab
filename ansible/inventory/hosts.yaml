@@ -5,14 +5,18 @@ k3s_cluster:
       hosts:
         turingpi-rk1-1:
           ansible_host: 192.168.178.31
+          node_ipv6: fda9:55ad:3154::31
         turingpi-rk1-2:
           ansible_host: 192.168.178.32
+          node_ipv6: fda9:55ad:3154::32
         turingpi-rk1-3:
           ansible_host: 192.168.178.33
+          node_ipv6: fda9:55ad:3154::33
     agent:
       hosts:
         raspberrypi:
           ansible_host: 192.168.178.10
+          node_ipv6: fda9:55ad:3154::10
 
 turingpi_rk1:
   hosts:

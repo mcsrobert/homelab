@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import re
 
@@ -338,6 +339,115 @@ def rk1_fan_parse_pending(raw_text):
     return record
 
 
+def k3s_interface_state(raw_ip_json, ipv4, ipv6, prefixlen=64):
+    """Find the interface carrying ipv4 and report whether ipv6/prefixlen is permanent and ready."""
+    try:
+        target_v4 = ipaddress.IPv4Address(str(ipv4))
+        target_v6 = ipaddress.IPv6Address(str(ipv6))
+        prefix = int(prefixlen)
+    except ValueError as err:
+        return {
+            "interface": "",
+            "has_permanent_ipv6": False,
+            "dadfailed": False,
+            "error": f"invalid address or prefixlen: {err}",
+        }
+    try:
+        interfaces = json.loads(raw_ip_json) if isinstance(raw_ip_json, str) else raw_ip_json
+    except ValueError as err:
+        return {
+            "interface": "",
+            "has_permanent_ipv6": False,
+            "dadfailed": False,
+            "error": f"failed to parse ip -j addr show output: {err}",
+        }
+    if not isinstance(interfaces, list):
+        return {
+            "interface": "",
+            "has_permanent_ipv6": False,
+            "dadfailed": False,
+            "error": "ip -j addr show output was not a JSON list",
+        }
+
+    matched = []
+    for iface in interfaces:
+        if not isinstance(iface, dict) or iface.get("ifname") == "lo":
+            continue
+        for info in iface.get("addr_info") or []:
+            if not isinstance(info, dict) or info.get("family") != "inet" or not info.get("local"):
+                continue
+            try:
+                if ipaddress.IPv4Address(info["local"]) == target_v4:
+                    matched.append(iface)
+                    break
+            except ValueError:
+                continue
+
+    if len(matched) != 1:
+        return {
+            "interface": "",
+            "has_permanent_ipv6": False,
+            "dadfailed": False,
+            "error": f"expected 1 interface with {target_v4}, found {len(matched)}",
+        }
+
+    iface = matched[0]
+    ifname = iface.get("ifname", "")
+    has_permanent = False
+    dadfailed = False
+    for info in iface.get("addr_info") or []:
+        if not isinstance(info, dict) or info.get("family") != "inet6" or not info.get("local"):
+            continue
+        try:
+            addr = ipaddress.IPv6Address(info["local"])
+        except ValueError:
+            continue
+        if addr != target_v6 or info.get("prefixlen") != prefix:
+            continue
+        if info.get("dadfailed"):
+            dadfailed = True
+            continue
+        if (
+            info.get("scope") == "global"
+            and not info.get("dynamic", False)
+            and not info.get("tentative", False)
+            and not info.get("deprecated", False)
+            and not info.get("temporary", False)
+            and not info.get("optimistic", False)
+            and info.get("valid_life_time", 1) != 0
+        ):
+            has_permanent = True
+            break
+
+    return {
+        "interface": ifname,
+        "has_permanent_ipv6": has_permanent,
+        "dadfailed": dadfailed,
+        "error": f"{target_v6}/{prefix} on {ifname} failed duplicate address detection" if dadfailed else "",
+    }
+
+
+def nmcli_has_static_ipv6(method_stdout, addresses_stdout, ipv6, prefixlen=64):
+    """Return whether NetworkManager keeps SLAAC (auto) and pins exactly ipv6/prefixlen."""
+    if not isinstance(method_stdout, str) or method_stdout.strip() != "auto":
+        return False
+    if not isinstance(addresses_stdout, str):
+        return False
+    try:
+        expected = ipaddress.IPv6Interface(f"{ipv6}/{int(prefixlen)}")
+    except ValueError:
+        return False
+    # Handle nmcli terse escaping defensively even when -e no is passed.
+    unescaped = addresses_stdout.replace(r"\:", ":").replace(r"\\", "\\")
+    tokens = [tok for tok in re.split(r"[,\s|]+", unescaped.strip()) if tok]
+    if len(tokens) != 1:
+        return False
+    try:
+        return ipaddress.IPv6Interface(tokens[0]) == expected
+    except ValueError:
+        return False
+
+
 class FilterModule:
     def filters(self):
         return {
@@ -349,4 +459,6 @@ class FilterModule:
             "etcd_member_problems": etcd_member_problems,
             "etcd_missing_peer_metrics": etcd_missing_peer_metrics,
             "rk1_fan_parse_pending": rk1_fan_parse_pending,
+            "k3s_interface_state": k3s_interface_state,
+            "nmcli_has_static_ipv6": nmcli_has_static_ipv6,
         }

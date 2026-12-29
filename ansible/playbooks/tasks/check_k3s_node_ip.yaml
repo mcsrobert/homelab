@@ -1,0 +1,17 @@
+---
+- name: Inspect live addresses before restarting k3s with pinned node-ip
+  ansible.builtin.command: ip -j addr show
+  register: k3s_preflight_ip_addr
+  changed_when: false
+
+- name: Require pinned permanent LAN ULA to be active before restarting k3s
+  vars:
+    k3s_preflight_net_state: >-
+      {{ k3s_preflight_ip_addr.stdout
+         | k3s_interface_state(ansible_host, node_ipv6, k3s_node_ipv6_prefixlen) }}
+  ansible.builtin.assert:
+    that: k3s_preflight_net_state.has_permanent_ipv6
+    fail_msg: >-
+      Pinned permanent ULA {{ node_ipv6 }}/{{ k3s_node_ipv6_prefixlen }} is not active on
+      {{ inventory_hostname }} ({{ k3s_preflight_net_state.error
+      | default('run mise run ansible:site to configure networking first', true) }}).
