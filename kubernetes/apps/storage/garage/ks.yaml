@@ -7,6 +7,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: cert-manager
     - name: external-secrets
     - name: gateway-api-crds
     - name: keda-add-ons-http

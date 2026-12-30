@@ -68,6 +68,17 @@ spec:
               capabilities:
                 drop:
                   - ALL
+          metrics:
+            image:
+              repository: docker.io/library/caddy
+              tag: 2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 5m
+                memory: 48Mi
+              limits:
+                memory: 128Mi
       webui:
         annotations:
           reloader.stakater.com/auto: "true"
@@ -94,12 +105,32 @@ spec:
             probes: *probes
             securityContext: *securityContext
     persistence:
+      metrics-config:
+        type: configMap
+        name: garage-metrics-proxy
+        advancedMounts:
+          garage:
+            metrics:
+              - path: /etc/caddy
+                readOnly: true
+      metrics-tls:
+        type: secret
+        name: &metricsTLS garage-metrics-tls
+        advancedMounts:
+          garage:
+            metrics:
+              - path: /etc/metrics-tls
+                readOnly: true
       config:
         type: secret
         name: garage-config
-        globalMounts:
-          - path: /etc/garage.toml
-            subPath: garage.toml
+        advancedMounts:
+          garage:
+            garage: &garageConfig
+              - path: /etc/garage.toml
+                subPath: garage.toml
+          webui:
+            garage-webui: *garageConfig
       meta:
         type: persistentVolumeClaim
         forceRename: &metaVolume garage-meta
@@ -128,6 +159,9 @@ spec:
             port: 3900
             protocol: HTTP
             primary: true
+          metrics:
+            port: &metricsPort 8443
+            protocol: HTTPS
           api:
             port: 3903
             protocol: HTTP
@@ -142,7 +176,14 @@ spec:
         service:
           identifier: garage
         endpoints:
-          - port: api
+          - port: metrics
+            scheme: https
+            tlsConfig:
+              serverName: garage-metrics
+              ca:
+                secret:
+                  name: *metricsTLS
+                  key: ca.crt
             path: /metrics
             authorization:
               type: Bearer
@@ -219,6 +260,9 @@ spec:
                     matchLabels:
                       app.kubernetes.io/instance: garage
                       app.kubernetes.io/controller: webui
+              ports:
+                - port: 3903
+            - from:
                 - namespaceSelector:
                     matchLabels:
                       kubernetes.io/metadata.name: observability
@@ -226,7 +270,7 @@ spec:
                     matchLabels:
                       app.kubernetes.io/name: vmagent
               ports:
-                - port: 3903
+                - port: *metricsPort
       webui:
         controller: webui
         policyTypes:
