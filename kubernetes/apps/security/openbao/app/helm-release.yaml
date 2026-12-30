@@ -299,6 +299,12 @@ spec:
     serverTelemetry:
       serviceMonitor:
         enabled: true
+        tlsConfig:
+          serverName: openbao.security.svc
+          ca:
+            secret:
+              name: openbao-internal-tls
+              key: ca.crt
       # The chart ships no default rules and renders nothing while `rules` is empty
       prometheusRules:
         enabled: true
