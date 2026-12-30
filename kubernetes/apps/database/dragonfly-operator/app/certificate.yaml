@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: dragonfly-operator-metrics-ca
+spec:
+  isCA: true
+  commonName: Homelab dragonfly-operator-metrics CA
+  secretName: dragonfly-operator-metrics-ca
+  duration: 87600h # 10y
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: dragonfly-operator-metrics-selfsigned
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: &name dragonfly-operator-metrics
+spec:
+  secretName: *name
+  dnsNames:
+    - dragonfly-operator-metrics
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: dragonfly-operator-metrics-ca
