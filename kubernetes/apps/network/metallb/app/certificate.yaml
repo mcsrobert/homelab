@@ -1,0 +1,49 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: metallb-metrics-ca
+spec:
+  isCA: true
+  commonName: Homelab MetalLB Metrics CA
+  secretName: metallb-metrics-ca
+  duration: 87600h # 10y
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: metallb-metrics-selfsigned
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: &name metallb-controller-metrics
+spec:
+  secretName: *name
+  dnsNames:
+    - metallb-controller-metrics
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: metallb-metrics-ca
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: &name metallb-speaker-metrics
+spec:
+  secretName: *name
+  dnsNames:
+    - metallb-speaker-metrics
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: metallb-metrics-ca
