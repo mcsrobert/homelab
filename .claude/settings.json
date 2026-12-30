@@ -17,6 +17,8 @@
       "Bash(sops -d *)",
       "Bash(sops decrypt *)",
       "Bash(sops edit *)",
+      "Bash(sops exec-env *)",
+      "Bash(sops exec-file *)",
       "Bash(tail *.agekey*)",
       "Read(**/*.agekey)",
       "Read(./age.agekey)",
@@ -90,9 +92,7 @@
       "Bash(mise run *bootstrap*)",
       "Bash(rsync *)",
       "Bash(scp *)",
-      "Bash(ssh *)",
-      "Bash(task *bootstrap*)",
-      "Bash(task bootstrap_flux)"
+      "Bash(ssh *)"
     ]
   }
 }
