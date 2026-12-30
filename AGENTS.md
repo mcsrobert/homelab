@@ -252,8 +252,8 @@ Kustomizations as a comment.
   commit on top of the remote head. Distinct changes belong in separate PRs;
   within a PR, keep them as separate commits.
 - Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md)
-  within its length limit, also when you brief another agent to open the PR.
-  When the diff changes, rewrite the affected text instead of adding to it.
+  briefly, also when you brief another agent to open the PR. When the diff
+  changes, rewrite the affected text instead of adding to it.
 - When a PR resolves a tracked issue, create a formal GitHub link to the issue
   through the Development sidebar or a closing keyword such as `Closes #123`
   in the PR description. This also applies to existing Renovate PRs that fix

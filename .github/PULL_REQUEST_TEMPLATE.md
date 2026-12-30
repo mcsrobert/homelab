@@ -4,11 +4,9 @@
 details throughout.
 
 Write for a reviewer who has the diff and the CI results open. Aim for one or
-two sentences or short bullets per section and at most 150 words in total. The
-headings, the evidence under "Problem or goal", the manual steps and the
-rollback steps don't count. Exceed the limit only by the lines needed to
-explain a migration, data loss or changed access. Leave out searches that
-found nothing. -->
+two sentences or short bullets per section, and more only where a migration,
+data loss or changed access needs it. Leave out searches that found nothing.
+Keep it short as you write. -->
 
 ## Problem or goal
 
