@@ -75,6 +75,10 @@ spec:
                   regex: (csi_operations|kubelet|kubeproxy|plugin_manager|prober|storage_operation|volume_manager)_.+
 
     kubelet:
+      vmScrape:
+        spec:
+          tlsConfig:
+            insecureSkipVerify: false
       vmScrapes:
         cadvisor:
           spec:
