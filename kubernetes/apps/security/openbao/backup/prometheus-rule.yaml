@@ -1,0 +1,70 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: openbao-raft-backups
+spec:
+  groups:
+    - name: openbao.backups
+      rules:
+        - alert: OpenBaoRaftBackupFailed
+          expr: |
+            max(
+              max by (job_name) (kube_job_created{namespace="security", job_name=~"openbao-raft-backup-.*"})
+              and on (job_name)
+              (max by (job_name) (kube_job_failed{namespace="security", job_name=~"openbao-raft-backup-.*", condition="true"}) > 0)
+            )
+            > (
+              max(kube_cronjob_status_last_successful_time{namespace="security", cronjob="openbao-raft-backup"})
+              or vector(0)
+            )
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              OpenBao Raft snapshot backup job failed
+            description: >-
+              The most recent OpenBao Raft snapshot backup job failed and no successful backup
+              has completed since. Check the failed job pod logs in the security namespace and
+              verify OpenBao and Garage availability.
+        # Fall back to kube_cronjob_created so a newly deployed CronJob does not alert before
+        # its first scheduled run. Separate warning and critical alert names avoid Alertmanager's
+        # [namespace, alertname] inhibition rule hiding other warnings while keeping the warning
+        # active through the critical pending window.
+        - alert: OpenBaoRaftBackupStale
+          expr: |
+            (
+              time() - (
+                max(kube_cronjob_status_last_successful_time{namespace="security", cronjob="openbao-raft-backup"})
+                or max(kube_cronjob_created{namespace="security", cronjob="openbao-raft-backup"})
+              ) > 36 * 3600
+            )
+            or absent(kube_cronjob_created{namespace="security", cronjob="openbao-raft-backup"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              OpenBao has no recent Raft snapshot backup
+            description: >-
+              The daily openbao-raft-backup CronJob in security has not recorded a successful
+              run in over 36 hours (or the CronJob metric is missing). Check CronJob status,
+              recent Job logs, OpenBao connectivity and Garage availability.
+        - alert: OpenBaoRaftBackupCriticallyStale
+          expr: |
+            time() - (
+              max(kube_cronjob_status_last_successful_time{namespace="security", cronjob="openbao-raft-backup"})
+              or max(kube_cronjob_created{namespace="security", cronjob="openbao-raft-backup"})
+            ) > 72 * 3600
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              OpenBao has not been backed up in over 3 days
+            description: >-
+              The daily openbao-raft-backup CronJob in security has missed multiple runs with
+              no successful backup in over 72 hours. Check CronJob status, recent Job logs,
+              OpenBao connectivity and Garage availability.

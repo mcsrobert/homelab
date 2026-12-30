@@ -24,6 +24,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: openbao-rotation-reminders
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openbao-raft-backup
       ports:
         - port: 8200
     # The LoadBalancer preserves client IPs because externalTrafficPolicy is Local.
