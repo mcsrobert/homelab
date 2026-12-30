@@ -6,4 +6,5 @@ resources:
   - ./external-secret.yaml
   - ./mongodb-community.yaml
   - ./network-policy.yaml
+  - ./password.yaml
   - ./service-monitor.yaml
