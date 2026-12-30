@@ -45,6 +45,10 @@ spec:
       enabled: false
     coreDns:
       enabled: true
+      vmScrape:
+        spec:
+          endpoints:
+            - port: http-metrics
 
     kubeApiServer:
       vmScrape:
