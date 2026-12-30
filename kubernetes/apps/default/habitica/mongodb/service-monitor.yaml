@@ -10,6 +10,13 @@ spec:
       app: habitica-mongodb-svc
   endpoints:
     - port: prometheus
+      scheme: https
+      tlsConfig:
+        serverName: &metrics habitica-mongodb-metrics
+        ca:
+          secret:
+            name: *metrics
+            key: ca.crt
       basicAuth:
         username:
           name: &auth habitica-mongodb-metrics-auth

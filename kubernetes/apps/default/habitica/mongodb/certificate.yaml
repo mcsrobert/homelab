@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: habitica-mongodb-metrics-ca
+spec:
+  isCA: true
+  commonName: Homelab habitica-mongodb-metrics CA
+  secretName: habitica-mongodb-metrics-ca
+  duration: 87600h # 10y
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: habitica-mongodb-metrics-selfsigned
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: &name habitica-mongodb-metrics
+spec:
+  secretName: *name
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - habitica-mongodb-metrics
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+  issuerRef:
+    kind: Issuer
+    name: habitica-mongodb-metrics-ca

@@ -11,6 +11,8 @@ spec:
   version: 8.3.2
   prometheus:
     username: vmagent
+    tlsSecretKeyRef:
+      name: habitica-mongodb-metrics
     passwordSecretRef:
       name: habitica-mongodb-metrics-auth
   statefulSet:

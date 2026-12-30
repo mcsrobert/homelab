@@ -28,6 +28,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - name: cert-manager
     - name: external-secrets
     - name: mongodb-operator
     - name: prometheus-operator-crds
