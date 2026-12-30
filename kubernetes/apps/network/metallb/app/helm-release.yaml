@@ -14,6 +14,9 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    tls:
+      controllerMetricsTLSSecret: &controller metallb-controller-metrics
+      speakerMetricsTLSSecret: &speaker metallb-speaker-metrics
     controller:
       resources:
         requests:
@@ -35,5 +38,21 @@ spec:
       rbacPrometheus: false
       serviceMonitor:
         enabled: true
+        controller:
+          tlsConfig:
+            insecureSkipVerify: false
+            serverName: *controller
+            ca:
+              secret:
+                name: *controller
+                key: ca.crt
+        speaker:
+          tlsConfig:
+            insecureSkipVerify: false
+            serverName: *speaker
+            ca:
+              secret:
+                name: *speaker
+                key: ca.crt
       prometheusRule:
         enabled: true
