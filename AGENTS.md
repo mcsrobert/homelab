@@ -11,8 +11,9 @@ was chosen.
   (`kubectl apply/edit/patch/delete/scale/exec`, `flux reconcile`,
   `helm install/upgrade`, `helmfile apply`, `ansible-playbook`, `ssh`).
 - Run such a command only when the user asks for it. `.claude/settings.json`
-  marks them `ask`, so each call needs approval, and approval for one command
-  does not cover the next. Anything changed that way still has to land in git.
+  marks most of them `ask` (`ansible-playbook` is intentionally omitted), so
+  each call needs approval, and approval for one command does not cover the
+  next. Anything changed that way still has to land in git.
 - Read-only commands are fine: `kubectl get/describe/logs`, `flux get`,
   `helm template`, `kustomize build`, `flate`, `ansible-lint`.
 - Never read, print or commit secrets: the age key, decrypted `*.sops.yaml`
