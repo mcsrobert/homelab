@@ -68,9 +68,9 @@ spec:
             resources:
               requests:
                 cpu: 5m
-                memory: 128M
+                memory: 128Mi
               limits:
-                memory: 256M
+                memory: 256Mi
                 devic.es/tun: "1"
             securityContext:
               runAsUser: 0
