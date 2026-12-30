@@ -9,6 +9,10 @@ spec:
   type: ReplicaSet
   # renovate: datasource=docker depName=quay.io/mongodb/mongodb-community-server
   version: 8.3.2
+  prometheus:
+    username: vmagent
+    passwordSecretRef:
+      name: habitica-mongodb-metrics-auth
   statefulSet:
     spec:
       template:

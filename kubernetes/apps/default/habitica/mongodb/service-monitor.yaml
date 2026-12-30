@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/servicemonitor_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: habitica-mongodb
+spec:
+  selector:
+    matchLabels:
+      app: habitica-mongodb-svc
+  endpoints:
+    - port: prometheus
+      basicAuth:
+        username:
+          name: &auth habitica-mongodb-metrics-auth
+          key: username
+        password:
+          name: *auth
+          key: password
