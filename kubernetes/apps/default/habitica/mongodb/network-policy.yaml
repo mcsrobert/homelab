@@ -11,6 +11,15 @@ spec:
       app: habitica-mongodb-svc
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmagent
+      ports:
+        - port: 9216
+    - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: habitica
