@@ -213,11 +213,16 @@ run = "armbian/build.sh"
 [tasks."helm:install-diff-plugin"]
 description = "Install or upgrade Helm diff plugin"
 run = """
-if helm plugin list | grep -q '^diff[[:space:]]'; then
-  helm plugin update diff
-else
-  helm plugin install https://github.com/databus23/helm-diff --verify=false
+# renovate: datasource=github-releases depName=databus23/helm-diff
+version="v3.15.16"
+installed=$(helm plugin list | awk '$1 == "diff" { print $2 }')
+if [ "$installed" = "${version#v}" ]; then
+  exit 0
 fi
+if [ -n "$installed" ]; then
+  helm plugin uninstall diff
+fi
+helm plugin install https://github.com/databus23/helm-diff --version "$version" --verify=false
 """
 
 [tasks."flux:bootstrap"]
