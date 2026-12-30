@@ -13,12 +13,51 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: dragonfly-operator
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: dragonfly-operator
+              spec:
+                template:
+                  spec:
+                    volumes:
+                      - name: metrics-tls
+                        secret:
+                          secretName: dragonfly-operator-metrics
+                    containers:
+                      - name: kube-rbac-proxy
+                        volumeMounts:
+                          - name: metrics-tls
+                            mountPath: /etc/metrics-tls
+                            readOnly: true
+          - target:
+              kind: ServiceMonitor
+              name: dragonfly-operator-controller-manager-metrics
+            patch: |
+              - op: replace
+                path: /spec/endpoints/0/tlsConfig
+                value:
+                  serverName: dragonfly-operator-metrics
+                  ca:
+                    secret:
+                      name: dragonfly-operator-metrics
+                      key: ca.crt
   values:
     podSecurityContext:
       runAsNonRoot: true
       seccompProfile:
         type: RuntimeDefault
     rbacProxy:
+      extraArgs:
+        - --tls-cert-file=/etc/metrics-tls/tls.crt
+        - --tls-private-key-file=/etc/metrics-tls/tls.key
       securityContext: &securityContext
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
@@ -26,9 +65,6 @@ spec:
           drop:
             - ALL
     manager:
-      extraArgs:
-        # See: https://github.com/dragonflydb/dragonfly-operator/issues/258
-        - --metrics-bind-address=0.0.0.0:8080
       resources:
         requests:
           cpu: 10m
