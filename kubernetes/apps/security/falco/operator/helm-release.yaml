@@ -13,6 +13,30 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
+  # VMPodScrape discovery requires a declared port, which the chart omits.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: falco-operator
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/ports/-
+                value:
+                  name: metrics
+                  containerPort: 8443
   values:
     # Enforce mode blocks inline Rulesfiles that declare no requirements.
     enforceRequirements: false
+    extraArgs:
+      - --metrics-bind-address=:8443
+      - --metrics-cert-path=/etc/metrics-tls
+    volumes:
+      - name: &volume metrics-tls
+        secret:
+          secretName: falco-operator-metrics
+    volumeMounts:
+      - name: *volume
+        mountPath: /etc/metrics-tls
+        readOnly: true
