@@ -26,3 +26,24 @@ spec:
               - 443
       override:
         exceptions: append
+    # Metrics authentication triggers TokenReview and SubjectAccessReview calls.
+    - rule: Contact K8S API Server From Container
+      exceptions:
+        - name: mongodb_operator_metrics_proxy
+          fields:
+            - k8s.ns.name
+            - k8s.pod.name
+            - container.image.repository
+            - container.name
+            - proc.exepath
+            - fd.rport
+          comps: [=, startswith, =, =, =, =]
+          values:
+            - - database
+              - mongodb-operator-
+              - quay.io/brancz/kube-rbac-proxy
+              - kube-rbac-proxy
+              - /usr/local/bin/kube-rbac-proxy
+              - 443
+      override:
+        exceptions: append
