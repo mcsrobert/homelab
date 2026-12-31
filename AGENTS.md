@@ -93,6 +93,11 @@ structure. Good references:
   rules, NetworkPolicies and Falco exceptions. Deleting the directory and its
   line in the namespace `kustomization.yaml` should leave nothing behind.
   Shared components hold only what all their users need.
+- Prefer Prometheus Operator CRDs (`ServiceMonitor`, `PodMonitor`, `Probe`,
+  `PrometheusRule`) so monitoring stays portable. Use a VictoriaMetrics CRD
+  only when there's a technical reason, such as needing a rotating service
+  account token without relying on a deprecated field. Explain the exception
+  in a brief comment in the manifest.
 - Start each manifest with a `# yaml-language-server: $schema=...` line when
   a schema exists. Copy the schema URL from another file of the same kind.
 - Do not set `metadata.namespace` on namespaced resources. The Flux
