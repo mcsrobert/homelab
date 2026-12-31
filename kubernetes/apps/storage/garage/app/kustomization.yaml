@@ -8,6 +8,7 @@ resources:
   - ./helm-release.yaml
   - ./http-scaled-object.yaml
   - ./issuer.yaml
+  - ./password.yaml
   - ./persistent-volume.yaml
   - ./prometheus-rule.yaml
 configMapGenerator:
