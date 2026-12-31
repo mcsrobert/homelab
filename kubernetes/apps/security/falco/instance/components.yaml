@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/instance.falcosecurity.dev/component_v1alpha1.json
 apiVersion: instance.falcosecurity.dev/v1alpha1
 kind: Component
 metadata:
@@ -36,6 +37,7 @@ spec:
             capabilities:
               drop: [ALL]
 ---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/instance.falcosecurity.dev/component_v1alpha1.json
 apiVersion: instance.falcosecurity.dev/v1alpha1
 kind: Component
 metadata:
@@ -80,6 +82,7 @@ spec:
               memory: 128Mi
           securityContext: *securityContext
 ---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/instance.falcosecurity.dev/component_v1alpha1.json
 apiVersion: instance.falcosecurity.dev/v1alpha1
 kind: Component
 metadata:
