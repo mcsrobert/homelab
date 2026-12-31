@@ -158,6 +158,7 @@ def garage():
     return {
         "image": f"{image['repository']}:{image['tag']}",
         "config": base,
+        "region": config["s3_api"]["s3_region"],
         "volume": volume["spec"]["csi"]["volumeHandle"],
         "size": size(volume["spec"]["capacity"]["storage"]),
         "blocks": {"server": blocks["server"], "path": staging(blocks["path"])},

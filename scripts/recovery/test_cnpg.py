@@ -293,7 +293,7 @@ class DatabaseTest(unittest.TestCase):
         store = repo.manifest(self.source / "object-store.yaml", "ObjectStore")
         region = store["spec"]["configuration"]["s3Credentials"]["region"]
         for secrets in ([], [secret, secret]):
-            with self.assertRaisesRegex(SystemExit, "one ExternalSecret mapping"):
+            with self.assertRaisesRegex(SystemExit, "one ExternalSecret literal"):
                 cnpg.read_only_key({"region": region}, secrets)
 
     def test_recovery_database(self):
@@ -465,10 +465,7 @@ class DatabaseTest(unittest.TestCase):
     def test_production_archive(self):
         path = self.source / "external-secret.yaml"
         source = yaml.safe_load(path.read_text())
-        region = {"key": "other", "property": "LOCATION"}
-        for item in source["spec"]["data"]:
-            if item["secretKey"] == "REGION":
-                item["remoteRef"] = region
+        source["spec"]["target"]["template"]["data"]["REGION"] = "other"
         path.write_text(yaml.safe_dump(source))
         objects = self.resources_by_kind("production")
         namespace = objects["Namespace"]
@@ -480,7 +477,10 @@ class DatabaseTest(unittest.TestCase):
         refs = store["spec"]["configuration"]["s3Credentials"]
         self.assertEqual({ref["name"] for ref in refs.values()}, {"drill-garage-key"})
         remote = {item["secretKey"]: item["remoteRef"] for item in secret["spec"]["data"]}
-        self.assertEqual(remote.pop(refs["region"]["key"]), region)
+        self.assertEqual(
+            secret["spec"]["target"]["template"],
+            {"mergePolicy": "Merge", "data": {refs["region"]["key"]: "other"}},
+        )
         self.assertEqual(
             remote,
             {

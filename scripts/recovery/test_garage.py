@@ -107,6 +107,10 @@ class GarageTest(unittest.TestCase):
         items = {obj["kind"]: obj for obj in manifest["items"]}
         self.assertNotIn("PersistentVolumeClaim", items)
         pod = items["Pod"]["spec"]
+        self.assertEqual(
+            pod["initContainers"][0]["env"], [{"name": "REGION", "value": source["region"]}]
+        )
+        self.assertNotIn("ExternalSecret", items)
         self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], pvc["metadata"]["name"])
         self.assertEqual(json.loads(pod["initContainers"][0]["command"][3]), {
             "backup": "backup-a", "snapshot": "stamp", "volume": source["volume"],

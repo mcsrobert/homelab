@@ -304,29 +304,36 @@ def secret_name(obj):
 
 def read_only_key(credentials, secrets):
     data = []
+    literals = {}
     for field, ref in credentials.items():
         if field == "region":
             regions = [
-                item["remoteRef"]
+                value
                 for obj in secrets if secret_name(obj) == ref["name"]
-                for item in obj["spec"].get("data", []) if item["secretKey"] == ref["key"]
+                for key, value in obj["spec"].get("target", {}).get("template", {}).get("data", {}).items()
+                if key == ref["key"]
             ]
             if len(regions) != 1:
-                raise SystemExit("Expected one ExternalSecret mapping for the Garage region")
-            remote = regions[0]
+                raise SystemExit("Expected one ExternalSecret literal for the Garage region")
+            literals[ref["key"]] = regions[0]
         elif field in READ_PROPERTIES:
-            remote = {"key": READ_KEY, "property": READ_PROPERTIES[field]}
+            data.append({
+                "secretKey": ref["key"],
+                "remoteRef": {"key": READ_KEY, "property": READ_PROPERTIES[field]},
+            })
         else:
             raise SystemExit(f"Unsupported S3 credential field: {field}")
         ref["name"] = "drill-garage-key"
-        data.append({"secretKey": ref["key"], "remoteRef": remote})
     return {
         "apiVersion": "external-secrets.io/v1",
         "kind": "ExternalSecret",
         "metadata": {"namespace": "recovery", "name": "drill-garage-key"},
         "spec": {
             "secretStoreRef": {"kind": "ClusterSecretStore", "name": "openbao"},
-            "target": {"name": "drill-garage-key"},
+            "target": {
+                "name": "drill-garage-key",
+                "template": {"mergePolicy": "Merge", "data": literals},
+            },
             "data": data,
         },
     }
