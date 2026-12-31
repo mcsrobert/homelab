@@ -52,7 +52,7 @@ spec:
         reloader.stakater.com/auto: "true"
       auth:
         enabled: true
-        usersExistingSecret: renovate-operator-valkey
+        usersExistingSecret: renovate-operator-valkey-auth
         aclUsers:
           default:
             passwordKey: password
