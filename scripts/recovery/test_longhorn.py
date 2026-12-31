@@ -1,12 +1,9 @@
 import json
 from pathlib import Path
-import runpy
 import tempfile
 import unittest
 
-import repo
-
-task = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/longhorn"))
+import longhorn
 
 
 class LonghornTest(unittest.TestCase):
@@ -27,7 +24,7 @@ class LonghornTest(unittest.TestCase):
             (directory / "backup_backup-a.cfg").write_text(json.dumps(cfg))
             (directory / "backup_backup-b.cfg").write_text("{}")
             self.assertEqual(
-                task["staged"](store, "garage-meta"), {"backup-a": (cfg["SnapshotCreatedAt"], cfg["CreatedTime"], 2**30, "garage-meta", "default/old")}
+                longhorn.staged(store, "garage-meta"), {"backup-a": (cfg["SnapshotCreatedAt"], cfg["CreatedTime"], 2**30, "garage-meta", "default/old")}
             )
             other = directory.parents[1] / "pvc-123" / "backups"
             other.mkdir(parents=True)
@@ -37,31 +34,31 @@ class LonghornTest(unittest.TestCase):
                 if meta:
                     (other.parent / "volume.cfg").write_text(json.dumps(meta))
                 with self.assertRaises(SystemExit):
-                    task["staged"](store, None)
+                    longhorn.staged(store, None)
             (other.parent / "volume.cfg").write_text(json.dumps({"Name": "pvc-123", "Size": "1073741824"}))
-            self.assertEqual(task["staged"](store, None)["backup-c"][3:], ("pvc-123", "-"))
+            self.assertEqual(longhorn.staged(store, None)["backup-c"][3:], ("pvc-123", "-"))
             (directory / "backup_backup-b.cfg").write_text(json.dumps(cfg))
             with self.assertRaises(SystemExit):
-                task["staged"](store, "garage-meta")
+                longhorn.staged(store, "garage-meta")
             (directory / "backup_backup-b.cfg").write_text(json.dumps({**cfg, "Name": "backup-b", "CreatedTime": "done"}))
             with self.assertRaisesRegex(SystemExit, "Unreadable"):
-                task["staged"](store, "garage-meta")
+                longhorn.staged(store, "garage-meta")
             incomplete = {**cfg, "Name": "backup-b"}
             del incomplete["Size"]
             (directory / "backup_backup-b.cfg").write_text(json.dumps(incomplete))
             with self.assertRaisesRegex(SystemExit, "Unreadable"):
-                task["staged"](store, "garage-meta")
+                longhorn.staged(store, "garage-meta")
             with self.assertRaisesRegex(SystemExit, "No completed"):
-                task["staged"](store, "other")
+                longhorn.staged(store, "other")
 
     def test_offsite(self):
         ids = {"runAsUser": 7000, "runAsGroup": 7001, "fsGroup": 7001}
         target = {"server": "nas", "path": "/volume1/longhorn"}
         garage = {"volume": "garage-meta", "size": 1536 * 2**20, "ids": ids}
-        namespace, policy, claim, job = task["offsite"](target, garage, "backup-a", "stamp")["items"]
+        namespace, policy, claim, job = longhorn.offsite(target, garage, "backup-a", "stamp")["items"]
         self.assertEqual(policy["spec"]["policyTypes"], ["Ingress", "Egress"])
         self.assertEqual(policy["spec"]["podSelector"]["matchLabels"], job["spec"]["template"]["metadata"]["labels"])
-        inspection = task["offsite"](target, garage, "backup-a", "stamp", inspect=True)["items"]
+        inspection = longhorn.offsite(target, garage, "backup-a", "stamp", inspect=True)["items"]
         out = inspection[-1]["spec"]["template"]["spec"]["volumes"][1]
         self.assertEqual(out["persistentVolumeClaim"]["claimName"], "drill-inspect")
         self.assertEqual(inspection[-1]["metadata"]["annotations"], {
@@ -108,7 +105,7 @@ class LonghornTest(unittest.TestCase):
         }
 
         def render(destination="drill-meta"):
-            return task["local"](
+            return longhorn.local(
                 lambda kind, *args: objects[kind],
                 {"url": url},
                 {"volume": "garage-meta", "size": 2**30, "destination": destination},

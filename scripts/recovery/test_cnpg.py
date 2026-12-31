@@ -1,7 +1,6 @@
 import io
 import re
 from contextlib import redirect_stderr
-import runpy
 import subprocess
 import tempfile
 import shutil
@@ -9,10 +8,8 @@ import unittest
 from pathlib import Path
 import yaml
 
+import cnpg
 import repo
-
-task = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/cnpg"))
-render = task["render"]
 
 
 def expanded(pod):
@@ -50,7 +47,7 @@ class DatabaseTest(unittest.TestCase):
         }
 
     def plan(self, store="drill"):
-        return render(
+        return cnpg.render(
             self.source, "20261218T000000", lambda kind, *args: self.resources.get(kind), store_source=store
         )["items"]
 
@@ -70,8 +67,8 @@ class DatabaseTest(unittest.TestCase):
                 (["--target-immediate"], {"targetImmediate": True}),
             ):
                 with self.subTest(store=store, options=options):
-                    args = task["parse_args"](["immich", backup, "--from", store, *options])
-                    plan = render(
+                    args = cnpg.parse_args(["immich", backup, "--from", store, *options])
+                    plan = cnpg.render(
                         self.source, args.backup_id, lambda kind, *args: self.resources.get(kind),
                         store_source=args.store, target_time=args.target_time,
                         immediate=args.target_immediate,
@@ -83,21 +80,21 @@ class DatabaseTest(unittest.TestCase):
     def test_invalid_timestamps(self):
         for backup in ("20260230T000000", "2026121T000000"):
             with self.subTest(backup=backup), self.assertRaises(SystemExit):
-                task["recovery_target"](backup, None)
+                cnpg.recovery_target(backup, None)
         with self.assertRaises(SystemExit):
-            task["recovery_target"]("20261218T000000", "2026-12-18T00:15:00Z", immediate=True)
+            cnpg.recovery_target("20261218T000000", "2026-12-18T00:15:00Z", immediate=True)
         for value in (
             "2026-12-18T00:00:00Z", "2026-12-17T23:59:59Z", "bad", "",
             "2026-12-18T0:15:00Z", "2026-12-18T00:15:00+00:00",
             "2026-12-18T00:15:00.1Z", "2026-12-18T00:15:00",
         ):
             with self.subTest(value=value), self.assertRaises(SystemExit):
-                task["recovery_target"]("20261218T000000", value)
+                cnpg.recovery_target("20261218T000000", value)
         for bad_completed in ("not-a-time", "2026-12-28T00:00:34", ""):
             with self.subTest(completed_at=bad_completed), self.assertRaisesRegex(
                 SystemExit, "Invalid backup completion timestamp"
             ):
-                task["recovery_target"](
+                cnpg.recovery_target(
                     "20261228T000000", "2026-12-28T00:01:00Z", completed_at=bad_completed
                 )
 
@@ -108,24 +105,24 @@ class DatabaseTest(unittest.TestCase):
             with self.subTest(rejected=value), self.assertRaisesRegex(
                 SystemExit, re.escape(completed)
             ):
-                task["recovery_target"](backup, value, completed_at=completed)
+                cnpg.recovery_target(backup, value, completed_at=completed)
         for value in ("2026-12-28T00:00:35Z", "2026-12-28T00:15:00Z"):
             with self.subTest(accepted=value), redirect_stderr(io.StringIO()) as stderr:
-                target = task["recovery_target"](backup, value, completed_at=completed)
+                target = cnpg.recovery_target(backup, value, completed_at=completed)
             self.assertEqual(target, {"backupID": backup, "targetTime": value})
             self.assertEqual(stderr.getvalue(), "")
         with self.assertRaisesRegex(SystemExit, "00:00:34\\.500000Z"):
-            task["recovery_target"](
+            cnpg.recovery_target(
                 backup, "2026-12-28T00:00:34Z", completed_at="2026-12-28T00:00:34.500000Z"
             )
         self.assertEqual(
-            task["recovery_target"](
+            cnpg.recovery_target(
                 backup, "2026-12-28T00:00:35Z", completed_at="2026-12-28T00:00:34.500000Z"
             ),
             {"backupID": backup, "targetTime": "2026-12-28T00:00:35Z"},
         )
         with self.assertRaisesRegex(SystemExit, "01:00:34\\+01:00"):
-            task["recovery_target"](
+            cnpg.recovery_target(
                 backup, "2026-12-28T00:00:34Z", completed_at="2026-12-28T01:00:34+01:00"
             )
 
@@ -161,13 +158,13 @@ class DatabaseTest(unittest.TestCase):
         for store in ("production", "drill"):
             with self.subTest(store=store, case="between_start_and_completion"):
                 with self.assertRaisesRegex(SystemExit, "completed \\(2026-12-28T00:00:34Z\\)"):
-                    render(
+                    cnpg.render(
                         self.source, backup, get,
                         store_source=store, target_time="2026-12-28T00:00:10Z",
                     )
             with self.subTest(store=store, case="after_completion"):
                 with redirect_stderr(io.StringIO()) as stderr:
-                    plan = render(
+                    plan = cnpg.render(
                         self.source, backup, get,
                         store_source=store, target_time="2026-12-28T00:00:35Z",
                     )
@@ -182,7 +179,7 @@ class DatabaseTest(unittest.TestCase):
 
         calls.clear()
         with self.assertRaisesRegex(SystemExit, "Expected a UTC target time"):
-            render(self.source, backup, get, store_source="production", target_time="bad")
+            cnpg.render(self.source, backup, get, store_source="production", target_time="bad")
         self.assertEqual(calls, [])
 
     def test_target_time_fallback_without_backup_cr(self):
@@ -204,7 +201,7 @@ class DatabaseTest(unittest.TestCase):
             ),
         ]:
             with self.subTest(case=label), redirect_stderr(io.StringIO()) as stderr:
-                plan = render(
+                plan = cnpg.render(
                     self.source, backup, getter,
                     store_source="drill", target_time="2026-12-28T00:00:10Z",
                 )
@@ -222,7 +219,7 @@ class DatabaseTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()), self.assertRaisesRegex(
             SystemExit, "Could not query storageclass from Kubernetes API"
         ):
-            render(
+            cnpg.render(
                 self.source, "20261228T000000", offline,
                 store_source="drill", target_time="2026-12-28T00:00:10Z",
             )
@@ -241,7 +238,7 @@ class DatabaseTest(unittest.TestCase):
             with self.subTest(phase=phase), self.assertRaisesRegex(
                 SystemExit, f"not completed \\(phase: {phase}\\)"
             ):
-                render(
+                cnpg.render(
                     self.source, backup, lambda kind, *args: self.resources.get(kind),
                     store_source="production", target_time="2026-12-28T00:15:00Z",
                 )
@@ -262,7 +259,7 @@ class DatabaseTest(unittest.TestCase):
         ]:
             with self.subTest(args=args), redirect_stderr(io.StringIO()) as stderr:
                 with self.assertRaises(SystemExit):
-                    task["parse_args"](args)
+                    cnpg.parse_args(args)
                 self.assertIn(message, stderr.getvalue())
 
     def test_manifest_errors(self):
@@ -291,13 +288,13 @@ class DatabaseTest(unittest.TestCase):
 
     def test_bad_credential_mapping(self):
         with self.assertRaisesRegex(SystemExit, "Unsupported S3 credential"):
-            task["read_only_key"]({"unknown": {}}, [])
+            cnpg.read_only_key({"unknown": {}}, [])
         secret = repo.manifest(self.source / "external-secret.yaml", "ExternalSecret")
         store = repo.manifest(self.source / "object-store.yaml", "ObjectStore")
         region = store["spec"]["configuration"]["s3Credentials"]["region"]
         for secrets in ([], [secret, secret]):
             with self.assertRaisesRegex(SystemExit, "one ExternalSecret mapping"):
-                task["read_only_key"]({"region": region}, secrets)
+                cnpg.read_only_key({"region": region}, secrets)
 
     def test_recovery_database(self):
         path = self.source / "cluster.yaml"
@@ -347,7 +344,7 @@ class DatabaseTest(unittest.TestCase):
 
     def test_verification_target(self):
         def plan(app="immich", check="restore"):
-            return task["verification_plan"](
+            return cnpg.verification_plan(
                 self.source, app, lambda kind, *args: self.resources.get(kind), check
             )
 
@@ -379,7 +376,7 @@ class DatabaseTest(unittest.TestCase):
         cluster = self.cluster("production")
 
         def verify():
-            return task["verification_plan"](
+            return cnpg.verification_plan(
                 self.source, "immich", lambda kind, *args: cluster if kind != "pod" else None, "upgrade"
             )
 
@@ -403,15 +400,15 @@ class DatabaseTest(unittest.TestCase):
         def get(kind, *args):
             return cluster if kind == "clusters.postgresql.cnpg.io" else None
 
-        task["verification_plan"](self.source, "immich", get, "upgrade")
+        cnpg.verification_plan(self.source, "immich", get, "upgrade")
         image["reference"] = "example.org/vchord:1.5.0-18@sha256:" + "b" * 64
         path.write_text(yaml.safe_dump(source))
         with self.assertRaisesRegex(SystemExit, "Extension images"):
-            task["verification_plan"](self.source, "immich", get, "upgrade")
+            cnpg.verification_plan(self.source, "immich", get, "upgrade")
 
         del cluster["spec"]["postgresql"]["extensions"]
         with self.assertRaisesRegex(SystemExit, "Extension images"):
-            task["verification_plan"](self.source, "immich", get, "upgrade")
+            cnpg.verification_plan(self.source, "immich", get, "upgrade")
 
     def test_unpinned_upgrade_warns(self):
         path = self.source / "database.yaml"
@@ -424,7 +421,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertIn("skipping version checks", stderr.getvalue())
 
     def test_verify(self):
-        pod = task["verify"](self.source, "immich")
+        pod = cnpg.verify(self.source, "immich")
         policy = self.resources_by_kind()["NetworkPolicy"]
         allowed = [peer["podSelector"]["matchLabels"] for rule in policy["spec"]["ingress"] for peer in rule["from"]]
         self.assertIn(pod["metadata"]["labels"], allowed)
@@ -487,9 +484,9 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(
             remote,
             {
-                refs["accessKeyId"]["key"]: {"key": task["READ_KEY"], "property": "ACCESS_KEY_ID"},
+                refs["accessKeyId"]["key"]: {"key": cnpg.READ_KEY, "property": "ACCESS_KEY_ID"},
                 refs["secretAccessKey"]["key"]: {
-                    "key": task["READ_KEY"],
+                    "key": cnpg.READ_KEY,
                     "property": "SECRET_ACCESS_KEY",
                 },
             },
@@ -534,7 +531,7 @@ class DatabaseTest(unittest.TestCase):
         ))
 
     def upgrade_sql(self, app="immich"):
-        pod = task["verify"](self.source, app, "upgrade")
+        pod = cnpg.verify(self.source, app, "upgrade")
         self.assertEqual(pod["metadata"]["name"], "verify-upgrade")
         env = expanded(pod)
         return env["WAIT"] + env["CHECKS"]
@@ -579,7 +576,7 @@ class DatabaseTest(unittest.TestCase):
 
     def test_immich_upgrade_check(self):
         self.pin("app", "vchord", "1.5.0")
-        env = expanded(task["verify"](self.source, "immich", "upgrade"))
+        env = expanded(cnpg.verify(self.source, "immich", "upgrade"))
         self.assertIn("('vchord', '1.5.0')", env["WAIT"])
         self.assertNotIn("REINDEX", env["WAIT"])
         self.assertIn("REINDEX INDEX clip_index", env["CHECKS"])

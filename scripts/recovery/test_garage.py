@@ -12,9 +12,9 @@ import tomllib
 import unittest
 from unittest import mock
 
+import garage
+import longhorn
 import repo
-
-preflight = runpy.run_path(str(repo.ROOT / "mise-tasks/recovery/garage"))["preflight"]
 
 
 class GarageTest(unittest.TestCase):
@@ -30,7 +30,7 @@ class GarageTest(unittest.TestCase):
         objects = {"volumes.longhorn.io": volume, "pv": {"items": []}, "namespace": None}
 
         def check(name="backup-a"):
-            return preflight(
+            return garage.preflight(
                 lambda kind, *args: objects[kind],
                 "nfs://nas:/volume1/longhorn",
                 "garage-meta",
@@ -78,7 +78,7 @@ class GarageTest(unittest.TestCase):
             annotations = objects["pvc"]["metadata"]["annotations"]
             annotations["recovery.home.arpa/snapshot"] = snapshot
             annotations["recovery.home.arpa/volume"] = source
-            return preflight(lambda kind, *args: objects[kind], "url", "volume", "backup-a", True, 2**30)
+            return garage.preflight(lambda kind, *args: objects[kind], "url", "volume", "backup-a", True, 2**30)
 
         self.assertEqual(check(), "stamp")
         for bad in [
@@ -92,6 +92,27 @@ class GarageTest(unittest.TestCase):
         ]:
             with self.subTest(bad=bad), self.assertRaises(SystemExit):
                 check(**bad)
+
+    def test_render_offsite(self):
+        source = repo.garage()
+        restore = longhorn.offsite(repo.backup_target(), source, "backup-a", "stamp")
+        _, _, pvc, job = restore["items"]
+        pvc["status"] = {"phase": "Bound"}
+        job["status"] = {"conditions": [{"type": "Complete", "status": "True"}]}
+
+        def get(kind, *args):
+            return {"job": job, "pvc": pvc}[kind]
+
+        manifest = garage.render(source, "backup-a", get, offsite=True)
+        items = {obj["kind"]: obj for obj in manifest["items"]}
+        self.assertNotIn("PersistentVolumeClaim", items)
+        pod = items["Pod"]["spec"]
+        self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], pvc["metadata"]["name"])
+        self.assertEqual(json.loads(pod["initContainers"][0]["command"][3]), {
+            "backup": "backup-a", "snapshot": "stamp", "volume": source["volume"],
+        })
+        with self.assertRaisesRegex(SystemExit, "generation mismatch"):
+            garage.render(source, "backup-b", get, offsite=True)
 
     def test_check(self):
         with tempfile.TemporaryDirectory() as root:
