@@ -10,7 +10,7 @@ spec:
   serviceAccountName: *name
   authentication:
     passwordFromSecret:
-      name: immich-dragonfly-auth
+      name: immich-dragonfly-password
       key: password
   args:
     - --maxmemory=256Mi
