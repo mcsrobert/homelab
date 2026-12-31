@@ -37,6 +37,8 @@ spec:
             envFrom:
               - secretRef:
                   name: lldap-env
+              - secretRef:
+                  name: lldap-jwt
             probes:
               liveness:
                 enabled: true
