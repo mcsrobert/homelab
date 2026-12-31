@@ -48,21 +48,9 @@ spec:
               tag: v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
             env:
               TZ: ${TIME_ZONE}
-              GARAGE_RPC_SECRET:
-                valueFrom:
-                  secretKeyRef:
-                    name: garage-tokens
-                    key: GARAGE_RPC_SECRET
-              GARAGE_ADMIN_TOKEN:
-                valueFrom:
-                  secretKeyRef:
-                    name: garage-tokens
-                    key: GARAGE_ADMIN_TOKEN
-              GARAGE_METRICS_TOKEN:
-                valueFrom:
-                  secretKeyRef:
-                    name: garage-tokens
-                    key: GARAGE_METRICS_TOKEN
+            envFrom:
+              - secretRef:
+                  name: garage-tokens
             probes: &probes
               liveness:
                 enabled: true
