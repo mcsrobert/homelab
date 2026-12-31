@@ -68,6 +68,24 @@ spec:
               capabilities:
                 drop:
                   - ALL
+          metrics:
+            image:
+              repository: docker.io/openresty/openresty
+              tag: 1.31.9.1-2-alpine@sha256:604c8c67ac5531f564c4ad282a8c3bb137c5a5ecb6caefb6e4354fae9d96b637
+            command:
+              - /usr/local/openresty/bin/openresty
+            args:
+              - -c
+              - /etc/garage-metrics-proxy/nginx.conf
+              - -e
+              - stderr
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 5m
+                memory: 48Mi
+              limits:
+                memory: 128Mi
       webui:
         annotations:
           reloader.stakater.com/auto: "true"
@@ -94,12 +112,39 @@ spec:
             probes: *probes
             securityContext: *securityContext
     persistence:
+      metrics-config:
+        type: configMap
+        name: garage-metrics-proxy
+        advancedMounts:
+          garage:
+            metrics:
+              - path: /etc/garage-metrics-proxy
+                readOnly: true
+      metrics-tls:
+        type: secret
+        name: &metricsTLS garage-metrics-tls
+        advancedMounts:
+          garage:
+            metrics:
+              - path: /etc/metrics-tls
+                readOnly: true
+      tmp:
+        type: emptyDir
+        sizeLimit: 64Mi
+        advancedMounts:
+          garage:
+            metrics:
+              - path: /tmp
       config:
         type: secret
         name: garage-config
-        globalMounts:
-          - path: /etc/garage.toml
-            subPath: garage.toml
+        advancedMounts:
+          garage:
+            garage: &garageConfig
+              - path: /etc/garage.toml
+                subPath: garage.toml
+          webui:
+            garage-webui: *garageConfig
       meta:
         type: persistentVolumeClaim
         forceRename: &metaVolume garage-meta
@@ -128,6 +173,9 @@ spec:
             port: 3900
             protocol: HTTP
             primary: true
+          metrics:
+            port: &metricsPort 8443
+            protocol: HTTPS
           api:
             port: 3903
             protocol: HTTP
@@ -142,7 +190,14 @@ spec:
         service:
           identifier: garage
         endpoints:
-          - port: api
+          - port: metrics
+            scheme: https
+            tlsConfig:
+              serverName: garage-metrics
+              ca:
+                secret:
+                  name: *metricsTLS
+                  key: ca.crt
             path: /metrics
             authorization:
               type: Bearer
@@ -219,6 +274,9 @@ spec:
                     matchLabels:
                       app.kubernetes.io/instance: garage
                       app.kubernetes.io/controller: webui
+              ports:
+                - port: 3903
+            - from:
                 - namespaceSelector:
                     matchLabels:
                       kubernetes.io/metadata.name: observability
@@ -226,7 +284,7 @@ spec:
                     matchLabels:
                       app.kubernetes.io/name: vmagent
               ports:
-                - port: 3903
+                - port: *metricsPort
       webui:
         controller: webui
         policyTypes:
