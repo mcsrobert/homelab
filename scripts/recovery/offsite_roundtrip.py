@@ -59,12 +59,12 @@ if __name__ == "__main__":
         assert generation["backup"] == sys.argv[1]
         assert generation["snapshot"] == sys.argv[2]
     else:
-        import runpy
+        import longhorn
+        import repo
 
         backup = "backup-1234567890abcdef"
-        task = runpy.run_path(str(Path(__file__).resolve().parents[2] / "mise-tasks/recovery/longhorn"))
-        garage = {**task["repo"].garage(), "volume": "garage-meta", "size": 2**30}
-        job = task["offsite"](
+        garage = {**repo.garage(), "volume": "garage-meta", "size": 2**30}
+        job = longhorn.offsite(
             {"server": "fixture", "path": "/volume1/longhorn"},
             garage,
             backup,
