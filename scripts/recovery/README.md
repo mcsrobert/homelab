@@ -9,7 +9,7 @@ When a path changes, change this page first, then its guide and tasks.
 | What happened | Path | Restores from | Data you can lose | Rehearsed |
 | --- | --- | --- | --- | --- |
 | One app's data is damaged or deleted | [One app](#one-app) | Longhorn snapshot or backup | 15 minutes to a day | No |
-| Habitica's database is damaged | [Habitica's database](app.md#habitica) | Garage or Longhorn | Up to a day | No |
+| Habitica's database is damaged | [Habitica's database](app.md#habitica) | Garage via a verified scratch restore, or Longhorn | Up to a day | No |
 | Immich's database is damaged | [Immich's database](#immichs-database) | Garage | Changes after the moment you pick | Partly |
 | Files on a NAS share are deleted | [NAS files](#nas-files) | Hetzner | Up to a day | Yes |
 | The NAS is lost, the cluster still runs | [NAS](#nas) | Hetzner | Files from the last day | No |

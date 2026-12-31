@@ -5,12 +5,12 @@ kind: CronJob
 metadata:
   name: &name habitica-mongodb-backup
 spec:
-  # Runs after immich-cnpg (00:00 UTC) and habitica-team-cron (:02), and
-  # before Longhorn backs up Garage's index at 00:37 UTC.
-  schedule: "15 0 * * *"
+  # Runs after habitica-team-cron (:02) and before Longhorn backs up Garage's
+  # index at 00:37 UTC.
+  schedule: "7 0 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
-  startingDeadlineSeconds: 1800
+  startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:

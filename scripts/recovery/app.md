@@ -170,12 +170,17 @@ whereas Longhorn snapshots and backups are crash-consistent.
    kubectl port-forward -n recovery svc/garage 3900:3900
    ```
 
-4. Verify the archive in a local scratch MongoDB 8.3 container (listening on
-   `127.0.0.1:27017`) before touching production, using
-   `mongorestore --host=127.0.0.1:27017 --gzip --archive=ARCHIVE --oplogReplay`.
-   Check the expected collections and document counts in the `habitica`
-   database, then re-dump `habitica` from the verified scratch instance (where
-   nothing else writes):
+4. Restore the full archive into an empty local MongoDB 8.3 container on
+   `127.0.0.1:27017`. Replay the oplog here so all collections reflect the
+   same point in time. Stop on any restore error.
+
+   ```sh
+   mongorestore --host=127.0.0.1:27017 --gzip --archive=ARCHIVE --oplogReplay --stopOnError
+   ```
+
+   Check the expected collections, document counts and a few known records
+   in `habitica`. With no writers on this scratch instance, export only the
+   verified database for production.
 
    ```sh
    mongodump --host=127.0.0.1:27017 --db=habitica --gzip --archive=SCRATCH_ARCHIVE
@@ -201,16 +206,15 @@ whereas Longhorn snapshots and backups are crash-consistent.
      ```sh
      mongorestore \
        --uri='mongodb://habitica@127.0.0.1:27018/habitica?authSource=admin&directConnection=true' \
-       --drop --gzip --archive=SCRATCH_ARCHIVE
+       --drop --stopOnError --gzip --archive=SCRATCH_ARCHIVE
      ```
 
-   - Alternatively, restore directly from the original archive with
-     `--nsInclude='habitica.*' --drop` (omitting `--oplogReplay`, which
-     `mongorestore` cannot combine with `--nsInclude`; note this skips the
-     oplog and is not point-in-time consistent across collections).
+   - Keep writers and backups suspended. Check that the restore reported
+     zero failures and compare the collection names, document counts and
+     sample records with the scratch database. Stop on any mismatch.
 6. Resume the `habitica-mongodb` and `habitica` Kustomizations and the
-   `habitica` HelmRelease (which re-enables both CronJobs). Verify Habitica's
-   data and trigger a fresh backup Job to confirm backups still succeed.
+   `habitica` HelmRelease. Check Habitica in the app and trigger a fresh
+   backup Job.
 
 ### Longhorn volume restore (fallback)
 
