@@ -13,6 +13,53 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: mongodb-operator
+            patch: |
+              - op: add
+                path: /spec/template/spec/volumes/-
+                value:
+                  name: metrics-tls
+                  secret:
+                    secretName: mongodb-operator-metrics
+              - op: add
+                path: /spec/template/spec/containers/-
+                value:
+                  name: kube-rbac-proxy
+                  # renovate: datasource=docker depName=quay.io/brancz/kube-rbac-proxy
+                  image: quay.io/brancz/kube-rbac-proxy:v0.23.1@sha256:c280684dd23793fb2f287d1f4efc84b7800b3e01205d770b98694827bfe514cb
+                  args:
+                    - --secure-listen-address=:8443
+                    - --upstream=http://127.0.0.1:8080/
+                    - --allow-paths=/metrics
+                    - --tls-cert-file=/etc/metrics-tls/tls.crt
+                    - --tls-private-key-file=/etc/metrics-tls/tls.key
+                  ports:
+                    - name: metrics
+                      containerPort: 8443
+                  volumeMounts:
+                    - name: metrics-tls
+                      mountPath: /etc/metrics-tls
+                      readOnly: true
+                  securityContext:
+                    runAsNonRoot: true
+                    runAsUser: 65532
+                    readOnlyRootFilesystem: true
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop: [ALL]
+                    seccompProfile:
+                      type: RuntimeDefault
+                  resources:
+                    requests:
+                      cpu: 5m
+                      memory: 32Mi
+                    limits:
+                      memory: 64Mi
   values:
     operator:
       name: mongodb-operator

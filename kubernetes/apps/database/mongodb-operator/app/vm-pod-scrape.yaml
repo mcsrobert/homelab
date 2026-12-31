@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/operator.victoriametrics.com/vmpodscrape_v1beta1.json
+apiVersion: operator.victoriametrics.com/v1beta1
+# PodMonitor cannot read vmagent’s rotating service account token from a file.
+# ServiceMonitor supports bearerTokenFile but deprecates it.
+kind: VMPodScrape
+metadata:
+  name: &name mongodb-operator
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/instance: *name
+      app.kubernetes.io/name: *name
+  podMetricsEndpoints:
+    - port: metrics
+      scheme: https
+      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+      tlsConfig:
+        serverName: mongodb-operator-metrics.${CLUSTER_DOMAIN}
