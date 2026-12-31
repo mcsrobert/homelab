@@ -3,14 +3,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ./external-secret.yaml
   - ./helm-release.yaml
   - ./node-feature-rule.yaml
   - ./probe.yaml
   - ./prometheus-rule.yaml
 configMapGenerator:
-  - name: blocky-config-template
+  - name: blocky-config
     files:
       - ./resources/config.yaml
-configurations:
-  - ./kustomize-config.yaml
+generatorOptions:
+  disableNameSuffixHash: true

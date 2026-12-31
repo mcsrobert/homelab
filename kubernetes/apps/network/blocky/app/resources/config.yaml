@@ -5,7 +5,7 @@ ports:
   http: 4000
 redis:
   address: blocky-dragonfly:6379
-  password: "{{ .DRAGONFLY_PASSWORD }}"
+  password: file:/secrets/dragonfly/password
 prometheus:
   enable: true
 pprof:

@@ -10,7 +10,7 @@ spec:
   serviceAccountName: *app
   authentication:
     passwordFromSecret:
-      name: blocky-dragonfly-auth
+      name: blocky-dragonfly-password
       key: password
   args:
     - --maxmemory=256Mi
