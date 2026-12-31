@@ -54,7 +54,7 @@ spec:
               WEB_CONCURRENCY: "0"
             envFrom: &envFrom
               - secretRef:
-                  name: habitica-env
+                  name: habitica-session
             probes:
               # Mongoose needs a restart after a failed initial connection.
               # After connecting once, it reconnects itself, so liveness skips the DB check.
