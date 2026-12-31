@@ -82,11 +82,16 @@ spec:
                   - ALL
     persistence:
       config:
-        type: secret
+        type: configMap
         name: blocky-config
         globalMounts:
           - path: /app/config.yml
             subPath: config.yaml
+      dragonfly-password:
+        type: secret
+        name: blocky-dragonfly-password
+        globalMounts:
+          - path: /secrets/dragonfly
       list-cache:
         type: emptyDir
         sizeLimit: 256Mi
