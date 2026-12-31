@@ -136,6 +136,19 @@ spec:
               }
             }
 
+            # ESO writes a secret's metadata before its data, so even the first
+            # write to homelab/data needs update.
+            request "write-eso-generated-policy" {
+              operation = "update"
+              path      = "sys/policies/acl/eso-generated"
+              data = {
+                policy = <<EOT
+                  path "homelab/data/generated/*" { capabilities = ["create", "read", "update"] }
+                  path "homelab/metadata/generated/*" { capabilities = ["create", "list", "read", "update"] }
+                EOT
+              }
+            }
+
             request "map-eso-role" {
               operation = "update"
               path      = "auth/kubernetes/role/eso-role"
@@ -145,7 +158,7 @@ spec:
                 audience                         = "openbao"
                 token_ttl                        = "1h"
                 token_max_ttl                    = "4h"
-                token_policies                   = ["eso-readonly"]
+                token_policies                   = ["eso-readonly", "eso-generated"]
                 token_no_default_policy          = true
               }
             }

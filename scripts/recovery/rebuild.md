@@ -106,8 +106,17 @@ so confirm that everything released is healthy before the next stage.
    releasing OpenBao, or it starts with an empty volume.
 4. Make the changes in Git from [step 4 of the OpenBao section](app.md#openbao).
    Then release OpenBao, and verify that it unseals and has the existing data.
-   Never initialize a new store over the restored one.
-5. Release `external-secrets`, `external-secrets-stores` and
+   Never initialize a new store over the restored one. Compare its policies and
+   roles with the `initialize` block you removed, and add or update those that
+   differ.
+5. Check that OpenBao has every property that a `PushSecret` in Git writes under
+   `generated/`. One is missing if the OpenBao backup is older than the app.
+   Releasing the app would then create a new value that does not match its
+   restored data. If a newer OpenBao backup has the value,
+   [stop OpenBao](app.md#2-stop-the-app), delete the restored volume with its PV
+   and claim, and repeat steps 3 and 4 with that backup. If none has it, data
+   encrypted with it is lost, but a database password can be reset.
+6. Release `external-secrets`, `external-secrets-stores` and
    `cert-manager-issuers`. Verify the store and ExternalSecret status without
    printing values.
 

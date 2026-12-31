@@ -180,6 +180,16 @@ a restore those can be old, so keep it stopped until they are checked.
      offline kit back in `secret.sops.yaml`, encrypted with SOPS. Point
      `previous_key` at its file and set its original ID as `previous_key_id`.
 5. Start OpenBao. Check that it unseals and has the existing data. Then put the
-   `initialize` block back.
-6. Update credentials that changed after the backup. Only then start External
-   Secrets.
+   `initialize` block back. It only runs on a new store, so compare OpenBao's
+   policies and roles with the block, and add or update those that differ.
+6. Update credentials that changed after the backup. If a `generated/` value is
+   missing, add it back from the app's Secret, or External Secrets may create a
+   new one that does not match the app's data. Then mark its path as managed by
+   External Secrets, which otherwise refuses to add other values to it:
+
+   ```sh
+   bao kv metadata patch -mount=homelab \
+     -custom-metadata=managed-by=external-secrets generated/APP
+   ```
+
+7. Start External Secrets.
