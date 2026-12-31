@@ -125,17 +125,6 @@ def render(garage, backup_id, get, *, offsite=False):
             "drill-meta",
             dict(**storage, volumeName="drill-meta", resources={"requests": {"storage": capacity}}),
         )
-    add(
-        "ExternalSecret",
-        "region",
-        {
-            "secretStoreRef": {"kind": "ClusterSecretStore", "name": "openbao"},
-            "data": [
-                {"secretKey": "region", "remoteRef": {"key": "garage", "property": "S3_REGION"}}
-            ],
-        },
-        "external-secrets.io/v1",
-    )
     check = (repo.ROOT / "scripts/recovery/check_garage.py").read_text()
     common = {
         "securityContext": {
@@ -172,12 +161,7 @@ def render(garage, backup_id, get, *, offsite=False):
                 image=check_image,
                 command=["python", "-c", check, generation, json.dumps(config)],
                 volumeMounts=mounts,
-                env=[
-                    {
-                        "name": "REGION",
-                        "valueFrom": {"secretKeyRef": {"name": "region", "key": "region"}},
-                    }
-                ],
+                env=[{"name": "REGION", "value": garage["region"]}],
             )
         ],
         "containers": [

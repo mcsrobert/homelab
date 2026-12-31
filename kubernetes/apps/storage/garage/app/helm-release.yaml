@@ -156,7 +156,7 @@ spec:
             metrics:
               - path: /tmp
       config:
-        type: secret
+        type: configMap
         name: garage-config
         advancedMounts:
           garage:

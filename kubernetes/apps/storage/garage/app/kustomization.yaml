@@ -17,7 +17,9 @@ configMapGenerator:
       disableNameSuffixHash: true
     files:
       - nginx.conf=./resources/nginx.conf
-  - name: garage-config-template
+  - name: garage-config
+    options:
+      disableNameSuffixHash: true
     files:
       - garage.toml=./resources/garage.toml
   - name: garage-dashboard
@@ -30,5 +32,3 @@ configMapGenerator:
         grafana_dashboard: "1"
       annotations:
         grafana_folder: storage
-configurations:
-  - ./kustomize-config.yaml
