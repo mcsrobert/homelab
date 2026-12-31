@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/artifact.falcosecurity.dev/plugin_v1alpha1.json
 apiVersion: artifact.falcosecurity.dev/v1alpha1
 kind: Plugin
 metadata:
@@ -29,6 +30,7 @@ spec:
         bpm:
           enabled: false
 ---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/artifact.falcosecurity.dev/plugin_v1alpha1.json
 apiVersion: artifact.falcosecurity.dev/v1alpha1
 kind: Plugin
 metadata:
