@@ -6,5 +6,6 @@ resources:
   - ./dragonfly.yaml
   - ./external-secret.yaml
   - ./network-policy.yaml
+  - ./password.yaml
   - ./pod-monitor.yaml
   - ./service-account.yaml
