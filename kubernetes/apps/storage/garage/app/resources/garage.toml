@@ -12,7 +12,6 @@ compression_level = 2
 
 rpc_bind_addr = "[::]:3901"
 rpc_public_addr = "127.0.0.1:3901"
-rpc_secret = "{{ .RPC_SECRET }}"
 
 [s3_api]
 s3_region = "{{ .S3_REGION }}"
@@ -21,5 +20,3 @@ root_domain = ".s3.${CLUSTER_DOMAIN}"
 
 [admin]
 api_bind_addr = "[::]:3903"
-admin_token = "{{ .ADMIN_TOKEN }}"
-metrics_token = "{{ .METRICS_TOKEN }}"

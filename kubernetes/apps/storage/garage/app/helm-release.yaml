@@ -48,6 +48,21 @@ spec:
               tag: v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
             env:
               TZ: ${TIME_ZONE}
+              GARAGE_RPC_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: garage-tokens
+                    key: GARAGE_RPC_SECRET
+              GARAGE_ADMIN_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: garage-tokens
+                    key: GARAGE_ADMIN_TOKEN
+              GARAGE_METRICS_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: garage-tokens
+                    key: GARAGE_METRICS_TOKEN
             probes: &probes
               liveness:
                 enabled: true
@@ -103,6 +118,11 @@ spec:
               TZ: ${TIME_ZONE}
               API_BASE_URL: http://garage:3903
               S3_ENDPOINT_URL: http://garage:3900
+              API_ADMIN_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: garage-tokens
+                    key: GARAGE_ADMIN_TOKEN
             resources:
               requests:
                 cpu: 5m
@@ -202,8 +222,8 @@ spec:
             authorization:
               type: Bearer
               credentials:
-                name: garage-metrics
-                key: token
+                name: garage-tokens
+                key: GARAGE_METRICS_TOKEN
     route:
       garage:
         annotations:
