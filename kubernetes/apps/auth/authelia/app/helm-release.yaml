@@ -32,6 +32,8 @@ spec:
             envFrom:
               - secretRef:
                   name: authelia-env
+              - secretRef:
+                  name: authelia-generated-env
             env:
               X_AUTHELIA_CONFIG: /config/configuration.yaml
               X_AUTHELIA_CONFIG_FILTERS: template
