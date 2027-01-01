@@ -6,11 +6,11 @@ FROM docker.io/library/node:26.15.1@sha256:92161bd46fb90ae229ff170d73c37f231bb15
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 # renovate: datasource=github-release-attachments depName=pingdotgg/t3code
-ARG T3CODE_VERSION=v0.1.17
-ARG T3CODE_SHA256=16e3f22dcad0a3263d8c8908961ab085a7ccdfcbc69abd9400f262a7def0f931
+ARG T3CODE_VERSION=v0.1.18
+ARG T3CODE_SHA256=2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5
 # renovate: datasource=github-release-attachments depName=jdx/mise
-ARG MISE_VERSION=v2026.12.17
-ARG MISE_SHA256=c1a0fa92aa8002c79511d26115eefe2663451b315323ba7107631e388d30f9ec
+ARG MISE_VERSION=v2026.12.23
+ARG MISE_SHA256=48eadba755372e3598eda52a8069df946ac03ff7a443d2129690948baff5d197
 # renovate: datasource=github-release-attachments depName=cli/cli
 ARG GH_VERSION=v2.108.0
 ARG GH_SHA256=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
