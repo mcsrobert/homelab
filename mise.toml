@@ -39,6 +39,38 @@ mise run ansible:install-collections || echo "warning: ansible:install-collectio
 description = "Setup workspace"
 depends = ["helm:install-diff-plugin", "ansible:install-collections"]
 
+[task_templates.ci-step]
+skip_if = "scripts/ci-step.py --unaffected {{ vars.step }}"
+run = "scripts/ci-step.py {{ vars.step }}"
+
+[tasks.check]
+description = "Run the PR checks that do not need Docker, for what changed since origin/main"
+quiet = true
+usage = 'flag "--all" help="Check everything instead of only what changed"'
+run = """
+git merge-base --is-ancestor origin/main HEAD ||
+  echo "warning: the branch is behind origin/main, but CI checks it merged; rebase for the same result" >&2
+CHECK_ALL=$usage_all mise run --jobs 4 --continue-on-error --output summary 'check:*'
+"""
+
+[tasks]
+"check:actionlint" = { extends = "ci-step", vars = { step = "lint 'Run actionlint'" } }
+"check:ansible-filters" = { extends = "ci-step", vars = { step = "ansible 'Test Ansible filter plugins'" } }
+"check:ansible-lint" = { extends = "ci-step", vars = { step = "ansible 'Run ansible-lint'" } }
+"check:commit-messages" = { extends = "ci-step", vars = { step = "lint 'Check conventional commits'" } }
+"check:flate" = { extends = "ci-step", vars = { step = "kubernetes 'Run flate test'" } }
+"check:forbid-secrets" = { extends = "ci-step", vars = { step = "security 'Check for unencrypted secrets'" } }
+"check:gitleaks" = { extends = "ci-step", vars = { step = "security 'Run gitleaks'" } }
+"check:kubeconform" = { extends = "ci-step", vars = { step = "kubernetes 'Run kubeconform'" } }
+"check:markdownlint" = { extends = "ci-step", vars = { step = "lint 'Run markdownlint'" } }
+"check:recovery" = { extends = "ci-step", vars = { step = "recovery 'Run offline recovery tests'" } }
+"check:renovate-config" = { extends = "ci-step", vars = { step = "lint 'Validate Renovate config'" } }
+"check:renovate-soak" = { extends = "ci-step", vars = { step = "renovate-soak-tests 'Test the Renovate soak script'" } }
+"check:shellcheck" = { extends = "ci-step", vars = { step = "lint 'Run shellcheck'" } }
+"check:text-hygiene" = { extends = "ci-step", vars = { step = "lint 'Check whitespace and line endings'" } }
+"check:yamllint" = { extends = "ci-step", vars = { step = "lint 'Run yamllint'" } }
+"check:zizmor" = { extends = "ci-step", vars = { step = "security 'Run zizmor'" } }
+
 [tasks."t3-code:codex-login"]
 description = "Sign in to Codex in the T3 Code pod"
 run = "kubectl exec -n development -it deployment/t3-code -c t3-code -- codex login --device-auth"
