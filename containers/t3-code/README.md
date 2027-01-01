@@ -44,11 +44,23 @@ and the server's Cursor SDK ship their own `rg`.
 5. System paths.
 
 The shims select each project's pinned version, or the system baseline
-outside a project. `MISE_SHARED_INSTALL_DIRS` lets mise reuse the baked
-installs after checking `~/.local/share/mise/installs`. A different pin in a
-worktree installs into the home and applies only there. On startup,
-[`entrypoint.sh`](./entrypoint.sh) prunes any home copy whose version matches
-an image-baked install so it cannot shadow the baked tool.
+outside a project. `/etc/mise/config.toml` also sets two shim defaults:
+
+- `fallback_to_installed`: a tool that no config selects and that is not
+  elsewhere in `PATH`, such as `uv` outside a checkout, runs the latest version
+  a project has installed in the home. A new home has none until the first
+  `mise install`. `python3` stays the system one, and `ansible-playbook` still
+  fails outside a project.
+- `untrusted_config = "skip"`: where mise refuses a config for lack of trust,
+  such as in a repository copy under `/tmp`, shims warn and ignore that config
+  instead of failing. `mise install`, `mise exec` and `mise run` trust the
+  config and apply it, so check it before running them.
+
+`MISE_SHARED_INSTALL_DIRS` lets mise reuse the baked installs after checking
+`~/.local/share/mise/installs`. A different pin in a worktree installs into the
+home and applies only there. On startup, [`entrypoint.sh`](./entrypoint.sh)
+prunes any home copy whose version matches an image-baked install so it cannot
+shadow the baked tool.
 
 Python, Ansible, SOPS and other tools outside the baseline are installed by
 `mise install` in the checkout.
@@ -68,7 +80,7 @@ Python, Ansible, SOPS and other tools outside the baseline are installed by
   do not update.
 - `MISE_TRUSTED_CONFIG_PATHS` trusts `/home/node/homelab` and
   `/home/node/.t3/worktrees/homelab`, including future homelab worktrees. Other
-  locations retain mise's normal trust checks.
+  locations retain mise's normal trust rules.
 - `KUBECONFIG` lists `~/.kube/config` before the baked
   [`kubeconfig.yaml`](./kubeconfig.yaml), which supplies the pod service
   account's `homelab` context. The user config takes precedence.
@@ -101,8 +113,8 @@ context, and a read-only GitHub token is supplied as a build secret.
 [`smoke-test.sh`](./smoke-test.sh) runs as uid 1000 with an empty home, a
 read-only root filesystem and no capabilities. It checks tool resolution and
 versions, login-shell PATH, browser shared libraries, layer timestamps, project
-version overrides, mise trust boundaries, GitHub credentials and URL rewrites,
-and server health.
+version overrides, the shim fallback, mise trust boundaries, GitHub credentials
+and URL rewrites, and server health.
 
 Tools have separate image layers to keep updates small. `SOURCE_DATE_EPOCH=0`
 and the exporters' `rewrite-timestamp=true` preserve unchanged layer digests;
