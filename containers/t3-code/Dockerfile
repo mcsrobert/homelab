@@ -45,7 +45,7 @@ RUN --mount=type=secret,id=github_token \
     MISE_USE_VERSIONS_HOST=0 \
     MISE_DATA_DIR=/opt/t3-code/mise MISE_CACHE_DIR=/tmp/mise/cache MISE_STATE_DIR=/tmp/mise/state \
     /opt/t3-code/bin/mise install \
-    && printf '\n[settings.github]\ncredential_command = "/opt/t3-code/bin/github-token"\n' >> /etc/mise/config.toml \
+    && printf '\n[settings.github]\ncredential_command = "/opt/t3-code/bin/github-token"\n\n[settings.shims]\nfallback_to_installed = true\nuntrusted_config = "skip"\n' >> /etc/mise/config.toml \
     && rm -rf /opt/t3-code/mise/downloads /tmp/mise /tmp/tools.toml
 
 WORKDIR /opt/t3-code/npm

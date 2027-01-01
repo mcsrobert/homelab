@@ -63,6 +63,8 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
     printf "[env]\nT3_CODE_SMOKE_TRUST = \"trusted\"\n" > "$project/mise.toml"
     value=$(cd "$project" && mise env --dotenv)
     [[ $value == *T3_CODE_SMOKE_TRUST=trusted* ]] || fail "mise did not load $project/mise.toml"
+    value=$(cd "$project" && jq -nr env.T3_CODE_SMOKE_TRUST)
+    [[ $value == trusted ]] || fail "the jq shim did not apply $project/mise.toml"
   done
   for untrusted in /tmp/untrusted "$HOME/.t3/worktrees/other/smoke"; do
     mkdir -p "$untrusted"
@@ -70,6 +72,8 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
     if (cd "$untrusted" && mise env --dotenv) < /dev/null > /dev/null 2>&1; then
       fail "mise trusted a config outside the default directories: $untrusted"
     fi
+    value=$(cd "$untrusted" && jq -nr env.T3_CODE_SMOKE_TRUST < /dev/null) || fail "the jq shim fails next to an untrusted config: $untrusted"
+    [[ $value == null ]] || fail "the jq shim applied an untrusted config: $untrusted"
   done
 
   credentials=$(printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-test-token git credential fill)
@@ -110,13 +114,14 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
 
 jq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^jq=//p')
 yq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^yq=//p')
+uv_version=$(sed -n 's/^uv = "\(.*\)"$/\1/p' "$dir/../../mise.toml")
 # shellcheck disable=SC2016 # the script expands inside the container
-"${run[@]}" --rm --env JQ_BASELINE="$jq_baseline" --env YQ_BASELINE="$yq_baseline" --env MISE_GITHUB_TOKEN --entrypoint /bin/bash "$image" -euo pipefail -c '
+"${run[@]}" --rm --env JQ_BASELINE="$jq_baseline" --env YQ_BASELINE="$yq_baseline" --env UV_VERSION="$uv_version" --env MISE_GITHUB_TOKEN --entrypoint /bin/bash "$image" -euo pipefail -c '
   fail() { echo "$*" >&2; exit 1; }
   alternate=1.7.1
   [[ $alternate != "$JQ_BASELINE" ]] || fail "pick an alternate jq other than the baseline $JQ_BASELINE"
   mkdir ~/project && cd ~/project
-  printf "[tools]\njq = \"%s\"\n" "$alternate" > mise.toml
+  printf "[tools]\njq = \"%s\"\nuv = \"%s\"\n" "$alternate" "$UV_VERSION" > mise.toml
   MISE_TRUSTED_CONFIG_PATHS=$PWD mise install --quiet
   where=$(MISE_TRUSTED_CONFIG_PATHS=$PWD mise where jq)
   [[ $where == "$HOME/.local/share/mise/installs/jq/$alternate" ]] || fail "project jq is $where"
@@ -124,6 +129,9 @@ yq_baseline=$(tr ' ' '\n' <<< "$baseline" | sed -n 's/^yq=//p')
   cd ~
   [[ $(jq --version) == "jq-$JQ_BASELINE" ]] || fail "default jq is not $JQ_BASELINE after a project install"
   echo "jq: $alternate in the project, $JQ_BASELINE elsewhere"
+  output=$(uv --version) || fail "uv does not run outside the project that installed it"
+  [[ $output == "uv $UV_VERSION "* ]] || fail "uv outside the project reports $output, not $UV_VERSION"
+  echo "uv: $UV_VERSION outside the project that installed it"
 
   # Seed home copies matching baked versions and confirm entrypoint.sh prunes
   # them, drops empty tool directories, and keeps alternate versions intact.
