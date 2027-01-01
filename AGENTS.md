@@ -220,21 +220,29 @@ Run `mise install` and `mise run workspace-setup` once per checkout to install
 the tools, the Helm diff plugin and the Ansible collections.
 
 ```sh
-bash scripts/flate.sh test all --path kubernetes  # build every Flux Kustomization
+git fetch origin && mise run check  # PR checks for what changed; --all for all
+mise run check:kubeconform  # one check; `mise tasks ls` lists them
 kustomize build kubernetes/apps/<ns>/<app>/app
-ansible-lint ansible/
-mise run recovery:test  # offline tests for the recovery tooling
-actionlint
-zizmor --offline .
 ```
+
+`mise run check` runs the steps from `.github/workflows/` through
+`scripts/ci-step.py`, uncommitted and untracked files included. It skips checks
+whose files did not change; `CHECK_ALL=true mise run check:<name>` forces one.
+With `--all`, commit messages, text hygiene and gitleaks still cover only the
+PR's range. It needs Node.js, and the network for markdownlint and a cold cache.
+Only CI runs what needs Docker (Falco and alert rules, the Longhorn restore
+test, image builds), `flate diff` and, unless you have a GitHub token set,
+zizmor's online audits. Give a new CI check its own `check:*` task in
+`mise.toml`.
+
+`python3` has no PyYAML here; use `uv run --no-project --with pyyaml python3`.
 
 `scripts/flate.sh` supplies dummy domain, email and Flux Web OAuth values and
 the HTTPRoute API capability for offline validation. Use it for local builds
 and diffs too; it never decrypts SOPS files or reads OpenBao.
 
-The PR checks are defined in `.github/workflows/`. When a PR changes
-Kubernetes manifests, CI posts a `flate diff` of the affected HelmReleases and
-Kustomizations as a comment.
+When a PR changes Kubernetes manifests, CI posts a `flate diff` of the affected
+HelmReleases and Kustomizations as a comment.
 
 ## Git and pull requests
 
