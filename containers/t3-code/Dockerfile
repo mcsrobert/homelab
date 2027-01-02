@@ -113,10 +113,10 @@ ENV HOME=/home/node \
     DISABLE_AUTOUPDATER=1 \
     LANG=C.UTF-8
 
-# /etc/profile resets PATH for login shells.
+# Debian's /etc/profile resets PATH, which drops the directories agents prepend for their own tools.
 RUN ln -s ../server/t3 /opt/t3-code/bin/t3 \
     && ln -s ../npm/node_modules/@anthropic-ai/claude-code-linux-arm64/claude /opt/t3-code/bin/claude \
-    && printf 'export PATH="%s"\n' "$PATH" > /etc/profile.d/t3-code.sh
+    && sed -i '/^if \[ "$(id -u)" -eq 0 \]; then$/,/^export PATH$/c case ":$PATH:" in *:/opt/t3-code/bin:*) ;; *) export PATH="'"$PATH"'" ;; esac' /etc/profile
 
 USER 1000:1000
 WORKDIR /home/node

@@ -18,7 +18,7 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
   --entrypoint /bin/bash "$image" -euo pipefail -c '
   fail() { echo "$*" >&2; exit 1; }
   # BuildKit warns instead of failing when it cannot rewrite layer timestamps.
-  newer=$(find /opt/t3-code /etc/mise /etc/gitconfig /etc/profile.d/t3-code.sh -newermt "@$EPOCH" | head -n 5)
+  newer=$(find /opt/t3-code /etc/mise /etc/gitconfig /etc/profile -newermt "@$EPOCH" | head -n 5)
   [[ -z $newer ]] || fail "files newer than SOURCE_DATE_EPOCH $EPOCH, so layer digests change with every build: $newer"
   for tool in t3 mise gh claude codex; do
     path=$(command -v "$tool")
@@ -49,6 +49,12 @@ epoch=$(sed -n 's/^ARG SOURCE_DATE_EPOCH=//p' "$dir/Dockerfile")
   done
   login_path=$(bash -lc "printf %s \"\$PATH\"")
   [[ $login_path == "$PATH" ]] || fail "login shell PATH is $login_path, not $PATH"
+  login_path=$(PATH="/tmp/agent-tools:$PATH" bash -lc "printf %s \"\$PATH\"")
+  [[ $login_path == "/tmp/agent-tools:$PATH" ]] || fail "login shell drops prepended PATH entries: $login_path"
+  login_path=$(env -i /bin/bash -lc "printf %s \"\$PATH\"")
+  [[ $login_path == "$PATH" ]] || fail "login shell PATH without an inherited one is $login_path, not $PATH"
+  login_path=$(PATH=/usr/local/bin /bin/bash -lc "printf %s \"\$PATH\"")
+  [[ $login_path == "$PATH" ]] || fail "login shell PATH with a partial one is $login_path, not $PATH"
   [[ -r ${KUBECONFIG##*:} ]] || fail "default kubeconfig ${KUBECONFIG##*:} is missing"
 
   ldcache=$(/sbin/ldconfig -p)

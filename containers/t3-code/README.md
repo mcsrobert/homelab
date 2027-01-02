@@ -6,8 +6,10 @@ persistent home volume, so startup needs no tool downloads.
 
 ## Server tools
 
-All server tools live in `/opt/t3-code/bin`, first in `PATH` even in login
-shells. The entrypoint starts the server by its absolute path.
+All server tools live in `/opt/t3-code/bin`, first in the image's `PATH`. Login
+shells keep the `PATH` they inherit, so directories an agent CLI prepends, such
+as the one with Codex's `rg`, stay in front. The entrypoint starts the server by
+its absolute path.
 
 | Tool | Source | Verification |
 | --- | --- | --- |
