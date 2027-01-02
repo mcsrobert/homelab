@@ -141,8 +141,10 @@ Then restore production:
 5. Release `immich-cnpg`. Match the original media to the replay point and
    verify replication.
 6. Once WAL lands in the new archive, take a
-   [base backup](cnpg.md#returning-to-production). Resume the `ScheduledBackup`
-   and start Immich only after it completes.
+   [base backup](cnpg.md#returning-to-production). Only after it completes,
+   resume the `ScheduledBackup` and release `node-feature-discovery`,
+   `dragonfly-operator`, `immich-dragonfly`, `generic-device-plugin` and
+   `immich`.
 
 ## 6. Restore the remaining apps
 
