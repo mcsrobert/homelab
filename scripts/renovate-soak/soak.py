@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import re
 import subprocess
 import sys
 from zoneinfo import ZoneInfo
@@ -19,6 +20,7 @@ TIME_ZONE = ZoneInfo("Europe/Amsterdam")
 OWN_IMAGE_PREFIX = "renovate/own-image/"
 RECORDED = "Soaking since "
 MAIN = "refs/remotes/origin/main"
+VERSION = re.compile(r"(?<![\w.])v?\d+(\.\d+)+([-+][\w.+-]+)?(@sha256:[0-9a-f]{64})?")
 
 PULL_REQUESTS = """
 query($owner: String!, $name: String!) {
@@ -77,12 +79,12 @@ def format_time(moment):
 def changes(diff):
     """Return the changed lines in a diff, without the ones that do not affect the update."""
     result = []
-    file, blob, in_header = None, None, True
+    file, blob, in_header, removed = None, None, True, []
     for line in diff.split("\n"):
         if line.startswith("diff --git "):
             file, in_header = line, True
         elif line.startswith("@@ "):
-            in_header = False
+            in_header, removed = False, []
         elif in_header:
             if line.startswith(("old mode ", "new mode ", "new file ", "deleted file ")):
                 result.append((file, line))
@@ -93,6 +95,14 @@ def changes(diff):
         # A k3s update touches this comment in every new manifest on main.
         # A backslash marks a missing newline at the end of a file.
         elif line[:1] in ("+", "-", "\\") and not line[1:].startswith("# yaml-language-server:"):
+            if line[0] == "-":
+                removed.append(len(result))
+            elif line[0] == "+" and removed:
+                # Ignore the version this line replaces. A smaller update on main changes it.
+                index = removed.pop(0)
+                old = VERSION.sub("", result[index][1])
+                if old[1:] == VERSION.sub("", line[1:]):
+                    result[index] = (file, old)
             result.append((file, line))
     return result
 
