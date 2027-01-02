@@ -62,7 +62,8 @@ outside a project. `/etc/mise/config.toml` also sets two shim defaults:
 `~/.local/share/mise/installs`. A different pin in a worktree installs into the
 home and applies only there. On startup, [`entrypoint.sh`](./entrypoint.sh)
 prunes any home copy whose version matches an image-baked install so it cannot
-shadow the baked tool.
+shadow the baked tool. It also clears `~/.t3/caches/npm`, where T3 Code's version
+lookups pile up old npm metadata.
 
 Python, Ansible, SOPS and other tools outside the baseline are installed by
 `mise install` in the checkout.
