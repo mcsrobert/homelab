@@ -8,6 +8,7 @@ metadata:
 spec:
   dependsOn:
     - name: external-secrets
+    - name: generic-device-plugin
     - name: prometheus-operator-crds
   path: /kubernetes/apps/network/tailscale/app
   sourceRef:
