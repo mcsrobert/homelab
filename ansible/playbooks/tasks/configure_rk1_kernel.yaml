@@ -1,0 +1,113 @@
+---
+- name: Configure the RK1 kernel
+  vars:
+    rk1_kernels:
+      current: current-rockchip64
+      vendor: vendor-rk35xx
+    rk1_wanted_kernel: "{{ rk1_kernels[rk1_kernel] }}"
+    rk1_running_kernel: "{{ rk1_uname.stdout | regex_replace('^[^-]+-', '') }}"
+  block:
+
+    - name: Read the running kernel
+      ansible.builtin.command: uname -r
+      register: rk1_uname
+      changed_when: false
+      check_mode: false
+
+    # Whoever repaired a node that did not boot may have put the old kernel back.
+    - name: Fail if the node did not boot the configured kernel
+      when: rk1_kernel_rebooted | default(false)
+      ansible.builtin.assert:
+        that: rk1_running_kernel == rk1_wanted_kernel
+        fail_msg: >-
+          {{ inventory_hostname }} runs {{ rk1_uname.stdout }} after the reboot instead of a
+          {{ rk1_wanted_kernel }} kernel. Set rk1_kernel back before the next upgrade, or that
+          upgrade switches it again.
+
+    - name: Read the boot script
+      ansible.builtin.slurp:
+        src: /boot/boot.scr
+      register: rk1_kernel_boot_scr
+
+    - name: Check that the boot script lets armbianEnv.txt choose the serial console
+      when: rk1_kernel != 'vendor'
+      ansible.builtin.assert:
+        that: "'console=${serialcon}' in rk1_kernel_boot_scr.content | b64decode(encoding='latin-1')"
+        fail_msg: >-
+          /boot/boot.scr has a fixed serial console, so {{ inventory_hostname }} would have none with
+          this kernel. Reimage it with a newer image first.
+
+    # The packages change /boot while they install, even when the installation then fails.
+    - name: Switch the kernel that boots next
+      block:
+
+        - name: Install the RK1 kernel
+          ansible.builtin.apt:
+            name:
+              - linux-image-{{ rk1_wanted_kernel }}
+              - linux-dtb-{{ rk1_wanted_kernel }}
+            state: present
+            lock_timeout: 60
+
+        - name: Boot the RK1 kernel next
+          ansible.builtin.script: rk1-boot-kernel.sh {{ rk1_wanted_kernel }}
+          register: rk1_boot_wanted
+          changed_when: rk1_boot_wanted.stdout | default('') | length > 0
+
+      rescue:
+
+        - name: Boot the running kernel next
+          ansible.builtin.script: rk1-boot-kernel.sh {{ rk1_running_kernel }}
+          register: rk1_boot_running
+          changed_when: rk1_boot_running.stdout | default('') | length > 0
+          failed_when: false
+
+        - name: Remove the kernel that could not be installed
+          when:
+            - rk1_boot_running.rc | default(1) == 0
+            - rk1_running_kernel != rk1_wanted_kernel
+          ansible.builtin.apt:
+            name:
+              - linux-image-{{ rk1_wanted_kernel }}
+              - linux-dtb-{{ rk1_wanted_kernel }}
+            state: absent
+            purge: true
+            lock_timeout: 60
+
+        # Over SSH, script returns the errors of the script in stdout.
+        - name: Stop before the reboot
+          ansible.builtin.fail:
+            msg: >-
+              Could not switch {{ inventory_hostname }} to a {{ rk1_wanted_kernel }} kernel:
+              {{ ([ansible_failed_result.msg | default('')] + (ansible_failed_result.stdout_lines | default([]))[-2:])
+                 | map('trim') | join(' ') }}.
+              {{ 'It still boots a ' ~ rk1_running_kernel ~ ' kernel.'
+                 if rk1_boot_running is skipped or rk1_boot_running.rc | default(1) == 0 else
+                 'DO NOT REBOOT IT: /boot could not be pointed back at the running kernel either. '
+                 ~ rk1_boot_running.stdout | default('') | trim }}
+
+    # The kernel may already have been installed before the last boot, so its package alone does
+    # not show that a reboot is due.
+    - name: Request a reboot if the node runs another kernel
+      ansible.builtin.file:
+        path: /run/rk1-kernel-reboot-required
+        state: "{{ 'absent' if rk1_running_kernel == rk1_wanted_kernel else 'touch' }}"
+        access_time: preserve
+        modification_time: preserve
+        mode: "0644"
+
+    - name: Remove the other kernels once the node runs this one
+      when: rk1_running_kernel == rk1_wanted_kernel
+      ansible.builtin.apt:
+        name: >-
+          {{ ['linux-image-', 'linux-dtb-', 'linux-headers-']
+             | product(rk1_kernels.values() | difference([rk1_wanted_kernel])) | map('join') | list }}
+        state: absent
+        purge: true
+        lock_timeout: 60
+
+    - name: Check that the node still boots this kernel
+      when: rk1_running_kernel == rk1_wanted_kernel
+      ansible.builtin.script: rk1-boot-kernel.sh {{ rk1_wanted_kernel }}
+      register: rk1_boot_wanted
+      changed_when: rk1_boot_wanted.stdout | default('') | length > 0

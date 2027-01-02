@@ -22,6 +22,7 @@ turingpi_rk1:
   hosts:
     turingpi-rk1-1:
     turingpi-rk1-2:
+      rk1_kernel: current
     turingpi-rk1-3:
 
 raspberry_pi:

@@ -80,6 +80,35 @@ the node manually. Follow [Flash an RK1](#flash-an-rk1), then run
 Once `site.yaml` has rejoined the node, finish the Longhorn and workload
 readiness checks by hand. A rerun would remove the node again.
 
+## Choose an RK1's kernel
+
+`rk1_kernel` in the [inventory](./inventory/hosts.yaml) selects Rockchip's
+kernel (`vendor`, the default) or Armbian's mainline kernel (`current`). Change
+it, then run `mise run ansible:upgrade-os -- --limit <node>`. That drains the
+node, reboots it into the other kernel and then removes the old one. The image
+always contains `vendor`, so do the same after reimaging a node that uses
+`current`.
+
+Only `vendor` has the drivers for Jellyfin's hardware transcoding and Immich's
+RKNN. Keep at least one node on it.
+
+If the playbook is interrupted while it installs packages, do not reboot the
+node. Run `sudo dpkg --configure -a` on it, then run the playbook again.
+
+If the node does not boot after a switch, the old kernel is still on its eMMC.
+An upgrade within `vendor` or `current` replaces the old kernel, so a node that
+does not boot after that needs a reimage. To go back after a switch:
+
+1. On the BMC, [mount the eMMC](https://docs.turingpi.com/docs/tpi-accessing-nodes-filesystems)
+   with `tpi advanced msd --node <slot>` and `mount /dev/sda1 /mnt`.
+2. In `/mnt/boot`, point the `Image`, `dtb` and `uInitrd` links back at the old
+   kernel's files.
+3. In `/mnt/boot/armbianEnv.txt`, delete the `serialcon` line for `vendor` or
+   set `serialcon=ttyS0` for `current`.
+4. Unmount it and power-cycle the node.
+5. Change `rk1_kernel` back and run the playbook again. It uncordons the node and
+   removes the kernel that did not boot.
+
 ## Reimage the Raspberry Pi
 
 Use `mise run ansible:reimage-rpi` to drain, shut down and remove `raspberrypi`,

@@ -7,6 +7,9 @@ turingpi_bmc_sha256: cf45176b3a17a2ebd72979e16ec18fd5049bdb3d0c37639967157f740f9
 rk1_bmc_node: "{{ inventory_hostname | regex_replace('^turingpi-rk1-', '') }}"
 rk1_peer_server: "{{ groups['server'] | reject('equalto', inventory_hostname) | first }}"
 
+# "vendor" is the Rockchip BSP kernel, "current" is Armbian's mainline kernel.
+rk1_kernel: vendor
+
 rk1_fan_idle_pwm: 0
 rk1_fan_trips:
   - temp: 50
