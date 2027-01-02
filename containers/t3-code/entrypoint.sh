@@ -34,5 +34,9 @@ if [ -d "$home_installs" ]; then
   done
 fi
 
+# T3 Code's npm version lookups store a full copy of the package metadata after
+# every release and never remove old ones. The next lookup recreates the cache.
+rm -rf "$HOME/.t3/caches/npm" || echo "Could not clear $HOME/.t3/caches/npm" >&2
+
 # Suppress stdout because t3 serve prints the admin pairing token there.
 exec /opt/t3-code/bin/t3 serve "$HOME/workspace" > /dev/null

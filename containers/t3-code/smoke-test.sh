@@ -139,6 +139,10 @@ uv_version=$(sed -n 's/^uv = "\(.*\)"$/\1/p' "$dir/../../mise.toml")
            "$HOME/.local/share/mise/installs/yq/$YQ_BASELINE"
   ln -snf "./$JQ_BASELINE" "$HOME/.local/share/mise/installs/jq/latest"
   ln -snf "./$YQ_BASELINE" "$HOME/.local/share/mise/installs/yq/latest"
+  # T3 Code may recreate the npm cache, so check for the seeded file only.
+  npm_cache=$HOME/.t3/caches/npm/%40openai%2Fcodex/_cacache/content-v2
+  mkdir -p "$npm_cache"
+  touch "$npm_cache/stale" "$HOME/.t3/caches/keep"
   /opt/t3-code/entrypoint.sh &
   pid=$!
   trap "kill $pid 2> /dev/null || true" EXIT
@@ -156,6 +160,8 @@ uv_version=$(sed -n 's/^uv = "\(.*\)"$/\1/p' "$dir/../../mise.toml")
   [[ -d "$HOME/.local/share/mise/installs/jq/$alternate" ]] || fail "entrypoint removed non-baked jq $alternate"
   [[ ! -e "$HOME/.local/share/mise/installs/yq" ]] || fail "entrypoint did not remove empty yq tool directory"
   [[ $(mise where jq) == "/opt/t3-code/mise/installs/jq/$JQ_BASELINE" ]] || fail "jq does not resolve to baked install after pruning"
+  [[ ! -e "$npm_cache/stale" ]] || fail "entrypoint did not clear the npm metadata cache"
+  [[ -e "$HOME/.t3/caches/keep" ]] || fail "entrypoint removed other T3 Code caches"
   echo "entrypoint pruned shadowed jq $JQ_BASELINE and yq $YQ_BASELINE, kept jq $alternate"
 '
 
