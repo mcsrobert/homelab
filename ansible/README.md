@@ -82,10 +82,14 @@ sudo rm /var/lib/ups-guard/hold
 sudo systemctl start --no-block k3s
 ```
 
-Then check that the nodes become `Ready`. Run `sudo systemctl start ups-guard`
-once mains is back, which also uncordons the Pi. Only uncordon it by hand if it
-has the annotation `ups-guard.home.arpa/cordoned`, and remove that as well. If
-you only remove the file, `ups-guard` starts k3s, but reboots the node again
+Then check that the nodes become `Ready`. Once mains is back, check the status
+with `upsc ups@<NAS IP> ups.status`. Run `sudo systemctl start ups-guard` only if
+it contains `OL`, which also uncordons the Pi. While it still says `OB LB`,
+`ups-guard` would reboot the node within 30 seconds.
+
+Only uncordon the Pi by hand if it has the annotation
+`ups-guard.home.arpa/cordoned`, and remove that as well. If you only remove
+`/var/lib/ups-guard/hold`, `ups-guard` starts k3s, but reboots the node again
 after another 30 minutes on battery.
 
 ## Flash an RK1
