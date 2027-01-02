@@ -68,6 +68,8 @@ spec:
               GIT_CONFIG_VALUE_0: Maurice Robert
               GIT_CONFIG_KEY_1: user.email
               GIT_CONFIG_VALUE_1: 42997116+mcsrobert@users.noreply.github.com
+              # uv can only hardlink packages into worktree venvs from the same filesystem.
+              UV_CACHE_DIR: /home/node/.local/share/uv-cache
             probes:
               startup:
                 enabled: true
