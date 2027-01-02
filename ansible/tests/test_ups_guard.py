@@ -332,7 +332,10 @@ class ParseReadingTest(unittest.TestCase):
     def test_missing_or_bad_charge_is_unknown(self):
         self.assertIsNone(ups_guard.parse_reading(upsc_output("OB", None)).charge)
         self.assertIsNone(ups_guard.parse_reading(upsc_output("OB", "n/a")).charge)
-        self.assertEqual(ups_guard.parse_reading(upsc_output("OB", "19.5")).charge, 19.5)
+        for charge in ("-1", "101", "nan", "-inf"):
+            self.assertIsNone(ups_guard.parse_reading(upsc_output("OB", charge)).charge, charge)
+        for charge in (0, 19.5, 100):
+            self.assertEqual(ups_guard.parse_reading(upsc_output("OB", charge)).charge, charge)
 
 
 class ShutdownTest(UpsGuardTestCase):

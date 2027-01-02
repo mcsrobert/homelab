@@ -54,6 +54,8 @@ def parse_reading(output: str) -> Reading | None:
         charge = float(values["battery.charge"])
     except (KeyError, ValueError):
         charge = None
+    if charge is not None and not 0 <= charge <= 100:
+        charge = None
     return Reading(mains="OL" in flags, flags=flags, charge=charge)
 
 
