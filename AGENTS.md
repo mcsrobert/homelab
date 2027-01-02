@@ -175,8 +175,28 @@ structure. Good references:
   and Git history keeps every encrypted value, so a new age key means new
   values for every credential, not re-encryption. See
   `kubernetes/bootstrap/README.md`.
-- You cannot write to OpenBao. When a change needs a new secret, list the
-  OpenBao path and keys under "Manual steps" in the PR.
+- When an app needs a new random value that no person or service outside the
+  cluster uses, let External Secrets generate it with a `Password` generator in
+  `password.yaml`:
+  - If the value can change in a rebuild, such as a session secret or cache
+    password, generate it straight into a Secret with an `ExternalSecret` that
+    sets `refreshPolicy: CreatedOnce`. See `default/homepage/app/`.
+  - If stored data depends on it, such as an encryption key or database
+    password, keep it in OpenBao. Add a `PushSecret` in `push-secret.yaml`, with
+    `apiVersion: external-secrets.io/v1alpha1` (CI skips unknown versions):
+    - `secretStoreRefs` names the `ClusterSecretStore` `openbao`, and
+      `selector.generatorRef` the generator.
+    - Each `data[].match` maps a generator key (`password`, unless the generator
+      sets `secretKeys`) as `secretKey` to `remoteRef.remoteKey`
+      `generated/<app>` and a `remoteRef.property`. Without the property the
+      push fails.
+    - Always set `updatePolicy: IfNotExists` and `refreshInterval: "0"`. The
+      defaults replace the value every hour.
+    - Read it back with a normal `ExternalSecret`.
+  - Leave values that already exist where they are, unless asked to move them.
+- You cannot write to OpenBao yourself. When a change needs a secret that
+  cannot be generated, list the OpenBao path and keys under "Manual steps" in
+  the PR.
 
 ### Exposing and integrating apps
 
