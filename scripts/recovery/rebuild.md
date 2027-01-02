@@ -144,8 +144,7 @@ Then restore production:
    [base backup](cnpg.md#returning-to-production). Only after it completes,
    resume the `ScheduledBackup` and release `node-feature-discovery`,
    `dragonfly-operator`, `immich-dragonfly`, `generic-device-plugin` and
-   `immich`. Immich's machine learning needs the device plugin for the NPU,
-   which is not a declared dependency.
+   `immich`.
 
 ## 6. Restore the remaining apps
 
