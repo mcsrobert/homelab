@@ -38,6 +38,8 @@ jobs:
               - 'kubernetes/apps/*/garage/ks.yaml'
               - 'kubernetes/apps/*/*/cnpg/**'
               - 'kubernetes/apps/*/longhorn/app/helm-release.yaml'
+              - 'kubernetes/apps/*/longhorn/jobs/**'
+              - 'kubernetes/apps/*/openbao/backup/**'
               - 'kubernetes/meta/settings/cluster-settings.yaml'
 
   tests:

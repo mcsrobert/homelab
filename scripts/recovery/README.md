@@ -10,6 +10,7 @@ When a path changes, change this page first, then its guide and tasks.
 | --- | --- | --- | --- | --- |
 | One app's data is damaged or deleted | [One app](#one-app) | Longhorn snapshot or backup | 15 minutes to a day | No |
 | Immich's database is damaged | [Immich's database](#immichs-database) | Garage | Changes after the moment you pick | Partly |
+| OpenBao's data is damaged | [OpenBao](app.md#openbao) | Garage or Longhorn | Up to a day | No |
 | Files on a NAS share are deleted | [NAS files](#nas-files) | Hetzner | Up to a day | Yes |
 | The NAS is lost, the cluster still runs | [NAS](#nas) | Hetzner | Files from the last day | No |
 | The cluster is lost, the NAS survives | [Cluster](#cluster) | Git, the NAS and the offline kit | Up to a day | No |
@@ -24,6 +25,7 @@ A failed node needs none of these. See the failure table in the
 | --- | --- | --- | --- |
 | App volumes | Live volume, snapshots for about 6 hours | Longhorn backups for 14 days | `cluster` task |
 | Immich's database | Live database | Base backups and WAL in Garage for 30 days | `cluster` task |
+| OpenBao | Live Raft store, Longhorn snapshots for about 6 hours | Daily Raft snapshots in Garage (30 kept) and Longhorn backups for 14 days | `cluster` task |
 | Immich's photos | - | Live files | `cluster` task |
 | Media | - | Live files | `media` task |
 | Personal files, `homes` and `administration` | - | Live files | `personal` task |
@@ -33,15 +35,20 @@ Cluster configuration is in Git. `immich-model-cache`, Maddy, T3 Code,
 VictoriaLogs and VictoriaMetrics have no backups.
 
 **Garage has two halves.** Its index is the Longhorn volume `garage-meta` and
-its blocks are the NAS share `garage`. Immich's database backups are only
-readable with both, from the same moment. That is why paths that lose the NAS
-or the cluster first try the copy in a scratch Garage.
+its blocks are the NAS share `garage`. Backups in Garage (Immich's database and
+OpenBao Raft snapshots) are only readable with both, from the same moment. That
+is why paths that lose the NAS or the cluster first try the copy in a scratch
+Garage.
 
 ## Rules for every path
 
-- Use the nearest good copy: snapshot, then NAS, then Hetzner.
+- Use the nearest good copy: snapshot, then NAS, then Hetzner. Only for OpenBao
+  in a running cluster, prefer a Raft snapshot, because Longhorn copies are
+  crash-consistent.
 - Keep the damaged data until the restored data is checked.
 - Restore a database to scratch first. Only a restore proves a backup works.
+  OpenBao is restored in place after a safety backup, because a scratch copy
+  would need its seal key.
 - Take `longhorn`, `garage` and `immich` from one Hyper Backup version, and
   lock that version.
 - Never let two clusters write to the same disks, NAS or archive.
@@ -121,9 +128,11 @@ before its data is back, so all apps are held back and released in stages.
 2. Protect the copies on the NAS.
 3. Rebuild the nodes with Ansible and bootstrap Flux with every app on hold,
    using `recovery:hold`.
-4. Release storage, then restore OpenBao so the other apps get their secrets.
-5. Prove the Garage copy with a scratch restore, as in [NAS](#nas). Then
-   restore Garage and Immich's database.
+4. Restore OpenBao from Longhorn or, if that fails, from a Raft snapshot
+   in scratch Garage. Verify the restored store before releasing External
+   Secrets. Keep backup jobs on hold.
+5. Always restore and check a scratch Immich database, even when reusing
+   scratch Garage. Then restore Garage and Immich's database.
 6. Restore each remaining volume before releasing its app.
 
 Done when no holds are left and fresh backups have completed.

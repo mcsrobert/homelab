@@ -17,6 +17,11 @@ Longhorn volume.
 - **Immich's database:** the [base backup](../../kubernetes/apps/default/immich/cnpg/scheduled-backup.yaml)
   starts at 00:00 UTC, before Longhorn backs up Garage's index. A restored index
   only finds backups and WAL from before its snapshot.
+- **OpenBao:** the
+  [backup CronJob](../../kubernetes/apps/security/openbao/backup/cron-job.yaml)
+  runs at 00:05 UTC with ten minutes for a delayed start and ten to finish.
+  Confirm the object is readable from the restored Garage index before
+  relying on it. The schedule alone cannot prove inclusion.
 - **Hyper Backup damaged or deleted:** older copies are in the Storage Box
   snapshots, under `.zfs/snapshot/` in the main account. Copy the task folders
   out. [Rolling the box back](https://docs.hetzner.com/storage/storage-box/snapshots/)
@@ -34,7 +39,9 @@ its location private:
   [previous ones](../../kubernetes/bootstrap/README.md).
 - The OpenBao static seal key for each backup you may restore. The recovery key
   cannot replace it.
-- The OpenBao recovery key, for admin access when the normal login fails
+- The OpenBao `breakglass` userpass credentials (valid for each snapshot you
+  may restore) and the recovery key, for admin access when Authelia is
+  unavailable (OpenBao 2.7 `generate-root` requires authentication)
 
 After a credential or key change, update the kit and check it away from home:
 

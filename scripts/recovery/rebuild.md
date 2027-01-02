@@ -101,30 +101,63 @@ so confirm that everything released is healthy before the next stage.
    `longhorn-jobs` on hold until the end, so nothing is written to the old
    backups. Confirm that the backup target is available, the expected backup IDs
    exist and cert-manager is ready.
-3. [Find the OpenBao backup by its claim, restore it and create the PV and
-   claim](app.md#volumes-with-a-generated-name). The claim must be Bound before
-   releasing OpenBao, or it starts with an empty volume.
-4. Make the changes in Git from [step 4 of the OpenBao section](app.md#openbao).
-   Then release OpenBao, and verify that it unseals and has the existing data.
-   Never initialize a new store over the restored one.
-5. Release `external-secrets`, `external-secrets-stores` and
-   `cert-manager-issuers`. Verify the store and ExternalSecret status without
-   printing values.
+3. Keep External Secrets and `openbao-backup` held. Remove the `initialize`
+   block from OpenBao's HelmRelease in Git. Choose one path below.
+4. After verification, compare the store's policies and roles with the
+   `initialize` block you removed, and add or update those that differ.
+   [Reconcile the credentials](app.md#reconcile-openbaos-credentials). Release
+   `external-secrets`, `external-secrets-stores` and `cert-manager-issuers`.
+   Check the store and ExternalSecret status without printing values. Leave
+   backup jobs held until section 6.
 
-Restore OpenBao's and every later production volume in the Longhorn UI, as in
-[step 4 of restoring one app](app.md#4-restore-the-volume). That includes the
-label for the nightly backup. Until Traefik and the login are released, open the
-UI with the port-forward from [step 2](app.md#2-stop-the-app) there.
+Restore every production volume, here and in later sections, in the
+[Longhorn UI](app.md#4-restore-the-volume), including the label for the nightly
+backup. Until Traefik and the login are released, open the UI with the
+[port-forward](app.md#2-stop-the-app).
+
+### From Longhorn
+
+[Restore the volume and bind its claim](app.md#volumes-with-a-generated-name).
+
+Configure the matching [seal key](app.md#openbao-seal-key) in Git. Only release
+OpenBao once `data-openbao-0` is Bound to the restored volume. Confirm it
+unseals and the expected metadata exists. Return to step 4 above.
+
+If it does not unseal or its data is damaged, try an older Longhorn backup or
+switch to the Raft snapshot. For either, first
+[stop OpenBao](app.md#2-stop-the-app), scaling its StatefulSet, and wait until
+the volume is detached. Then delete the claim `data-openbao-0`. The PV has a
+Retain policy, so the failed restore is kept. Restore an older backup under
+another volume and PV name.
+
+### From Garage on a clean volume
+
+Use this path when no usable Longhorn copy of OpenBao exists. If you tried one,
+stop OpenBao and delete its claim first, as described above.
+
+1. With OpenBao held, [restore the index](longhorn.md#from-longhorns-store)
+   and start [scratch Garage](garage.md). Stop at pod readiness. Leave Garage
+   running for section 5.
+2. [Fetch the Raft snapshot](app.md#fetch-a-raft-snapshot) from scratch Garage.
+   Configure its [seal key](app.md#openbao-seal-key) in Git.
+3. Confirm no existing claim or data will be reused. Release only `openbao`
+   with `initialize` removed. As soon as the pod is running, follow
+   [clean volume initialization](app.md#initialize-a-clean-volume) and
+   [restore and verify](app.md#apply-and-verify-a-raft-snapshot). Do not
+   wait for readiness before initialization.
+4. Return to step 4 of [section 4](#4-release-storage-and-restore-openbao).
+   Skip the live-store stop and resume steps.
 
 ## 5. Restore Garage and Immich's database
 
 First prove the copies with a scratch restore:
 
 1. Release `cloudnative-pg` and `plugin-barman-cloud`.
-2. Create `drill-meta` from the output of
-   `mise run recovery:longhorn default BACKUP_ID`.
-3. Start a [scratch Garage](garage.md) and restore the
-   [scratch database](cnpg.md). Garage is only validated once that passes.
+2. Reuse scratch Garage from section 4 if it is still running. Otherwise
+   [restore the index](longhorn.md#from-longhorns-store) and start
+   [scratch Garage](garage.md) with a fresh copy of the matching blocks.
+3. Always [restore and verify the scratch database](cnpg.md#scratch-restore).
+   Record the verified `backupID` and replay point. Stop if any check fails.
 4. [Clean up](drill.md) the scratch database, Garage and volume.
 
 Then restore production:
@@ -151,8 +184,11 @@ Then restore production:
    its claim and create the PV and claim](app.md#volumes-with-a-generated-name).
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
-3. Check login, media access, integrations and monitoring.
-4. Put OpenBao's `initialize` block back and release `longhorn-jobs`. On a new
-   NAS, enable the Hyper Backup schedules.
+3. Check login, media access, integrations and monitoring. Check that
+   `recovery:inventory` shows the nightly job for every restored volume.
+4. Once production Garage and External Secrets work, put OpenBao's
+   `initialize` block back and release `openbao-backup` and `longhorn-jobs`.
+   Confirm a fresh Raft snapshot in Garage. On a new NAS, enable the Hyper
+   Backup schedules.
 5. Remove the temporary patches in a final PR once every remaining workload is
    safe to start. Confirm fresh backups. Record gaps and elapsed time.

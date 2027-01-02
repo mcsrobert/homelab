@@ -9,8 +9,8 @@ Hyper Backup version staged on the NAS. In a [rebuild](rebuild.md), use
 `default`.
 
 The tasks need a cluster with Longhorn and no `recovery` namespace. The later
-Garage and database steps also need External Secrets with OpenBao, CloudNativePG
-and its Barman plugin.
+database step also needs External Secrets with OpenBao, CloudNativePG and its
+Barman plugin.
 
 ## From Longhorn's store
 

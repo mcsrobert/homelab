@@ -7,6 +7,14 @@ next to production and does not change it. Next due in December 2027.
    [restore `garage-meta`](longhorn.md#from-a-hyper-backup-version).
 2. **Garage.** Start a [scratch Garage](garage.md) on that volume and the staged
    blocks.
+   - **Yearly drill only.** Check the upload Job's `Backup complete` log
+     for the day of the index snapshot. Confirm the upload finished before
+     that snapshot. [Check the exact object](app.md#fetch-a-raft-snapshot)
+     from scratch Garage. Record its name and remove the local copy. Stop
+     the drill if the evidence is missing or the object is unreadable.
+     Never apply it to production.
+   - **NAS or Immich recovery.** Record any known Raft backup gap and go
+     straight to the database check. No OpenBao object or log is required.
 3. **Database.** Restore a [scratch database](cnpg.md#scratch-restore) from it.
    Run the checks and look up sample photos in the staged `immich` share.
 4. **Clean up**, in this order:

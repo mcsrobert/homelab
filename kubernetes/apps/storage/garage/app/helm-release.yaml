@@ -264,6 +264,12 @@ spec:
                   podSelector:
                     matchLabels:
                       cnpg.io/cluster: drill-db
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: security
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: openbao-raft-backup
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/instance: garage

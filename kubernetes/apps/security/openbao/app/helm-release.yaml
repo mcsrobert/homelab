@@ -176,6 +176,30 @@ spec:
               }
             }
 
+            request "write-raft-backup-policy" {
+              operation = "update"
+              path      = "sys/policies/acl/openbao-raft-backup"
+              data = {
+                policy = <<EOT
+                  path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+                EOT
+              }
+            }
+
+            request "map-raft-backup-role" {
+              operation = "update"
+              path      = "auth/kubernetes/role/openbao-raft-backup"
+              data = {
+                bound_service_account_names      = ["openbao-raft-backup"]
+                bound_service_account_namespaces = ["security"]
+                audience                         = "openbao"
+                token_ttl                        = "5m"
+                token_max_ttl                    = "5m"
+                token_policies                   = ["openbao-raft-backup"]
+                token_no_default_policy          = true
+              }
+            }
+
             request "write-admin-policy" {
               operation = "update"
               path      = "sys/policies/acl/admin"
