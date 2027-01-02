@@ -7,12 +7,16 @@ cannot undo writes to a volume.
 
 ## 1. Get access and fence the old cluster
 
-1. From a clean workstation without the NAS, phone or Vaultwarden, get into
+1. Blocky is down without the cluster. If the FRITZ!Box hands out its address as
+   the DNS server, set the DHCP and IPv6 DNS servers to the FRITZ!Box itself and
+   reconnect the workstation. Otherwise it and the new nodes cannot resolve
+   names.
+2. From a clean workstation without the NAS, phone or Vaultwarden, get into
    Git and Hetzner with the [offline kit](inventory.md#offline-access). Keep
    keys out of Git, logs and reports.
-2. Match the age identities, OpenBao seal key and recovery material to the
+3. Match the age identities, OpenBao seal key and recovery material to the
    backups you will restore.
-3. Make sure the old cluster cannot start again. Never run two writers against
+4. Make sure the old cluster cannot start again. Never run two writers against
    the same disks, NAS or archive.
 
 ## 2. Prepare the data
@@ -151,7 +155,8 @@ Then restore production:
    its claim and create the PV and claim](app.md#volumes-with-a-generated-name).
 2. Keep the Zigbee stick and MQTT bridges disconnected while the old cluster can
    still run.
-3. Check login, media access, integrations and monitoring.
+3. Once Blocky answers, point the FRITZ!Box's DNS servers back to it. Then check
+   login, media access, integrations and monitoring.
 4. Put OpenBao's `initialize` block back and release `longhorn-jobs`. On a new
    NAS, enable the Hyper Backup schedules.
 5. Remove the temporary patches in a final PR once every remaining workload is
