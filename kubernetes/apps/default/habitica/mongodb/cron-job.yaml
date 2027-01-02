@@ -1,0 +1,155 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/cronjob-batch-v1.json
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: &name habitica-mongodb-backup
+spec:
+  # Runs after habitica-team-cron (:02) and before Longhorn backs up Garage's
+  # index at 00:37 UTC.
+  schedule: "7 0 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: *name
+            app.kubernetes.io/part-of: habitica
+            app.kubernetes.io/component: backup
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          # Keep backup jobs on the RK1 nodes alongside habitica-mongodb as a precaution.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values:
+                          - raspberrypi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: mongodump
+              image: docker.io/library/mongo:8.3.18-noble@sha256:ac2c450993fad94bef1f29ce542544177aa677d7d3aae2301060f08a533eb52f
+              command:
+                - mongodump
+              args:
+                - --config=/etc/mongodump/mongodump.yaml
+                - --oplog
+                - --gzip
+                - --archive=/backup/habitica-mongodb.archive.gz
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext: &securityContext
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: mongodump-config
+                  mountPath: /etc/mongodump
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: upload
+              image: docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command:
+                - /bin/sh
+                - /scripts/upload.sh
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: XDG_CONFIG_HOME
+                  value: /tmp
+                - name: XDG_CACHE_HOME
+                  value: /tmp
+                - name: RCLONE_CONFIG
+                  value: /dev/null
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: http://garage.storage.svc:3900
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_NO_CHECK_BUCKET
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: eu-west-1
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: &garageKey habitica-mongodb-garage-key
+                      key: ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: *garageKey
+                      key: SECRET_ACCESS_KEY
+                - name: BACKUP_BUCKET
+                  value: habitica-mongodb-backups
+                - name: BACKUP_ARCHIVE
+                  value: /backup/habitica-mongodb.archive.gz
+                - name: RETENTION_COUNT
+                  value: "30"
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext: *securityContext
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: mongodump-config
+              secret:
+                secretName: habitica-mongodb-backup-auth
+                defaultMode: 288 # 0440
+                items:
+                  - key: mongodump.yaml
+                    path: mongodump.yaml
+            - name: scripts
+              configMap:
+                name: habitica-mongodb-backup-scripts
+                defaultMode: 288 # 0440
+            - name: backup
+              emptyDir:
+                sizeLimit: 1Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

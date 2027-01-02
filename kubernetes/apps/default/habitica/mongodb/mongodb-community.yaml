@@ -49,6 +49,14 @@ spec:
         - name: readWrite
           db: habitica
       scramCredentialsSecretName: habitica-mongodb-scram
+    - name: backup
+      db: admin
+      passwordSecretRef:
+        name: habitica-mongodb-backup-auth
+      roles:
+        - name: backup
+          db: admin
+      scramCredentialsSecretName: habitica-mongodb-backup-scram
   additionalMongodConfig:
     setParameter:
       diagnosticDataCollectionEnabled: false

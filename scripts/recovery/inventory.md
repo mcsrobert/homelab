@@ -14,6 +14,11 @@ Longhorn volume.
 
 - **App volumes:** the [recurring jobs](../../kubernetes/apps/longhorn-system/longhorn/jobs/recurring-job.yaml)
   set the schedule and retention. Snapshots need the original volume.
+- **Habitica's database:** the
+  [backup CronJob](../../kubernetes/apps/default/habitica/mongodb/cron-job.yaml)
+  starts at 00:07 UTC. When using a restored index, check that the intended
+  archive is readable from `habitica-mongodb-backups` in scratch Garage.
+  The schedule alone cannot prove the upload made that snapshot.
 - **Immich's database:** the [base backup](../../kubernetes/apps/default/immich/cnpg/scheduled-backup.yaml)
   starts at 00:00 UTC, before Longhorn backs up Garage's index. A restored index
   only finds backups and WAL from before its snapshot.

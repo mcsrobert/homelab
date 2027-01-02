@@ -257,6 +257,12 @@ spec:
                   podSelector:
                     matchLabels:
                       cnpg.io/cluster: immich-cnpg
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: default
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: habitica-mongodb-backup
                 # Scratch restores, see scripts/recovery/cnpg.md.
                 - namespaceSelector:
                     matchLabels:
