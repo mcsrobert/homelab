@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Armbian runs this hook inside the image chroot and bind-mounts userpatches/overlay at /tmp/overlay.
 
+install -D -o root -g root -m 0644 /tmp/overlay/etc/default/armbian-ramlog /etc/default/armbian-ramlog
 install -D -o root -g root -m 0644 /tmp/overlay/etc/default/armbian-zram-config /etc/default/armbian-zram-config
 install -D -o root -g root -m 0644 /tmp/overlay/etc/ssh/sshd_config.d/00-hardening.conf /etc/ssh/sshd_config.d/00-hardening.conf
 install -D -o root -g root -m 0440 /tmp/overlay/etc/sudoers.d/armbian /etc/sudoers.d/armbian
