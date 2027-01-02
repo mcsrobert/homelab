@@ -102,14 +102,11 @@ spec:
                 - name: RCLONE_CONFIG_GARAGE_NO_CHECK_BUCKET
                   value: "true"
                 - name: RCLONE_CONFIG_GARAGE_REGION
-                  valueFrom:
-                    secretKeyRef:
-                      name: &garageKey habitica-mongodb-garage-key
-                      key: REGION
+                  value: eu-west-1
                 - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
                   valueFrom:
                     secretKeyRef:
-                      name: *garageKey
+                      name: &garageKey habitica-mongodb-garage-key
                       key: ACCESS_KEY_ID
                 - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
                   valueFrom:
