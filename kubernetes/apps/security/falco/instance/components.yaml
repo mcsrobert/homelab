@@ -19,8 +19,10 @@ spec:
         - name: falcosidekick
           image: docker.io/falcosecurity/falcosidekick:2.35.1@sha256:a9bb60d2c7742febd912315ca1155839abc0199bf322c58d3adbb8b0849fadb9
           env:
+            # Alertmanager replicas do not share alerts, so each one needs its own copy.
             - name: ALERTMANAGER_HOSTPORT
-              value: http://vmalertmanager-victoria-metrics.observability.svc:9093
+              value: "http://vmalertmanager-victoria-metrics-0.vmalertmanager-victoria-metrics.observability.svc:9093,\
+                http://vmalertmanager-victoria-metrics-1.vmalertmanager-victoria-metrics.observability.svc:9093"
             - name: ALERTMANAGER_ENDPOINT
               value: /api/v2/alerts
             - name: WEBUI_URL
