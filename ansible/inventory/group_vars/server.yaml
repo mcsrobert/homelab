@@ -29,7 +29,8 @@ server_config_yaml: |
   flannel-backend: wireguard-native
   flannel-ipv6-masq: true
 
-  embedded-registry: true
+  # Exhausts node memory if server: is unreachable when k3s starts (k3s-io/k3s#15029).
+  embedded-registry: false
   etcd-expose-metrics: true
 
   nonroot-devices: true
