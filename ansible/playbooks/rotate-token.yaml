@@ -24,6 +24,9 @@
           - token.split('::server:') | first == old_token.split('::server:') | first
         fail_msg: Run this playbook through `mise run ansible:rotate-token`.
 
+    - name: Check that k3s.yaml can merge into ~/.kube/config after the rotation
+      ansible.builtin.import_tasks: tasks/check_kubeconfig_merge.yaml
+
     # --new-token takes only the passphrase. The stored token includes the CA hash prefix.
     - name: Rotate the server token
       no_log: true
