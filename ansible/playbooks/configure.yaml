@@ -307,44 +307,25 @@
               ExecStartPre=/usr/local/libexec/wait-k3s-node-ip {{ ansible_host }} {{ node_ipv6 }} {{ k3s_node_ipv6_prefixlen }} 60
           notify: Reload systemd for k3s node-ip drop-in
 
-    - name: Check Raspberry Pi boot and swap configuration
+    # Ubuntu installs these by default. Upgrades should go through ansible:upgrade-os instead.
+    - name: Remove unattended upgrades from the Raspberry Pi
+      when: "'raspberry_pi' in group_names"
+      ansible.builtin.apt:
+        name: unattended-upgrades
+        state: absent
+        lock_timeout: 300
+
+    - name: Check for the Raspberry Pi boot cmdline
       when: "'raspberry_pi' in group_names"
       ansible.builtin.stat:
-        path: "{{ item }}"
+        path: /boot/firmware/cmdline.txt
         get_checksum: false
-      loop:
-        - /etc/rpi/swap.conf
-        - /boot/firmware/cmdline.txt
-      register: rpi_boot_files
-
-    - name: Disable rpi-swap on Raspberry Pi OS
-      when:
-        - "'raspberry_pi' in group_names"
-        - rpi_boot_files.results[0].stat.exists | default(false)
-      block:
-
-        - name: Ensure rpi-swap drop-in directory exists
-          ansible.builtin.file:
-            path: /etc/rpi/swap.conf.d
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
-
-        - name: Disable swap via rpi-swap drop-in
-          ansible.builtin.copy:
-            dest: /etc/rpi/swap.conf.d/99-disable-swap.conf
-            owner: root
-            group: root
-            mode: "0644"
-            content: |
-              [Main]
-              Mechanism=none
+      register: rpi_cmdline_file
 
     - name: Enable memory and cpuset cgroups in Raspberry Pi boot cmdline
       when:
         - "'raspberry_pi' in group_names"
-        - rpi_boot_files.results[1].stat.exists | default(false)
+        - rpi_cmdline_file.stat.exists
       ansible.builtin.replace:
         path: /boot/firmware/cmdline.txt
         regexp: ^([\w](?!.*\b{{ item }}\b).*)$
@@ -355,30 +336,22 @@
         - cgroup_enable=memory
       register: rpi_cmdline
 
-    - name: Check whether swap is active on the Raspberry Pi
-      when: "'raspberry_pi' in group_names"
-      ansible.builtin.command: swapon --noheadings
-      register: rpi_swap_active
-      changed_when: false
-      check_mode: false
-
     - name: Check whether k3s is installed on the Raspberry Pi
       when:
         - "'raspberry_pi' in group_names"
         - not ansible_check_mode
-        - rpi_swap_active.stdout | trim | length > 0 or rpi_cmdline is changed
+        - rpi_cmdline is changed
       ansible.builtin.stat:
         path: /usr/local/bin/k3s
         get_checksum: false
       register: rpi_k3s_bin
 
-    # rpi-swap applies Mechanism=none and cmdline.txt applies cgroups on boot.
     - name: Reboot Raspberry Pi before k3s is installed to apply boot changes
       when:
         - rpi_k3s_bin is not skipped
         - not rpi_k3s_bin.stat.exists
       ansible.builtin.reboot:
-        msg: Reboot initiated by Ansible to disable swap and enable cgroups
+        msg: Reboot initiated by Ansible to enable cgroups
         reboot_timeout: 600
 
   handlers:
@@ -391,7 +364,7 @@
 
     - name: Restart sshd
       ansible.builtin.service:
-        name: sshd
+        name: ssh
         state: restarted
 
     - name: Reload logind

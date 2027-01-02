@@ -131,11 +131,20 @@ readiness checks by hand. A rerun would remove the node again.
 ## Reimage the Raspberry Pi
 
 Use `mise run ansible:reimage-rpi` to drain, shut down and remove `raspberrypi`,
-pause while you flash 64-bit Raspberry Pi OS Lite (`trixie`) onto its USB drive,
-and rejoin it with `site.yaml`. Use `-- --check` for preflight checks.
+pause while you flash 64-bit Ubuntu Server 24.04 LTS onto its USB drive, and
+rejoin it with `site.yaml`. Use `-- --check` for preflight checks.
 
 Configure the image in Raspberry Pi Imager with hostname `raspberrypi`, user
 `maurice`, SSH public-key authentication and password authentication disabled.
+Imager does not offer passwordless sudo for Ubuntu, which Ansible needs. Before
+the first boot, open `user-data` on the boot partition and replace `sudo: null`
+with `sudo: ALL=(ALL) NOPASSWD:ALL`.
+
+Falco needs a kernel with BTF, which Raspberry Pi OS lacks. Stay on 24.04 until
+a Falco release includes
+[libs#3171](https://github.com/falcosecurity/libs/pull/3171): on the 7.0 kernel
+of 26.04, loading its probe takes about as much memory as the pod may use.
+
 While the Pi is down, `zigbee2mqtt` stays pending (ConBee II dongle) and
 `blocky` runs with one replica on the Turing Pi nodes.
 
@@ -169,11 +178,12 @@ bootstrap tasks instead:
 
    Pass `-- --check` first to run the image, BMC and safety checks without
    flashing, or `-- --limit <node>` to resume a single slot.
-3. Flash 64-bit Raspberry Pi OS Lite (`trixie`) onto `raspberrypi`'s USB drive
-   as in [Reimage the Raspberry Pi](#reimage-the-raspberry-pi) and boot it. If
-   your workstation still trusts the old Raspberry Pi SSH host key, remove it
-   (`ssh-keygen -R 192.168.178.10 && ssh-keygen -R raspberrypi`), then verify
-   and accept the freshly generated host key over SSH before running Ansible.
+3. Flash 64-bit Ubuntu Server 24.04 LTS onto `raspberrypi`'s USB drive, edit
+   `user-data` as in [Reimage the Raspberry Pi](#reimage-the-raspberry-pi) and
+   boot it. If your workstation still trusts the old Raspberry Pi SSH host key,
+   remove it (`ssh-keygen -R 192.168.178.10 && ssh-keygen -R raspberrypi`), then
+   verify and accept the freshly generated host key over SSH before running
+   Ansible.
 4. Configure all four nodes and bootstrap k3s:
 
    ```bash

@@ -9,6 +9,9 @@
 
   tasks:
 
+    - name: Forget the facts and Python interpreter of the previous installation
+      ansible.builtin.meta: clear_facts
+
     - name: Verify cold bootstrap safety fence
       ansible.builtin.import_tasks: tasks/check_cold_bootstrap.yaml
 
@@ -78,6 +81,21 @@
         fail_msg: >-
           {{ inventory_hostname }} is booted from {{ bootstrap_rk1_root.stdout }} instead of NVMe.
           Flash the RK1 nodes onto NVMe first with `mise run ansible:bootstrap-rk1`.
+
+- name: Wait for the freshly flashed Raspberry Pi
+  hosts: raspberry_pi
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+
+  tasks:
+
+    - name: Stop before changing anything in check mode
+      when: ansible_check_mode
+      ansible.builtin.meta: end_play
+
+    - name: Finish the first boot of the Raspberry Pi
+      ansible.builtin.import_tasks: tasks/finish_rpi_first_boot.yaml
 
 - name: Prepare k3s_cluster hosts
   ansible.builtin.import_playbook: ./prepare.yaml
