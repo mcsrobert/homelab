@@ -18,7 +18,6 @@
           delete_emptydir_data: true
           ignore_daemonsets: true
           force: true
-          terminate_grace_period: 60
           wait_timeout: 180
           wait_sleep: 15
         pod_selectors:
