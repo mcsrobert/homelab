@@ -115,7 +115,8 @@ database or point Immich at it.
    the health check in `ks.yaml`.
 6. Start Immich and the backup schedule. Record the new server name.
 7. Once you no longer need the old database, remove its manifests and
-   NetworkPolicy entries, and move the new ones into the original files.
+   NetworkPolicy entries, and move the new ones into the original files. Flux
+   does not prune the old Cluster, so delete it with `kubectl` afterwards.
 
 If a check fails, keep Immich stopped and keep both databases.
 
