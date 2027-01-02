@@ -272,6 +272,8 @@ identity_providers:
           {{ fileContent "/oidc/tls.crt" | nindent 10 }}
 
 notifier:
+  # Logins do not need mail, so a mail outage must not keep Authelia from starting.
+  disable_startup_check: true
   smtp:
     address: smtp://maddy.default.svc:2525
     sender: Authelia <noreply@mail.${CLUSTER_DOMAIN}>
