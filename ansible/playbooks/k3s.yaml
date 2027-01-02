@@ -95,6 +95,13 @@
         etcd_members: "{{ groups['server'] }}"
         etcd_members_retries: 30
 
+    - name: Check that the role can merge into ~/.kube/config
+      when:
+        - inventory_hostname == groups['server'] | first
+        - kubeconfig == '~/.kube/config.new'
+        - k3s_needs_restart or 'kubeconfig' in ansible_run_tags
+      ansible.builtin.import_tasks: tasks/check_kubeconfig_merge.yaml
+
     # k3s-ansible 1.3.0 tracks only its own files in k3s-ansible-restart.state,
     # skipping restarts triggered by k3s_force_restart, audit-policy.yaml or wait-ipv4.conf.
     - name: Clear k3s-ansible restart state when k3s.yaml requests a restart

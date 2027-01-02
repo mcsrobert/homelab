@@ -38,6 +38,10 @@
       changed_when: false
       check_mode: false
 
+    - name: Check that the k3s role can merge into ~/.kube/config
+      run_once: true  # noqa: run-once[task]
+      ansible.builtin.import_tasks: tasks/check_kubeconfig_merge.yaml
+
     - name: Check for existing k3s installation or datastore files on this node
       ansible.builtin.stat:
         path: "{{ item }}"
