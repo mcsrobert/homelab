@@ -3,7 +3,7 @@
 # dependencies = [
 #   "charset-normalizer==3.5.3",
 #   "pillow==13.0.0",
-#   "qrcode==8.2",
+#   "qrcode==8.3.1",
 #   "reportlab==4.4.4",
 # ]
 # ///
