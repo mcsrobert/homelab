@@ -172,8 +172,8 @@ agent or Renovate. Renovate PRs go through a six-day soak first. Minor, patch an
 digest updates then merge themselves during a merge window, weekdays between
 09:00 and 18:00, when I'm around to notice breakage. Major and high-risk updates
 (such as k3s, Kubernetes and Longhorn) wait for review. Updates of my own images
-skip the soak and the merge window. Most CI checks also run locally as git
-hooks. Host changes under `ansible/` pass the same checks but are applied by
+skip the soak and the merge window. `mise run check` runs most CI checks
+locally. Host changes under `ansible/` pass the same checks but are applied by
 hand through mise, which runs `ansible-playbook`.
 
 ```mermaid
