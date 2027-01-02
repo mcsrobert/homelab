@@ -27,6 +27,18 @@ spec:
                   memory: 256Mi
                 limits:
                   memory: 512Mi
+            - name: mongodb-agent
+              resources: &agentResources
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 256Mi
+          initContainers:
+            - name: mongod-posthook
+              resources: *agentResources
+            - name: mongodb-agent-readinessprobe
+              resources: *agentResources
       volumeClaimTemplates:
         - metadata:
             name: data-volume
