@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# dependencies = ["passlib==1.7.4"]
+# dependencies = ["passlib==1.10.0"]
 # ///
 
 import argparse
