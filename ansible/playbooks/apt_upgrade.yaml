@@ -173,6 +173,15 @@
           would stay cordoned after the drain and its Longhorn replicas and pinned pods
           could not come back. Uncordon the node so the upgrade manages its cordon, then rerun.
 
+    - name: Require healthy etcd on the other servers before rebooting this one
+      when:
+        - "'server' in group_names"
+        - *reboot_due
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_members_retries: 30
+
     - name: Wait for Longhorn before draining
       when: *reboot_due
       ansible.builtin.include_tasks: tasks/wait_for_longhorn.yaml
@@ -291,6 +300,16 @@
               "{{ ansible_failed_task.name }}" failed on {{ inventory_hostname }}
               and the node was {{ 'uncordoned' if rescue_node_ready else 'left cordoned' }}:
               {{ ansible_failed_result.msg | default('see the output above') }}
+
+    - name: Wait for etcd to be healthy on all servers before the next node
+      when:
+        - "'server' in group_names"
+        - *reboot_due
+      ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
+      vars:
+        etcd_members: "{{ groups['server'] }}"
+        etcd_excluded: []
+        etcd_members_retries: 30
 
     - name: Wait for Longhorn before the next node
       when: &node_touched >-
