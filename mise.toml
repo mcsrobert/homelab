@@ -27,7 +27,7 @@ shellcheck = "0.12.0"
 sops = "3.13.3"
 uv = "0.14.0"
 yq = "4.55.1"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 
 [hooks]
 postinstall = """
