@@ -149,6 +149,30 @@ class SoakStartTest(RepositoryTest):
         rebased = self.repo.commit(files, self.repo.main)
         self.assertEqual(self.start(rebased, (rebased, FIRST)), OPENED)
 
+    def test_smaller_update_on_main_keeps_start(self):
+        for old, new in {"1.1.0": "2.0.0", f"1.1.0@sha256:{'a' * 64}": "v2.0.0"}.items():
+            with self.subTest(old):
+                original = self.repo.update(new)
+                self.repo.update_main({"app.yaml": APP.format(old)})
+                rebased = self.repo.update(new)
+                start = self.start(rebased, (rebased, FIRST), original=original)
+                self.assertEqual(start, OPENED)
+
+    def test_removing_another_line_with_a_version_is_a_change(self):
+        urls = "- example.com/v1.0.0/policy\n", "- example.com/v1.0.0/app\n"
+        for name, (main, old, new) in {
+            "deletion": ("- 1.0\n- 1.1\n", "- 1.1\n", "- 1.0\n"),
+            "path": ("".join(urls), urls[0] + "- example.com/v2.0.0/app\n",
+                     "- example.com/v2.0.0/app\n" + urls[1]),
+            "place": ("a:\n- 1.1\nb:\n- 1.2\n", "a:\n- 1.1\nb:\n- 1.3\n",
+                      "a:\nb:\n- 1.2\n- 1.3\n"),
+        }.items():
+            with self.subTest(name):
+                self.repo.update_main({"list.yaml": main})
+                original = self.repo.commit({"list.yaml": old}, self.repo.main)
+                changed = self.repo.commit({"list.yaml": new}, self.repo.main)
+                self.assertEqual(self.start(changed, (changed, FIRST), original=original), FIRST)
+
     def test_changed_update_starts_at_its_push(self):
         changed, rebased = self.rebase("2.0.0"), self.rebase("2.0.0")
         self.assertEqual(self.start(rebased, (changed, FIRST), (rebased, SECOND)), FIRST)
