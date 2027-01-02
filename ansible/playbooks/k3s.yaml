@@ -78,9 +78,10 @@
              or k3s_started_state.content | default('') | b64decode | trim != k3s_state }}
       tags: always
 
+    # After an upgrade the server role restarts k3s even when k3s_needs_restart is false.
     - name: Verify pinned permanent LAN ULA is active before restarting k3s
       when:
-        - k3s_needs_restart
+        - k3s_needs_restart or ('server' in group_names and 'kubeconfig' in ansible_run_tags)
         - not ansible_check_mode
       ansible.builtin.import_tasks: tasks/check_k3s_node_ip.yaml
 
@@ -88,7 +89,7 @@
       ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
       when:
         - "'server' in group_names"
-        - k3s_needs_restart
+        - k3s_needs_restart or 'kubeconfig' in ansible_run_tags
         - k3s_unit_state.status.ActiveState | default('') == 'active'
         - k3s_started_state.content is defined or (k3s_require_etcd_quorum | default(false) | bool)
       vars:
@@ -114,7 +115,7 @@
       ansible.builtin.include_tasks: tasks/check_etcd_members.yaml
       when:
         - "'server' in group_names"
-        - k3s_needs_restart
+        - k3s_needs_restart or 'kubeconfig' in ansible_run_tags
         - k3s_started_state.content is defined or (k3s_require_etcd_quorum | default(false) | bool)
       vars:
         etcd_members: "{{ groups['server'] }}"
