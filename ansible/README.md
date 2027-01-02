@@ -157,8 +157,10 @@ the affected node if a start fails.)
   ```bash
   mise run ansible:site -- --limit 'server[1:],agent'
   mise run ansible:site -- --tags all,kubeconfig -e k3s_require_etcd_quorum=true
-  KUBECONFIG="$HOME/.kube/config" kubectl --context homelab wait --for=create --for=condition=Ready \
-    node/turingpi-rk1-1 node/turingpi-rk1-2 node/turingpi-rk1-3 node/raspberrypi --timeout=300s
+  KUBECONFIG="$HOME/.kube/config" kubectl --context homelab wait \
+    --for=create --for=condition=Ready --timeout=300s \
+    node/turingpi-rk1-1 node/turingpi-rk1-2 node/turingpi-rk1-3 \
+    node/raspberrypi
   ```
 
   (Using `all,kubeconfig` ensures kubeconfig fetch/merge runs even if an earlier
