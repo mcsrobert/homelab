@@ -200,6 +200,19 @@ spec:
         useStrictSecurity: true
         externalURL: https://alertmanager.${CLUSTER_DOMAIN}
         configSecret: alertmanager-config
+        # A StatefulSet pod is not replaced while its node is down, which would silence every alert.
+        replicaCount: 2
+        extraArgs:
+          # A replaced replica gets a new IP, and its old one counts as a failed peer for 6 hours by default.
+          cluster.reconnect-timeout: 5m
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: vmalertmanager
+                    app.kubernetes.io/instance: victoria-metrics
         configReloaderResources:
           requests:
             cpu: 5m
@@ -234,6 +247,8 @@ spec:
         useStrictSecurity: true
         extraArgs:
           external.url: https://vm-alert.${CLUSTER_DOMAIN}
+          # Keeps rules evaluating on time while an Alertmanager replica is unreachable.
+          notifier.sendTimeout: 2s
         evaluationInterval: 15s
         resources:
           requests:
@@ -358,13 +373,6 @@ spec:
           enabled: false
         alertmanager.rules:
           rules:
-            # Single-replica Alertmanager runs with --cluster.listen-address= (clustering disabled).
-            AlertmanagerMembersInconsistent:
-              enabled: false
-            AlertmanagerClusterFailedPeers:
-              enabled: false
-            AlertmanagerConfigInconsistent:
-              enabled: false
             # Upstream treats every integration as critical, so the warning variant's integration!~".*" never matches.
             'AlertmanagerClusterFailedToSendAlerts{severity="warning"}':
               enabled: false
