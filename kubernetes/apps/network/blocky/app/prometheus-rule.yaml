@@ -10,7 +10,7 @@ spec:
       rules:
         - alert: BlockyHighErrorRate
           expr: |
-            sum(rate(blocky_error_total[10m])) / sum(rate(blocky_query_total[10m])) > 0.25
+            sum(rate(blocky_error_total[5m])) / sum(rate(blocky_query_total[5m])) > 0.25
           for: 10m
           labels:
             severity: warning
@@ -18,7 +18,7 @@ spec:
             summary: >-
               Blocky fails to answer many DNS queries
             description: >-
-              {{ $value | humanizePercentage }} of the DNS queries over the last 10 minutes ended
+              {{ $value | humanizePercentage }} of the DNS queries over the last 5 minutes ended
               in an error. Check the upstream resolvers and the Blocky logs.
         - alert: BlockyDNSProbeFailed
           expr: avg_over_time(probe_success{job=~"blocky-dns-.+"}[15m]) < 0.75
