@@ -157,7 +157,6 @@
       when: "'server' in group_names"
       block:
 
-        # Armbian keeps /var/log in a small ramlog.
         - name: Ensure the audit log directory exists
           ansible.builtin.file:
             path: /var/lib/rancher/k3s/server/logs
@@ -247,13 +246,32 @@
         path: /etc/default/armbian-ramlog
       register: armbian_ramlog
 
-    - name: Configure Armbian ramlog size
+    # Pod logs fill the ramlog, and Armbian then empties every log in it.
+    - name: Keep /var/log on disk instead of in the Armbian ramlog
       ansible.builtin.lineinfile:
         path: /etc/default/armbian-ramlog
-        regexp: ^SIZE=
-        line: SIZE=100M
+        regexp: ^ENABLED=
+        line: ENABLED=false
       when: armbian_ramlog.stat.exists
-      notify: Restart armbian-ramlog
+
+    - name: Check whether the ramlog is still mounted
+      when: armbian_ramlog.stat.exists
+      ansible.builtin.command: findmnt --noheadings --output SOURCE --mountpoint /var/log
+      register: ramlog_mount
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Request a reboot to unmount the ramlog
+      when: ramlog_mount.stdout | default('') is search('ramlog')
+      ansible.builtin.file:
+        path: /var/run/reboot-required
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+        access_time: preserve
+        modification_time: preserve
 
     # Configure permanent ULAs on every node before installing the ExecStartPre readiness gate,
     # so a failure in a later playbook cannot leave a node with the gate active and no ULA.
@@ -401,11 +419,6 @@
     - name: Reload systemd for k3s node-ip drop-in
       ansible.builtin.systemd_service:
         daemon_reload: true
-
-    - name: Restart armbian-ramlog
-      ansible.builtin.service:
-        name: armbian-ramlog
-        state: restarted
 
     - name: Reload udev rules
       ansible.builtin.command: udevadm control --reload
