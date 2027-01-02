@@ -29,6 +29,16 @@ spec:
           securityContext:
             seccompProfile:
               type: RuntimeDefault
+          # NFS mounts on the Raspberry Pi stay hung after a NAS outage until it reboots.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values:
+                          - raspberrypi
         initContainers:
           gluetun:
             image:

@@ -32,6 +32,16 @@ spec:
             runAsUser: 11100
             runAsGroup: &nfsGroup 65539
             fsGroup: *nfsGroup
+          # NFS mounts on the Raspberry Pi stay hung after a NAS outage until it reboots.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values:
+                          - raspberrypi
         containers:
           immich-server:
             image:
