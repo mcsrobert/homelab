@@ -223,6 +223,28 @@
               InhibitDelayMaxSec=160
           notify: Reload logind
 
+    # k3s sets only the disk space thresholds in evictionHard, which turns off the kubelet's other
+    # defaults. mergeDefaultEvictionSettings does not restore them, as the kubelet ignores it in drop-ins.
+    # memory.available counts kernel memory as available, and the RK1s ran out while it still read 1 GiB.
+    # Longhorn warns at 70% disk use and stops scheduling replicas at 75%, before the kubelet's default of 85%.
+    - name: Evict pods before memory runs out and remove unused images in time for Longhorn
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/20-node-pressure.conf
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          apiVersion: kubelet.config.k8s.io/v1beta1
+          kind: KubeletConfiguration
+          evictionHard:
+            memory.available: {{ '1.5Gi' if 'turingpi_rk1' in group_names else '500Mi' }}
+            nodefs.inodesFree: 5%
+            imagefs.inodesFree: 5%
+          {% if 'turingpi_rk1' in group_names %}
+          imageGCHighThresholdPercent: 65
+          imageGCLowThresholdPercent: 60
+          {% endif %}
+
     - name: Raise inotify instance limit
       ansible.posix.sysctl:
         name: fs.inotify.max_user_instances
